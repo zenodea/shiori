@@ -1,0 +1,361 @@
+package shiori.export
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import shiori.core.Chapter
+import shiori.core.ExportPlan
+import shiori.core.ExportProgress
+import shiori.core.ExportRequest
+import shiori.core.ExportResult
+import shiori.core.ExportedFile
+import shiori.core.Exporter
+import shiori.core.ExportRoute
+import shiori.core.ExportWarning
+import shiori.core.Page
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.imageio.ImageIO
+import java.io.ByteArrayInputStream
+
+fun interface PageFetcher {
+    suspend fun fetch(page: Page): ByteArray
+}
+
+/** Resolves a chapter to the ordered page descriptors that the engine exposes. */
+fun interface PageProvider {
+    suspend fun pages(chapter: Chapter): List<Page>
+}
+
+/** Exports fixed-layout EPUBs for Send to Kindle or Calibre-generated AZW3 for USB. */
+class KindleExporter(
+    private val pageProvider: PageProvider,
+    private val pageFetcher: PageFetcher,
+    private val imageProcessor: ImageProcessor = ImageProcessor(),
+    private val epubWriter: EpubWriter = EpubBuilder(),
+    private val calibre: CalibreConverter = CalibreConverter(),
+    private val sendToKindleMaxBytes: Long = SEND_TO_KINDLE_MAX_BYTES,
+) : Exporter {
+    init {
+        require(sendToKindleMaxBytes > 0) { "sendToKindleMaxBytes must be positive" }
+    }
+
+    private data class RawPage(val page: Page, val bytes: ByteArray)
+    private data class RawChapter(val chapter: Chapter, val pages: List<RawPage>)
+
+    override suspend fun export(request: ExportRequest, progress: (ExportProgress) -> Unit): ExportResult {
+        require(request.chapters.isNotEmpty()) { "Select at least one chapter to export" }
+        require(request.chaptersPerFile > 0) { "chaptersPerFile must be greater than zero" }
+        if (request.route == ExportRoute.USB) {
+            val status = calibre.isAvailable()
+            if (status !is CalibreStatus.Available) {
+                throw IllegalStateException((status as CalibreStatus.NotInstalled).helpText)
+            }
+        }
+
+        Files.createDirectories(request.outputDirectory)
+        val selected = request.chapters
+        val initialGroups = ExportPlan.planParts(selected, request.chaptersPerFile).map { it.chapters }
+        val initialPartCount = initialGroups.size
+        val expectedPages = selected.sumOf { it.pageCount ?: 0 }.takeIf { it > 0 } ?: selected.size
+        val warnings = mutableListOf<ExportWarning>()
+        val writtenFiles = mutableListOf<ExportedFile>()
+        var completedPages = 0
+        val rawByChapterId = mutableMapOf<String, RawChapter>()
+        val groups = initialGroups.toMutableList()
+        var rawCover: ByteArray? = null
+
+        try {
+            val coverUrl = request.manga.coverUrl?.takeIf { it.isNotBlank() }
+            if (coverUrl != null) {
+                progress(ExportProgress(0, expectedPages, "Fetching manga cover", phase = "fetching", partIndex = 1, partCount = initialPartCount))
+                try {
+                    rawCover = pageFetcher.fetch(Page(index = -1, imageUrl = coverUrl))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    warnings += ExportWarning("Manga cover could not be fetched; the first chapter page is used as the EPUB cover.")
+                }
+            }
+
+            val finalPaths = mutableListOf<Path>()
+            var groupIndex = 0
+            while (groupIndex < groups.size) {
+                currentCoroutineContext().ensureActive()
+                val chapterGroup = groups[groupIndex]
+                val partIndex = groupIndex + 1
+                chapterGroup.filterNot { rawByChapterId.containsKey(it.id) }.forEach { chapter ->
+                    currentCoroutineContext().ensureActive()
+                    progress(ExportProgress(
+                        completed = completedPages,
+                        total = maxOf(expectedPages, completedPages),
+                        message = "Fetching ${chapter.name}",
+                        phase = "fetching",
+                        partIndex = partIndex,
+                        partCount = groups.size,
+                        chapterName = chapter.name,
+                    ))
+                    val pages = pageProvider.pages(chapter).sortedBy { it.index }
+                    if (pages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
+                    val fetched = pages.mapIndexed { pageIndex, page ->
+                        currentCoroutineContext().ensureActive()
+                        val bytes = pageFetcher.fetch(page)
+                        completedPages++
+                        progress(ExportProgress(
+                            completed = completedPages,
+                            total = maxOf(expectedPages, completedPages),
+                            message = "Fetched ${chapter.name}, page ${pageIndex + 1}/${pages.size}",
+                            phase = "fetching",
+                            partIndex = partIndex,
+                            partCount = groups.size,
+                            chapterName = chapter.name,
+                            page = pageIndex + 1,
+                            pageCount = pages.size,
+                        ))
+                        RawPage(page, bytes)
+                    }
+                    rawByChapterId[chapter.id] = RawChapter(chapter, fetched)
+                }
+                val quality = request.jpegQuality.coerceIn(0.60f, 1.0f)
+                var attemptQuality = quality
+                var tempEpub: Path? = null
+                var target: Path? = null
+                var outputTemp: Path? = null
+                try {
+                    val prepared = prepareChapters(chapterGroup.map { rawByChapterId.getValue(it.id) }, request, attemptQuality) { chapter, page, count ->
+                        progress(ExportProgress(
+                            completed = completedPages,
+                            total = maxOf(expectedPages, completedPages),
+                            message = "Processing ${chapter.name}, page $page/$count",
+                            phase = "processing",
+                            partIndex = partIndex,
+                            partCount = groups.size,
+                            chapterName = chapter.name,
+                            page = page,
+                            pageCount = count,
+                        ))
+                    }
+                    val safeBaseName = FileNameFormatter.baseName(request.manga.title, partIndex, chapterGroup, selected)
+                    val extension = if (request.route == ExportRoute.USB) "azw3" else "epub"
+                    target = FileNameFormatter.uniquePath(request.outputDirectory, "$safeBaseName.$extension")
+                    tempEpub = Files.createTempFile(request.outputDirectory, ".shiori-", ".epub")
+                    var metadata = EpubMetadata(
+                        title = "${request.manga.title} — Part ${partIndex.toString().padStart(2, '0')}",
+                        series = request.manga.title,
+                        creator = request.manga.author?.takeIf { it.isNotBlank() } ?: "Shiori",
+                        partIndex = partIndex,
+                        coverImage = rawCover?.let { prepareCover(it, request, attemptQuality) },
+                    )
+                    progress(ExportProgress(
+                        completed = completedPages,
+                        total = maxOf(expectedPages, completedPages),
+                        message = "Building $safeBaseName.epub (estimated ${SizeCapPolicy.estimate(prepared, metadata.coverImage)} bytes)",
+                        phase = "building",
+                        partIndex = partIndex,
+                        partCount = groups.size,
+                    ))
+                    epubWriter.build(tempEpub, metadata, prepared, request.rightToLeft)
+                    currentCoroutineContext().ensureActive()
+                    var actualSize = Files.size(tempEpub)
+
+                    if (request.route == ExportRoute.SEND_TO_KINDLE && actualSize > sendToKindleMaxBytes && chapterGroup.size > 1) {
+                        Files.deleteIfExists(tempEpub)
+                        warnings += ExportWarning(
+                            "Part $partIndex exceeded the Send to Kindle size cap and was re-split at chapter boundaries into ${chapterGroup.size} files.",
+                        )
+                        groups.removeAt(groupIndex)
+                        groups.addAll(groupIndex, chapterGroup.map { listOf(it) })
+                        // The increased part count is propagated immediately; reprocess the new first single-chapter group next.
+                        progress(ExportProgress(
+                            completed = completedPages,
+                            total = maxOf(expectedPages, completedPages),
+                            message = "Re-splitting oversized part at chapter boundaries",
+                            phase = "building",
+                            partIndex = partIndex,
+                            partCount = groups.size,
+                        ))
+                        continue
+                    }
+
+                    if (request.route == ExportRoute.SEND_TO_KINDLE && actualSize > sendToKindleMaxBytes) {
+                        val chapter = chapterGroup.single()
+                        val qualitySteps = listOf(0.80f, 0.75f, 0.70f, 0.65f, 0.60f).filter { it < attemptQuality }
+                        for (nextQuality in qualitySteps) {
+                            Files.deleteIfExists(tempEpub)
+                            attemptQuality = nextQuality
+                            val reduced = prepareChapters(listOf(rawByChapterId.getValue(chapter.id)), request, nextQuality) { c, page, count ->
+                                progress(ExportProgress(
+                                    completed = completedPages,
+                                    total = maxOf(expectedPages, completedPages),
+                                    message = "Re-encoding ${c.name} at ${qualityPercent(nextQuality)}% JPEG quality",
+                                    phase = "processing",
+                                    partIndex = partIndex,
+                                    partCount = groups.size,
+                                    chapterName = c.name,
+                                    page = page,
+                                    pageCount = count,
+                                ))
+                            }
+                            metadata = metadata.copy(coverImage = rawCover?.let { prepareCover(it, request, nextQuality) })
+                            epubWriter.build(tempEpub, metadata, reduced, request.rightToLeft)
+                            currentCoroutineContext().ensureActive()
+                            actualSize = Files.size(tempEpub)
+                            if (actualSize <= sendToKindleMaxBytes) break
+                        }
+                        warnings += ExportWarning(
+                            if (actualSize <= sendToKindleMaxBytes) {
+                                "Chapter ${chapter.name} exceeded the Send to Kindle size cap; images were re-encoded at ${qualityPercent(attemptQuality)}% JPEG quality."
+                            } else {
+                                "Chapter ${chapter.name} still exceeds the Send to Kindle size cap (${actualSize} bytes) after re-encoding at 60% JPEG quality."
+                            },
+                            chapterName = chapter.name,
+                        )
+                    }
+
+                    if (request.route == ExportRoute.SEND_TO_KINDLE) {
+                        Files.move(tempEpub, target)
+                        tempEpub = null
+                    } else {
+                        outputTemp = Files.createTempFile(request.outputDirectory, ".shiori-", ".azw3")
+                        Files.deleteIfExists(outputTemp)
+                        progress(ExportProgress(
+                            completed = completedPages,
+                            total = maxOf(expectedPages, completedPages),
+                            message = "Converting $safeBaseName to AZW3 with Calibre",
+                            phase = "converting",
+                            partIndex = partIndex,
+                            partCount = groups.size,
+                        ))
+                        calibre.convert(tempEpub, outputTemp, request.kindleModel) { line ->
+                            progress(ExportProgress(
+                                completed = completedPages,
+                                total = maxOf(expectedPages, completedPages),
+                                message = line,
+                                phase = "converting",
+                                partIndex = partIndex,
+                                partCount = groups.size,
+                            ))
+                        }
+                        currentCoroutineContext().ensureActive()
+                        Files.move(outputTemp, target)
+                        outputTemp = null
+                        Files.deleteIfExists(tempEpub)
+                        tempEpub = null
+                    }
+                    finalPaths.add(target)
+                    writtenFiles += ExportedFile(target, Files.size(target))
+                    progress(ExportProgress(
+                        completed = minOf(expectedPages, completedPages),
+                        total = maxOf(expectedPages, completedPages),
+                        message = "Wrote ${target.fileName}",
+                        phase = "complete",
+                        partIndex = partIndex,
+                        partCount = groups.size,
+                    ))
+                    chapterGroup.forEach { rawByChapterId.remove(it.id) }
+                    groupIndex++
+                } catch (error: Throwable) {
+                    tempEpub?.let { Files.deleteIfExists(it) }
+                    outputTemp?.let { Files.deleteIfExists(it) }
+                    // A direct final output is only created by the final move after all work succeeds.
+                    if (error is CancellationException) throw error
+                    throw error
+                }
+            }
+            return ExportResult(finalPaths, warnings, writtenFiles)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        }
+    }
+
+    private fun prepareChapters(
+        chapters: List<RawChapter>,
+        request: ExportRequest,
+        quality: Float,
+        onPage: (Chapter, Int, Int) -> Unit,
+    ): List<EpubChapter> {
+        val options = ImageProcessingOptions(request.splitSpreads, request.rightToLeft, quality)
+        return chapters.map { rawChapter ->
+            val pages = rawChapter.pages.flatMapIndexed { index, rawPage ->
+                onPage(rawChapter.chapter, index + 1, rawChapter.pages.size)
+                imageProcessor.process(rawPage.bytes, request.kindleModel, options).map { jpeg ->
+                    val decoded = ImageIO.read(ByteArrayInputStream(jpeg))
+                        ?: throw IllegalStateException("Could not decode processed JPEG for ${rawChapter.chapter.name}")
+                    EpubImagePage(jpeg, decoded.width, decoded.height)
+                }
+            }
+            EpubChapter(rawChapter.chapter, pages)
+        }
+    }
+
+    private fun prepareCover(bytes: ByteArray, request: ExportRequest, quality: Float): EpubImagePage {
+        val coverJpeg = imageProcessor.process(
+            bytes,
+            request.kindleModel,
+            ImageProcessingOptions(splitSpreads = false, rightToLeft = request.rightToLeft, jpegQuality = quality),
+        ).first()
+        val decoded = ImageIO.read(ByteArrayInputStream(coverJpeg))
+            ?: throw IllegalStateException("Could not decode processed manga cover")
+        return EpubImagePage(coverJpeg, decoded.width, decoded.height)
+    }
+
+    private fun qualityPercent(quality: Float) = (quality * 100).toInt()
+}
+
+/** Stable naming helper shared with the preview/export UI. */
+object FileNameFormatter {
+    fun baseName(series: String, partIndex: Int, chapters: List<Chapter>, selection: List<Chapter>): String {
+        require(chapters.isNotEmpty()) { "Cannot format a filename for an empty chapter group" }
+        val numberWidth = maxOf(3, selection.map { integerDigits(chapterLabel(it.number)) }.maxOrNull() ?: 1)
+        val first = paddedChapter(chapters.first().number, numberWidth)
+        val last = paddedChapter(chapters.last().number, numberWidth)
+        val seriesName = sanitize(series).ifBlank { "Manga" }
+        return "$seriesName — Part ${partIndex.toString().padStart(2, '0')} — Chapters $first–$last"
+    }
+
+    fun sanitize(value: String): String = value
+        .replace(Regex("[\\u0000-\\u001F<>:\"/\\\\|?*]"), "-")
+        .trim()
+        .trimEnd('.', ' ')
+
+    fun uniquePath(directory: Path, fileName: String): Path {
+        val candidate = directory.resolve(fileName)
+        if (!Files.exists(candidate)) return candidate
+        val dot = fileName.lastIndexOf('.')
+        val stem = if (dot < 0) fileName else fileName.substring(0, dot)
+        val ext = if (dot < 0) "" else fileName.substring(dot)
+        var suffix = 2
+        while (true) {
+            val path = directory.resolve("$stem ($suffix)$ext")
+            if (!Files.exists(path)) return path
+            suffix++
+        }
+    }
+
+    private fun paddedChapter(value: Double, width: Int): String {
+        val label = chapterLabel(value)
+        val match = Regex("^(-?)(\\d+)(.*)$").matchEntire(label) ?: return label
+        return match.groupValues[1] + match.groupValues[2].padStart(width, '0') + match.groupValues[3]
+    }
+
+    private fun chapterLabel(value: Double): String =
+        if (value.isFinite()) BigDecimal.valueOf(value).stripTrailingZeros().toPlainString() else value.toString()
+
+    private fun integerDigits(label: String): Int = label.removePrefix("-").substringBefore('.').length
+}
+
+object SizeCapPolicy {
+    /**
+     * Estimates EPUB bytes from already-compressed JPEG sizes plus package, XHTML and ZIP overhead.
+     * The result is a planning aid only; the exporter always verifies Files.size after writing.
+     */
+    fun estimate(chapters: List<EpubChapter>, coverImage: EpubImagePage? = null): Long {
+        val pages = chapters.sumOf { it.pages.size }
+        val imageBytes = chapters.flatMap { it.pages }.sumOf { it.bytes.size.toLong() }
+        return imageBytes + (coverImage?.bytes?.size?.toLong() ?: 0L) + 96L * 1024 + pages * 512L
+    }
+}
+
+// Send to Kindle's commonly recalled ~200 MB limit is not verified; target 190 MiB for headroom.
+const val SEND_TO_KINDLE_MAX_BYTES: Long = 190L * 1024L * 1024L
