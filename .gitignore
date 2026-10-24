@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+**/build/
+
+# Kotlin/Java
+*.class
+*.jar
+.kotlin/
+
+# Keep the Gradle wrapper executable JAR
+!gradle/wrapper/gradle-wrapper.jar
+
+# IntelliJ IDEA / Android Studio
+.idea/
+*.iml
+out/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
