@@ -58,6 +58,8 @@ internal class SuwayomiGraphQlClient(
 ) {
     private val extensionCatalogMutex = Mutex()
     private var extensionCatalog: List<ExtensionDto>? = null
+    private val sourcePreferenceMutex = Mutex()
+    private val initializedCoverPreferenceSources = mutableSetOf<String>()
 
     suspend fun listRepositories(): List<ExtensionRepository> {
         val repositories = mutableListOf<RepositoryDto>()
@@ -166,6 +168,44 @@ internal class SuwayomiGraphQlClient(
                 iconUrl = source.iconUrl?.takeIf(String::isNotBlank)?.let(::resolveUrl),
                 extensionPackageName = source.extension?.pkgName,
             )
+        }
+    }
+
+    /** Set a configurable cover-quality list to its lowest value, but only while it is untouched. */
+    suspend fun initializeLowQualityCoverPreference(sourceId: String) {
+        sourcePreferenceMutex.withLock {
+            if (sourceId in initializedCoverPreferenceSources) return
+            val preferences = execute<SourcePreferencesData>(
+                SOURCE_PREFERENCES,
+                variables("source" to JsonPrimitive(sourceId)),
+            ).source.preferences
+            val candidate = preferences.withIndex().firstNotNullOfOrNull { (index, preference) ->
+                val key = preference.key.orEmpty()
+                val label = preference.title.orEmpty()
+                val isCoverQuality = (key.contains("quality", ignoreCase = true) && key.contains("cover", ignoreCase = true)) ||
+                    (label.contains("cover", ignoreCase = true) && label.contains("quality", ignoreCase = true))
+                if (!isCoverQuality || preference.entryValues.isNullOrEmpty()) return@firstNotNullOfOrNull null
+                val values = preference.entryValues
+                val lowestLabelIndex = preference.entries.orEmpty().indexOfFirst { entry ->
+                    listOf("low", "small", "minimum", "data saver").any { entry.contains(it, ignoreCase = true) }
+                }
+                val valueIndex = if (lowestLabelIndex in values.indices) lowestLabelIndex else values.lastIndex
+                val lowestValue = values[valueIndex]
+                if (preference.currentValue != preference.default) return@firstNotNullOfOrNull null
+                if (lowestValue == preference.currentValue) return@firstNotNullOfOrNull null
+                index to lowestValue
+            }
+            if (candidate != null) {
+                execute<UpdateSourcePreferenceData>(
+                    UPDATE_SOURCE_PREFERENCE,
+                    variables(
+                        "source" to JsonPrimitive(sourceId),
+                        "position" to JsonPrimitive(candidate.first),
+                        "listState" to JsonPrimitive(candidate.second),
+                    ),
+                )
+            }
+            initializedCoverPreferenceSources += sourceId
         }
     }
 
@@ -422,6 +462,30 @@ internal class SuwayomiGraphQlClient(
     private data class UpdateExtensionData(@SerialName("updateExtension") val updateExtension: UpdateExtensionPayloadDto)
 
     @Serializable
+    private data class SourcePreferenceDto(
+        val key: String? = null,
+        val title: String? = null,
+        val currentValue: String? = null,
+        val default: String? = null,
+        val entries: List<String>? = null,
+        val entryValues: List<String>? = null,
+    )
+
+    @Serializable
+    private data class SourcePreferencesSourceDto(val preferences: List<SourcePreferenceDto> = emptyList())
+
+    @Serializable
+    private data class SourcePreferencesData(val source: SourcePreferencesSourceDto)
+
+    @Serializable
+    private data class UpdateSourcePreferencePayloadDto(val clientMutationId: String? = null)
+
+    @Serializable
+    private data class UpdateSourcePreferenceData(
+        @SerialName("updateSourcePreference") val updateSourcePreference: UpdateSourcePreferencePayloadDto,
+    )
+
+    @Serializable
     private data class SourceDto(
         val id: String,
         val name: String,
@@ -555,6 +619,25 @@ internal class SuwayomiGraphQlClient(
                 totalCount nodes { id name lang iconUrl supportsLatest extension { pkgName } }
                 pageInfo { hasNextPage endCursor }
               }
+            }
+        """
+
+        const val SOURCE_PREFERENCES = """
+            query SourcePreferences(${'$'}source: LongString!) {
+              source(id: ${'$'}source) {
+                preferences {
+                  ... on ListPreference { key title currentValue default entries entryValues }
+                }
+              }
+            }
+        """
+
+        const val UPDATE_SOURCE_PREFERENCE = """
+            mutation UpdateSourcePreference(${'$'}source: LongString!, ${'$'}position: Int!, ${'$'}listState: String!) {
+              updateSourcePreference(input: {
+                source: ${'$'}source,
+                change: { position: ${'$'}position, listState: ${'$'}listState }
+              }) { clientMutationId }
             }
         """
 

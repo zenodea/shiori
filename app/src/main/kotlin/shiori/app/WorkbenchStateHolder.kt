@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -51,7 +52,6 @@ import java.awt.Desktop
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.JFileChooser
 import javax.swing.JFileChooser.DIRECTORIES_ONLY
@@ -102,10 +102,16 @@ class WorkbenchStateHolder internal constructor(
     private var managerJob: Job? = null
     private var previewJob: Job? = null
     private var closeAfterExportsJob: Job? = null
+    // Lazy composables report images in reading order; serialize admission so first-page covers start top-left first.
+    private val imageRequestDispatcher = Dispatchers.Default.limitedParallelism(1)
     private val imageJobs = ConcurrentHashMap<String, Job>()
-    private val imageCache = object : LinkedHashMap<String, ByteArray>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > MAX_CACHED_IMAGES
-    }
+    private val imageReferences = ConcurrentHashMap<String, Int>()
+    private val loadedImageSizes = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val imageJobSizes = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val coverImageLoader = CoverImageLoader(
+        cacheDirectory = defaultShioriAppDataDirectory().resolve("cache").resolve("covers"),
+        fetchImage = { imageUrl -> engine.fetchPageImage(Page(index = -1, imageUrl = imageUrl)) },
+    )
 
     init {
         scope.launch {
@@ -167,7 +173,8 @@ class WorkbenchStateHolder internal constructor(
             WorkbenchEvent.LoadMore -> if (!_state.value.isLoading) {
                 loadBrowse(page = _state.value.resultPage + 1, append = true)
             }
-            is WorkbenchEvent.LoadRemoteImage -> loadRemoteImage(event.imageUrl)
+            is WorkbenchEvent.LoadRemoteImage -> loadRemoteImage(event.imageUrl, event.maxWidthPx, event.maxHeightPx, event.sourceIcon)
+            is WorkbenchEvent.ReleaseRemoteImage -> releaseRemoteImage(event.imageUrl)
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
                 _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet(), loadingMangaId = null, isLoading = false) }
@@ -255,6 +262,9 @@ class WorkbenchStateHolder internal constructor(
         closeAfterExportsJob?.cancel()
         imageJobs.values.forEach(Job::cancel)
         imageJobs.clear()
+        imageReferences.clear()
+        loadedImageSizes.clear()
+        imageJobSizes.clear()
         scope.cancel()
         engine.close()
     }
@@ -397,6 +407,13 @@ class WorkbenchStateHolder internal constructor(
         _state.update {
             it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, errorDetails = null, selectedManga = if (append) it.selectedManga else null, loadingMangaId = null)
         }
+        try {
+            engine.initializeLowQualityCoverPreference(sourceId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // A source without configurable cover preferences should still be browsable.
+        }
         val apiPage = page + 1
         val result = when {
             snapshot.searchQuery.isNotBlank() -> engine.searchPage(sourceId, snapshot.searchQuery.trim(), apiPage)
@@ -416,44 +433,73 @@ class WorkbenchStateHolder internal constructor(
         }
     }
 
-    private fun loadRemoteImage(imageUrl: String) {
+    private fun loadRemoteImage(imageUrl: String, maxWidthPx: Int, maxHeightPx: Int, sourceIcon: Boolean) {
         if (imageUrl.isBlank()) return
+        imageReferences.compute(imageUrl) { _, count -> (count ?: 0) + 1 }
         val current = _state.value
-        if (imageUrl in current.remoteImages || imageUrl in current.loadingImageUrls || imageUrl in current.failedImageUrls) return
-        val cached = synchronized(imageCache) { imageCache[imageUrl] }
-        if (cached != null) {
-            val images = synchronized(imageCache) { imageCache.toMap() }
-            _state.update { it.copy(remoteImages = images) }
-            return
+        val requestedSize = maxWidthPx to maxHeightPx
+        val cachedSize = loadedImageSizes[imageUrl]
+        val runningSize = imageJobSizes[imageUrl]
+        val hasImage = imageUrl in current.remoteImages
+        val isLoading = imageUrl in current.loadingImageUrls
+        val loadedSizeIsEnough = hasImage && cachedSize != null && cachedSize.first >= maxWidthPx && cachedSize.second >= maxHeightPx
+        val runningSizeIsEnough = isLoading && runningSize != null && runningSize.first >= maxWidthPx && runningSize.second >= maxHeightPx
+        if (loadedSizeIsEnough || runningSizeIsEnough) return
+        imageJobs[imageUrl]?.takeIf(Job::isActive)?.let { previousJob ->
+            imageJobs.remove(imageUrl, previousJob)
+            previousJob.cancel()
         }
+        if (imageUrl in current.failedImageUrls && !hasImage) return
+        imageJobSizes[imageUrl] = requestedSize
         _state.update { it.copy(loadingImageUrls = it.loadingImageUrls + imageUrl) }
-        imageJobs[imageUrl] = scope.launch {
+        val job = scope.launch(imageRequestDispatcher, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val ownJob = currentCoroutineContext()[Job]
             try {
-                val bytes = engine.fetchPageImage(Page(index = -1, imageUrl = imageUrl))
-                val images = synchronized(imageCache) {
-                    imageCache[imageUrl] = bytes
-                    imageCache.toMap()
-                }
-                _state.update {
-                    it.copy(
-                        remoteImages = images,
-                        loadingImageUrls = it.loadingImageUrls - imageUrl,
-                        failedImageUrls = it.failedImageUrls - imageUrl,
-                    )
+                val image = coverImageLoader.load(imageUrl, maxWidthPx, maxHeightPx, sourceIcon)
+                if (ownJob != null && imageJobs[imageUrl] === ownJob && imageReferences.containsKey(imageUrl)) {
+                    loadedImageSizes[imageUrl] = requestedSize
+                    _state.update {
+                        it.copy(
+                            remoteImages = it.remoteImages + (imageUrl to image),
+                            loadingImageUrls = it.loadingImageUrls - imageUrl,
+                            failedImageUrls = it.failedImageUrls - imageUrl,
+                        )
+                    }
                 }
             } catch (cancelled: CancellationException) {
-                _state.update { it.copy(loadingImageUrls = it.loadingImageUrls - imageUrl) }
+                if (ownJob != null && imageJobs[imageUrl] === ownJob) {
+                    _state.update { it.copy(loadingImageUrls = it.loadingImageUrls - imageUrl) }
+                }
                 throw cancelled
             } catch (_: Throwable) {
-                _state.update {
-                    it.copy(
-                        loadingImageUrls = it.loadingImageUrls - imageUrl,
-                        failedImageUrls = it.failedImageUrls + imageUrl,
-                    )
+                if (ownJob != null && imageJobs[imageUrl] === ownJob) {
+                    _state.update {
+                        it.copy(
+                            loadingImageUrls = it.loadingImageUrls - imageUrl,
+                            failedImageUrls = it.failedImageUrls + imageUrl,
+                        )
+                    }
                 }
             } finally {
-                imageJobs.remove(imageUrl)
+                ownJob?.let { if (imageJobs.remove(imageUrl, it)) imageJobSizes.remove(imageUrl, requestedSize) }
             }
+        }
+        imageJobs[imageUrl] = job
+        job.start()
+    }
+
+    private fun releaseRemoteImage(imageUrl: String) {
+        val remaining = imageReferences.computeIfPresent(imageUrl) { _, count -> if (count <= 1) null else count - 1 }
+        if (remaining != null) return
+        imageJobs.remove(imageUrl)?.cancel()
+        loadedImageSizes.remove(imageUrl)
+        imageJobSizes.remove(imageUrl)
+        _state.update {
+            it.copy(
+                remoteImages = it.remoteImages - imageUrl,
+                loadingImageUrls = it.loadingImageUrls - imageUrl,
+                failedImageUrls = it.failedImageUrls - imageUrl,
+            )
         }
     }
 
@@ -810,6 +856,5 @@ class WorkbenchStateHolder internal constructor(
 
     private companion object {
         const val PREVIEW_PAGE_LIMIT = 4
-        const val MAX_CACHED_IMAGES = 64
     }
 }

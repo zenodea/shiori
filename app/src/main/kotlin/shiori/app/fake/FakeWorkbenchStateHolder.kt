@@ -135,7 +135,7 @@ class FakeWorkbenchStateHolder(
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
-            is WorkbenchEvent.LoadRemoteImage -> Unit
+            is WorkbenchEvent.LoadRemoteImage, is WorkbenchEvent.ReleaseRemoteImage -> Unit
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
                 _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet(), loadingMangaId = null, isLoading = false) }

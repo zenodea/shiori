@@ -1,5 +1,6 @@
 package shiori.app.ui
 
+import androidx.compose.ui.graphics.ImageBitmap
 import shiori.core.Chapter
 import shiori.core.ExportRoute
 import shiori.core.FilePart
@@ -80,7 +81,7 @@ data class WorkbenchUiState(
     val sources: List<Source> = emptyList(),
     val selectedSourceId: String? = null,
     val mangaResults: List<Manga> = emptyList(),
-    val remoteImages: Map<String, ByteArray> = emptyMap(),
+    val remoteImages: Map<String, ImageBitmap> = emptyMap(),
     val loadingImageUrls: Set<String> = emptySet(),
     val failedImageUrls: Set<String> = emptySet(),
     val searchQuery: String = "",
@@ -155,7 +156,13 @@ sealed interface WorkbenchEvent {
     data object SubmitSearch : WorkbenchEvent
     data class SetBrowseMode(val mode: BrowseMode) : WorkbenchEvent
     data object LoadMore : WorkbenchEvent
-    data class LoadRemoteImage(val imageUrl: String) : WorkbenchEvent
+    data class LoadRemoteImage(
+        val imageUrl: String,
+        val maxWidthPx: Int = 176,
+        val maxHeightPx: Int = 248,
+        val sourceIcon: Boolean = false,
+    ) : WorkbenchEvent
+    data class ReleaseRemoteImage(val imageUrl: String) : WorkbenchEvent
     data class OpenManga(val mangaId: String) : WorkbenchEvent
     data object BackToBrowse : WorkbenchEvent
     data class ToggleChapter(val chapterId: String) : WorkbenchEvent

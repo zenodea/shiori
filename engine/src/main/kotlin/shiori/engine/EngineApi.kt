@@ -193,6 +193,10 @@ class SuwayomiEngine(
 
     suspend fun latest(sourceId: String, page: Int): List<shiori.core.Manga> = latestPage(sourceId, page).results
 
+    /** Apply a source's lowest cover-quality option on first use, preserving any customized value. */
+    suspend fun initializeLowQualityCoverPreference(sourceId: String) =
+        graphQlClient.initializeLowQualityCoverPreference(sourceId)
+
     override suspend fun details(mangaId: String) = graphQlClient.fetchMangaDetails(mangaId)
 
     override suspend fun chapters(mangaId: String) = graphQlClient.fetchChapters(mangaId)
