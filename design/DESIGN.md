@@ -105,6 +105,13 @@ Interaction rules (owner feedback 2026-10-24):
 - Source avatars show the extension's real icon; the letter tile is only the placeholder/fallback.
 - Hover and pressed highlights always stay inside the element's own rounded shape (clip first, then highlight).
 - Menus and popovers (Kindle picker, Exports) overlay the content with a soft shadow; opening one never moves anything else.
+- Scrollable lists and grids fade at the edge that has more content (~16–24px); never a hard cut-off.
+- Panes (all three), the search field, picker fields, secondary and primary buttons and segmented tracks carry a subtle shadow. Segmented tracks use the sunken tone so they contrast with the card.
+- Kindle options are single rows named "<Family> — <year>" (e.g. "Kindle (basic) — 2024"), newest first within a family; no greyed-out family headers.
+- The manga view's back button is flat, as wide as the cover, and sits directly below it.
+- Opening a manga shows a small spinner on that manga's card only, never in the search field.
+- The output folder shows the full path on its own line; "Choose…" sits on the label row.
+- No fake/demo controls in the UI.
 - When a Kindle is plugged in over USB, the Export pane shows a small "Kindle connected · <name>" line, and finished exports get a "Copy to Kindle" button with per-file progress. Copying happens only on click.
 
 The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Selected rows are tinted, never marked with a left border.
