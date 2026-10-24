@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -71,6 +72,8 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         )
     }
 
+    val demoCoverBitmap = org.jetbrains.skia.Image.makeFromEncoded(shiori.app.fake.demoCoverBytes()).toComposeImageBitmap()
+
     fun state(theme: ThemePreference, showManga: Boolean = false) = WorkbenchUiState(
         sources = sources,
         selectedSourceId = source.id,
@@ -88,6 +91,7 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             KindleDevice.MassStorage("Demo Kindle", java.nio.file.Path.of("/demo/Kindle/documents")),
         ),
         kindleModel = KindlePresets.default,
+        remoteImages = (mangaResults + manga).mapNotNull { it.coverUrl }.associateWith { demoCoverBitmap },
     )
 
     fun render(
@@ -105,6 +109,7 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
                 onEvent = {},
                 kindlePickerInitiallyExpanded = kindlePickerInitiallyExpanded,
                 sourceLanguagePickerInitiallyExpanded = sourceLanguagePickerInitiallyExpanded,
+                forceReducedMotion = true,
             )
         }
         try {

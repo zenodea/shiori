@@ -120,6 +120,8 @@ fun WorkbenchScreen(
     onEvent: (WorkbenchEvent) -> Unit,
     kindlePickerInitiallyExpanded: Boolean = false,
     sourceLanguagePickerInitiallyExpanded: Boolean = false,
+    /** Offscreen screenshots render the settled layout, without the staggered reveal. */
+    forceReducedMotion: Boolean = false,
 ) {
     val dark = when (state.themePreference) {
         ThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -127,7 +129,7 @@ fun WorkbenchScreen(
         ThemePreference.DARK -> true
     }
     ShioriTheme(darkTheme = dark) {
-        val reducedMotion = rememberReducedMotion()
+        val reducedMotion = forceReducedMotion || rememberReducedMotion()
         val sourceKeys = remember(state.sources, state.engineState, state.isFakeMode) {
             if (state.isFakeMode || state.engineState is EngineState.Ready) visibleSourceGroups(state.sources).map { "${it.name}-${it.languages.first().id}" } else emptyList()
         }

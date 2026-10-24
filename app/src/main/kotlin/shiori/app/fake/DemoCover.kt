@@ -6,8 +6,12 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 
-/** Offscreen/demo fixture only, never used to replace failed real artwork. */
-internal fun demoCoverBytes(): ByteArray {
+/** Demo-mode manga cover (a free-licence illustration bundled for screenshots); never used for real sources. */
+internal fun demoCoverBytes(): ByteArray =
+    object {}.javaClass.getResourceAsStream("/demo/cover.jpg")?.use { it.readBytes() } ?: drawnDemoCoverBytes()
+
+/** Fallback drawing when the bundled demo cover is unavailable. */
+private fun drawnDemoCoverBytes(): ByteArray {
     val image = BufferedImage(536, 724, BufferedImage.TYPE_INT_RGB)
     val g = image.createGraphics()
     try {

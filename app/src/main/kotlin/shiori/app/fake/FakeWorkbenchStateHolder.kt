@@ -1,5 +1,7 @@
 package shiori.app.fake
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -111,6 +113,9 @@ class FakeWorkbenchStateHolder(
             isFakeMode = true,
         ),
     )
+    private val demoCoverBitmap by lazy {
+        org.jetbrains.skia.Image.makeFromEncoded(demoCoverBytes()).toComposeImageBitmap()
+    }
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
     private val appearanceController = shiori.app.ExportAppearanceController(scope, _state, engine, ::demoCoverBytes)
 
@@ -145,7 +150,10 @@ class FakeWorkbenchStateHolder(
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
-            is WorkbenchEvent.LoadRemoteImage, is WorkbenchEvent.ReleaseRemoteImage,
+            is WorkbenchEvent.LoadRemoteImage -> if (event.imageUrl.startsWith("fake://cover/")) {
+                _state.update { it.copy(remoteImages = it.remoteImages + (event.imageUrl to demoCoverBitmap)) }
+            }
+            is WorkbenchEvent.ReleaseRemoteImage,
             is WorkbenchEvent.LoadMangaMetadata, is WorkbenchEvent.ReleaseMangaMetadata,
             is WorkbenchEvent.ReleaseMangaChapterCount -> Unit
             is WorkbenchEvent.LoadMangaChapterCount -> scope.launch {

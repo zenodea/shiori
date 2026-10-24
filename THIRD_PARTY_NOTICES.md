@@ -10,6 +10,7 @@ Shiori uses the following third-party projects. Their licenses are separate from
 - **TwelveMonkeys ImageIO** — Harald Kuhr and contributors; BSD 3-Clause. <https://github.com/haraldk/TwelveMonkeys>.
 - **Java Native Access (JNA)** — JNA contributors; dual-licensed LGPL 2.1 or Apache License 2.0. <https://github.com/java-native-access/jna>.
 - **Inter** — Rasmus Andersson; SIL Open Font License 1.1. The full license is included at `fonts/OFL.txt` in the app resources. <https://rsms.me/inter/>.
+- **Demo cover illustration** (`demo/cover.jpg`, used only in demo mode, screenshots and the website): "Manga couple in fashionable streetwear" from Freepik, used under the Freepik free license, which requires attribution: image by Freepik. <https://www.freepik.com>.
 - **Noto Serif JP** — Noto contributors; SIL Open Font License 1.1. The app icon uses an outlined glyph. The upstream [Serif license](https://github.com/notofonts/noto-cjk/blob/main/Serif/LICENSE) is included verbatim at `licenses/NotoSerifJP-OFL.txt`. <https://github.com/notofonts/noto-cjk>.
 - **Bundled Java runtime** — the JDK distribution used to build the package. Corretto/OpenJDK is GPL version 2 with the Classpath Exception, with additional third-party notices. The runtime's `legal/` directory retains its license files; on macOS this is inside `Shiori.app/Contents/runtime/Contents/Home/legal/`. <https://github.com/corretto/corretto-21>.
 
