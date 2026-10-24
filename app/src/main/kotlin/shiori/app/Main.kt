@@ -1,28 +1,49 @@
 package shiori.app
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import shiori.app.fake.FakeWorkbenchStateHolder
+import shiori.app.ui.WorkbenchScreen
+import shiori.app.ui.registerInterFonts
+import java.awt.Dimension
+import java.io.File
+import java.awt.EventQueue
+import java.awt.Frame
+import java.awt.Window as AwtWindow
 
-fun main() = application {
-    Window(
-        onCloseRequest = ::exitApplication,
-        title = "Shiori",
-        resizable = true,
-        state = rememberWindowState(size = DpSize(1280.dp, 820.dp)),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+fun main() {
+    val resourceLoader = Thread.currentThread().contextClassLoader ?: object {}.javaClass.classLoader
+    registerInterFonts(resourceLoader)
+    System.getenv("SHIORI_SCREENSHOTS")?.let { outputDirectory ->
+        renderWorkbenchScreenshots(File(outputDirectory))
+        kotlin.system.exitProcess(0)
+    }
+    application {
+        val stateHolder = remember { FakeWorkbenchStateHolder() }
+        val state by stateHolder.state.collectAsState()
+        DisposableEffect(stateHolder) {
+            onDispose { stateHolder.close() }
+        }
+        Window(
+            onCloseRequest = ::exitApplication,
+            title = "Shiori",
+            resizable = true,
+            state = rememberWindowState(size = DpSize(1280.dp, 820.dp)),
         ) {
-            BasicText("Shiori")
+            LaunchedEffect(Unit) {
+                EventQueue.invokeLater {
+                    AwtWindow.getWindows().filterIsInstance<Frame>().lastOrNull()?.minimumSize = Dimension(960, 640)
+                }
+            }
+            WorkbenchScreen(state = state, onEvent = stateHolder::onEvent)
         }
     }
 }

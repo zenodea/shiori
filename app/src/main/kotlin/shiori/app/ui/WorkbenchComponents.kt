@@ -1,0 +1,401 @@
+package shiori.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import shiori.core.Manga
+
+@Composable
+fun WText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = LocalShioriPalette.current.text,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+    )
+}
+
+@Composable
+fun PaneCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val palette = LocalShioriPalette.current
+    val shape = RoundedCornerShape(20.dp)
+    val panelModifier = if (palette.isDark) {
+        Modifier.border(1.dp, palette.surfaceBorder, shape)
+    } else {
+        Modifier.shadow(8.dp, shape = shape, ambientColor = Color(0x0F3B2A30), spotColor = Color(0x0F3B2A30))
+    }
+    Surface(
+        modifier = modifier.then(panelModifier),
+        shape = shape,
+        color = palette.surface,
+        contentColor = palette.text,
+        tonalElevation = 0.dp,
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = 50.dp,
+) {
+    val palette = LocalShioriPalette.current
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(height),
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = palette.accent,
+            contentColor = palette.onAccent,
+            disabledContainerColor = palette.accent.copy(alpha = 0.34f),
+            disabledContentColor = palette.onAccent.copy(alpha = 0.72f),
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = if (palette.isDark) 8.dp else 3.dp),
+    ) {
+        WText(text, style = MaterialTheme.typography.labelLarge, color = palette.onAccent, maxLines = 1)
+    }
+}
+
+@Composable
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 46.dp,
+    enabled: Boolean = true,
+) {
+    val palette = LocalShioriPalette.current
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(height),
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, palette.controlBorder),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = palette.surface,
+            contentColor = palette.text,
+            disabledContentColor = palette.textMuted,
+        ),
+    ) {
+        WText(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) palette.text else palette.textMuted, maxLines = 1)
+    }
+}
+
+@Composable
+fun SmallAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    minWidth: Dp = 44.dp,
+) {
+    val palette = LocalShioriPalette.current
+    val bg = if (selected) palette.accent else Color.Transparent
+    val fg = if (selected) palette.onAccent else palette.text
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = minWidth, minHeight = 44.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (enabled) bg else palette.sunken)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        WText(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (enabled) fg else palette.textFaint,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+fun SegmentedOption(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalShioriPalette.current
+    Surface(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) palette.accent else Color.Transparent,
+        contentColor = if (selected) palette.onAccent else palette.text2,
+        shadowElevation = if (selected && palette.isDark) 2.dp else 0.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            WText(
+                text,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) palette.onAccent else palette.text2,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+fun SegmentedTrack(
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val palette = LocalShioriPalette.current
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.sunken)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+fun Pill(
+    text: String,
+    modifier: Modifier = Modifier,
+    background: Color = LocalShioriPalette.current.pillTint,
+    color: Color = LocalShioriPalette.current.pillTintText,
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = background,
+        contentColor = color,
+    ) {
+        WText(
+            text,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+fun AvatarTile(
+    letter: String,
+    index: Int,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalShioriPalette.current
+    val base = palette.avatarTiles[index % palette.avatarTiles.size]
+    val letterColor = palette.avatarLetters[index % palette.avatarLetters.size]
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) Color.White.copy(alpha = 0.22f) else base),
+        contentAlignment = Alignment.Center,
+    ) {
+        WText(
+            letter.take(1).uppercase(),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) palette.onAccent else letterColor,
+        )
+    }
+}
+
+@Composable
+fun FakeCover(
+    manga: Manga,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val palette = LocalShioriPalette.current
+    val index = manga.id.hashCode().ushr(1) % palette.avatarTiles.size
+    val tileColor = palette.avatarTiles[index]
+    val height = if (compact) 80.dp else 124.dp
+    val width = if (compact) 58.dp else 88.dp
+    Box(
+        modifier = modifier
+            .size(width, height)
+            .clip(RoundedCornerShape(14.dp))
+            .background(tileColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 26.dp else 44.dp)
+                    .clip(CircleShape)
+                    .background(if (palette.isDark) palette.accent.copy(alpha = 0.8f) else palette.surface.copy(alpha = 0.75f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                WText(
+                    manga.title.firstOrNull()?.uppercase() ?: "M",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.text,
+                )
+            }
+            if (!compact) {
+                WText(
+                    manga.title.take(16),
+                    modifier = Modifier.padding(horizontal = 5.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.text2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LoadingBlock(label: String, modifier: Modifier = Modifier) {
+    val palette = LocalShioriPalette.current
+    Column(
+        modifier = modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CircularProgressIndicator(color = palette.accent, trackColor = palette.divider, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
+        WText(label, color = palette.textMuted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun EmptyHint(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalShioriPalette.current
+    Column(
+        modifier = modifier.fillMaxWidth().padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WText(title, style = MaterialTheme.typography.titleMedium, color = palette.text)
+        WText(body, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+    }
+}
+
+@Composable
+fun InsetGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val palette = LocalShioriPalette.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = palette.sunken,
+        contentColor = palette.text,
+        tonalElevation = 0.dp,
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+fun TextDivider(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(1.dp).background(LocalShioriPalette.current.divider))
+}
+
+@Composable
+fun SectionTitle(title: String, trailing: (@Composable () -> Unit)? = null) {
+    val palette = LocalShioriPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WText(title, style = MaterialTheme.typography.titleMedium, color = palette.text)
+        if (trailing != null) trailing()
+        else Spacer(Modifier.width(0.dp))
+    }
+}
+
+@Composable
+fun CheckControl(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val palette = LocalShioriPalette.current
+    Checkbox(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier.size(44.dp),
+        enabled = enabled,
+        colors = CheckboxDefaults.colors(
+            checkedColor = palette.accent,
+            uncheckedColor = palette.controlBorder,
+            checkmarkColor = palette.onAccent,
+            disabledCheckedColor = palette.accent.copy(alpha = 0.4f),
+            disabledUncheckedColor = palette.controlBorder.copy(alpha = 0.6f),
+        ),
+    )
+}

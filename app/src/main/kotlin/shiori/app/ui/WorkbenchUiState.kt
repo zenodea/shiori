@@ -1,0 +1,146 @@
+package shiori.app.ui
+
+import shiori.core.Chapter
+import shiori.core.ExportRoute
+import shiori.core.FilePart
+import shiori.core.KindleModel
+import shiori.core.KindlePresets
+import shiori.core.Manga
+import shiori.core.Source
+
+enum class BrowseMode {
+    POPULAR,
+    LATEST,
+}
+
+enum class WorkbenchError {
+    FETCH_FAILED,
+    RATE_LIMITED,
+    EXTENSION_FAILED,
+}
+
+enum class ThemePreference {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
+enum class ExtensionStatus {
+    AVAILABLE,
+    INSTALLED,
+    UPDATE_AVAILABLE,
+}
+
+enum class ExportUiStatus {
+    RUNNING,
+    COMPLETE,
+    CANCELLED,
+}
+
+data class RepositoryItem(
+    val id: String,
+    val name: String,
+    val url: String,
+    val sourceId: String? = null,
+)
+
+data class ExtensionItem(
+    val id: String,
+    val name: String,
+    val language: String,
+    val repositoryId: String,
+    val sourceId: String,
+    val status: ExtensionStatus,
+)
+
+data class WorkbenchUiState(
+    val sources: List<Source> = emptyList(),
+    val selectedSourceId: String? = null,
+    val mangaResults: List<Manga> = emptyList(),
+    val searchQuery: String = "",
+    val browseMode: BrowseMode = BrowseMode.POPULAR,
+    val resultPage: Int = 0,
+    val canLoadMore: Boolean = false,
+    val selectedManga: Manga? = null,
+    val chapters: List<Chapter> = emptyList(),
+    val selectedChapterIds: Set<String> = emptySet(),
+    val isLoading: Boolean = false,
+    val error: WorkbenchError? = null,
+    val repositories: List<RepositoryItem> = emptyList(),
+    val extensions: List<ExtensionItem> = emptyList(),
+    val languageFilter: String = "All",
+    val repositoryUrlDraft: String = "",
+    val showRepositoryManager: Boolean = false,
+    val showRangeDialog: Boolean = false,
+    val rangeFrom: String = "1",
+    val rangeTo: String = "10",
+    val showPreview: Boolean = false,
+    val previewPageIndex: Int = 0,
+    val showExportProgress: Boolean = false,
+    val exportStatus: ExportUiStatus? = null,
+    val exportParts: List<FilePart> = emptyList(),
+    val exportPartIndex: Int = 0,
+    val exportPageIndex: Int = 0,
+    val exportPageTotal: Int = 0,
+    val exportCurrentPage: Int = 0,
+    val exportTotalPages: Int = 0,
+    val filesWritten: List<String> = emptyList(),
+    val showSettings: Boolean = false,
+    val showDemoStates: Boolean = false,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val chaptersPerFile: Int = 10,
+    val route: ExportRoute = ExportRoute.SEND_TO_KINDLE,
+    val kindleModel: KindleModel = KindlePresets.default,
+    val outputDirectory: String = "~/Downloads/Shiori",
+    val calibreAvailable: Boolean = false,
+    val sortAscending: Boolean = true,
+    val synopsisExpanded: Boolean = false,
+)
+
+sealed interface WorkbenchEvent {
+    data object Refresh : WorkbenchEvent
+    data class SelectSource(val sourceId: String) : WorkbenchEvent
+    data class SearchChanged(val query: String) : WorkbenchEvent
+    data object SubmitSearch : WorkbenchEvent
+    data class SetBrowseMode(val mode: BrowseMode) : WorkbenchEvent
+    data object LoadMore : WorkbenchEvent
+    data class OpenManga(val mangaId: String) : WorkbenchEvent
+    data object BackToBrowse : WorkbenchEvent
+    data class ToggleChapter(val chapterId: String) : WorkbenchEvent
+    data object SelectAll : WorkbenchEvent
+    data object SelectNone : WorkbenchEvent
+    data object OpenRangeDialog : WorkbenchEvent
+    data object CloseRangeDialog : WorkbenchEvent
+    data class RangeFromChanged(val value: String) : WorkbenchEvent
+    data class RangeToChanged(val value: String) : WorkbenchEvent
+    data object ApplyRange : WorkbenchEvent
+    data object ToggleSort : WorkbenchEvent
+    data class SetChaptersPerFile(val value: Int) : WorkbenchEvent
+    data class SetRoute(val route: ExportRoute) : WorkbenchEvent
+    data class SetKindleModel(val modelId: String) : WorkbenchEvent
+    data object OpenRepositoryManager : WorkbenchEvent
+    data object CloseRepositoryManager : WorkbenchEvent
+    data class RepositoryUrlChanged(val value: String) : WorkbenchEvent
+    data object AddRepository : WorkbenchEvent
+    data class RemoveRepository(val repositoryId: String) : WorkbenchEvent
+    data class SetLanguageFilter(val language: String) : WorkbenchEvent
+    data class SetExtensionStatus(val extensionId: String, val status: ExtensionStatus) : WorkbenchEvent
+    data object OpenPreview : WorkbenchEvent
+    data object ClosePreview : WorkbenchEvent
+    data class MovePreviewPage(val delta: Int) : WorkbenchEvent
+    data object ChooseOutputFolder : WorkbenchEvent
+    data object StartExport : WorkbenchEvent
+    data object CancelExport : WorkbenchEvent
+    data object CloseExportProgress : WorkbenchEvent
+    data object ShowInFolder : WorkbenchEvent
+    data object OpenSettings : WorkbenchEvent
+    data object CloseSettings : WorkbenchEvent
+    data class SetThemePreference(val preference: ThemePreference) : WorkbenchEvent
+    data class SetCalibreAvailable(val available: Boolean) : WorkbenchEvent
+    data object OpenDemoStates : WorkbenchEvent
+    data object CloseDemoStates : WorkbenchEvent
+    data class SimulateError(val error: WorkbenchError) : WorkbenchEvent
+    data object Retry : WorkbenchEvent
+    data object ToggleSynopsis : WorkbenchEvent
+    data object ResetDemo : WorkbenchEvent
+}

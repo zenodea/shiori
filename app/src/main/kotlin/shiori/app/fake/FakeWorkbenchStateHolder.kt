@@ -1,0 +1,426 @@
+package shiori.app.fake
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import shiori.app.ui.BrowseMode
+import shiori.app.ui.ExportUiStatus
+import shiori.app.ui.ExtensionItem
+import shiori.app.ui.ExtensionStatus
+import shiori.app.ui.RepositoryItem
+import shiori.app.ui.WorkbenchError
+import shiori.app.ui.WorkbenchEvent
+import shiori.app.ui.WorkbenchUiState
+import shiori.core.Chapter
+import shiori.core.ExportPlan
+import shiori.core.ExportRoute
+import shiori.core.KindlePresets
+import shiori.core.Manga
+import shiori.core.Source
+import java.util.UUID
+import kotlin.random.Random
+
+class FakeWorkbenchStateHolder(
+    private val engine: FakeMangaSourceEngine = FakeMangaSourceEngine(),
+) : AutoCloseable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val initialSources = engine.sources()
+    private val initialRepositories = initialSources.map { source ->
+        RepositoryItem(
+            id = "repo-${source.id}",
+            name = "${source.name} repository",
+            url = "https://extensions.example/${source.id}.json",
+            sourceId = source.id,
+        )
+    }
+    private val initialExtensions = initialSources.map { source ->
+        ExtensionItem(
+            id = "ext-${source.id}",
+            name = source.name,
+            language = source.lang,
+            repositoryId = "repo-${source.id}",
+            sourceId = source.id,
+            status = if (source.id == "kumo") ExtensionStatus.UPDATE_AVAILABLE else ExtensionStatus.INSTALLED,
+        )
+    }
+
+    private val _state = MutableStateFlow(
+        WorkbenchUiState(
+            repositories = initialRepositories,
+            extensions = initialExtensions,
+        ),
+    )
+    val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
+
+    private var requestJob: Job? = null
+    private var searchJob: Job? = null
+    private var exportJob: Job? = null
+
+    init {
+        onEvent(WorkbenchEvent.Refresh)
+    }
+
+    fun onEvent(event: WorkbenchEvent) {
+        when (event) {
+            WorkbenchEvent.Refresh -> refreshSourcesAndOpenSample()
+            is WorkbenchEvent.SelectSource -> selectSource(event.sourceId)
+            is WorkbenchEvent.SearchChanged -> updateSearch(event.query)
+            WorkbenchEvent.SubmitSearch -> loadBrowse(page = 0)
+            is WorkbenchEvent.SetBrowseMode -> {
+                _state.update { it.copy(browseMode = event.mode, selectedManga = null, resultPage = 0) }
+                loadBrowse(page = 0)
+            }
+            WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
+            is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
+            WorkbenchEvent.BackToBrowse -> {
+                _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet()) }
+                if (_state.value.mangaResults.isEmpty()) loadBrowse(page = 0)
+            }
+            is WorkbenchEvent.ToggleChapter -> _state.update { current ->
+                val updated = current.selectedChapterIds.toMutableSet()
+                if (!updated.add(event.chapterId)) updated.remove(event.chapterId)
+                current.copy(selectedChapterIds = updated)
+            }
+            WorkbenchEvent.SelectAll -> _state.update { it.copy(selectedChapterIds = it.chapters.map(Chapter::id).toSet()) }
+            WorkbenchEvent.SelectNone -> _state.update { it.copy(selectedChapterIds = emptySet()) }
+            WorkbenchEvent.OpenRangeDialog -> _state.update { it.copy(showRangeDialog = true) }
+            WorkbenchEvent.CloseRangeDialog -> _state.update { it.copy(showRangeDialog = false) }
+            is WorkbenchEvent.RangeFromChanged -> _state.update { it.copy(rangeFrom = event.value) }
+            is WorkbenchEvent.RangeToChanged -> _state.update { it.copy(rangeTo = event.value) }
+            WorkbenchEvent.ApplyRange -> applyRange()
+            WorkbenchEvent.ToggleSort -> _state.update { it.copy(sortAscending = !it.sortAscending) }
+            is WorkbenchEvent.SetChaptersPerFile -> _state.update { it.copy(chaptersPerFile = event.value.coerceAtLeast(1)) }
+            is WorkbenchEvent.SetRoute -> _state.update { it.copy(route = event.route) }
+            is WorkbenchEvent.SetKindleModel -> KindlePresets.all.firstOrNull { it.id == event.modelId }?.let { model ->
+                _state.update { it.copy(kindleModel = model) }
+            }
+            WorkbenchEvent.OpenRepositoryManager -> _state.update {
+                it.copy(showRepositoryManager = true, showSettings = false, showDemoStates = false)
+            }
+            WorkbenchEvent.CloseRepositoryManager -> _state.update { it.copy(showRepositoryManager = false) }
+            is WorkbenchEvent.RepositoryUrlChanged -> _state.update { it.copy(repositoryUrlDraft = event.value) }
+            WorkbenchEvent.AddRepository -> addRepository()
+            is WorkbenchEvent.RemoveRepository -> removeRepository(event.repositoryId)
+            is WorkbenchEvent.SetLanguageFilter -> _state.update { it.copy(languageFilter = event.language) }
+            is WorkbenchEvent.SetExtensionStatus -> setExtensionStatus(event.extensionId, event.status)
+            WorkbenchEvent.OpenPreview -> _state.update { it.copy(showPreview = true, previewPageIndex = 0) }
+            WorkbenchEvent.ClosePreview -> _state.update { it.copy(showPreview = false) }
+            is WorkbenchEvent.MovePreviewPage -> _state.update {
+                it.copy(previewPageIndex = (it.previewPageIndex + event.delta).coerceIn(0, PREVIEW_PAGE_COUNT - 1))
+            }
+            WorkbenchEvent.ChooseOutputFolder -> _state.update { it.copy(outputDirectory = "~/Documents/Shiori Exports") }
+            WorkbenchEvent.StartExport -> startExport()
+            WorkbenchEvent.CancelExport -> cancelExport()
+            WorkbenchEvent.CloseExportProgress -> _state.update { it.copy(showExportProgress = false) }
+            WorkbenchEvent.ShowInFolder -> _state.update { it.copy(showExportProgress = false) }
+            WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true, showDemoStates = false) }
+            WorkbenchEvent.CloseSettings -> _state.update { it.copy(showSettings = false) }
+            is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
+            is WorkbenchEvent.SetCalibreAvailable -> _state.update { it.copy(calibreAvailable = event.available) }
+            WorkbenchEvent.OpenDemoStates -> _state.update { it.copy(showSettings = false, showDemoStates = true) }
+            WorkbenchEvent.CloseDemoStates -> _state.update { it.copy(showDemoStates = false) }
+            is WorkbenchEvent.SimulateError -> _state.update {
+                it.copy(error = event.error, isLoading = false, selectedManga = null, showDemoStates = false, showSettings = false)
+            }
+            WorkbenchEvent.Retry -> retry()
+            WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
+            WorkbenchEvent.ResetDemo -> resetDemo()
+        }
+    }
+
+    override fun close() {
+        requestJob?.cancel()
+        searchJob?.cancel()
+        exportJob?.cancel()
+        scope.cancel()
+    }
+
+    private fun refreshSourcesAndOpenSample() {
+        requestJob?.cancel()
+        requestJob = scope.launch {
+            _state.update { it.copy(isLoading = true, error = null, selectedManga = null) }
+            fakeLatency()
+            val sources = engine.listSources()
+            val selectedSource = sources.firstOrNull()
+            _state.update { it.copy(sources = sources, selectedSourceId = selectedSource?.id) }
+            if (selectedSource == null) {
+                _state.update { it.copy(isLoading = false, mangaResults = emptyList(), canLoadMore = false) }
+                return@launch
+            }
+            fakeLatency()
+            val results = engine.popular(selectedSource.id, page = 0)
+            val featured = engine.details(results.firstOrNull()?.id ?: "lanterns")
+            val chapters = engine.chapters(featured.id)
+            _state.update {
+                it.copy(
+                    mangaResults = results,
+                    resultPage = 0,
+                    canLoadMore = results.size == FakeMangaSourceEngine.PAGE_SIZE,
+                    selectedManga = featured,
+                    chapters = chapters,
+                    selectedChapterIds = chapters.take(30).map(Chapter::id).toSet(),
+                    isLoading = false,
+                    error = null,
+                    synopsisExpanded = false,
+                )
+            }
+        }
+    }
+
+    private fun selectSource(sourceId: String) {
+        if (_state.value.selectedSourceId == sourceId) return
+        _state.update {
+            it.copy(
+                selectedSourceId = sourceId,
+                searchQuery = "",
+                selectedManga = null,
+                chapters = emptyList(),
+                selectedChapterIds = emptySet(),
+                mangaResults = emptyList(),
+                resultPage = 0,
+                browseMode = BrowseMode.POPULAR,
+                error = null,
+            )
+        }
+        loadBrowse(page = 0)
+    }
+
+    private fun updateSearch(query: String) {
+        _state.update { it.copy(searchQuery = query, selectedManga = null, error = null) }
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            delay(250)
+            loadBrowse(page = 0)
+        }
+    }
+
+    private fun loadBrowse(page: Int, append: Boolean = false) {
+        requestJob?.cancel()
+        val snapshot = _state.value
+        val sourceId = snapshot.selectedSourceId
+        if (sourceId == null) {
+            _state.update { it.copy(mangaResults = emptyList(), isLoading = false, error = null, canLoadMore = false) }
+            return
+        }
+        _state.update { it.copy(isLoading = true, error = null, selectedManga = if (append) it.selectedManga else null) }
+        requestJob = scope.launch {
+            fakeLatency()
+            val query = snapshot.searchQuery.trim()
+            var results = if (query.isEmpty()) {
+                engine.popular(sourceId, page)
+            } else {
+                engine.search(sourceId, query, page)
+            }
+            if (snapshot.browseMode == BrowseMode.LATEST) results = results.reversed()
+            _state.update { current ->
+                current.copy(
+                    mangaResults = if (append) current.mangaResults + results else results,
+                    resultPage = page,
+                    canLoadMore = results.size == FakeMangaSourceEngine.PAGE_SIZE,
+                    isLoading = false,
+                    error = null,
+                )
+            }
+        }
+    }
+
+    private fun openManga(mangaId: String) {
+        requestJob?.cancel()
+        requestJob = scope.launch {
+            _state.update { it.copy(isLoading = true, error = null, selectedManga = null, chapters = emptyList()) }
+            fakeLatency()
+            val manga = engine.details(mangaId)
+            val chapters = engine.chapters(mangaId)
+            _state.update {
+                it.copy(
+                    selectedManga = manga,
+                    chapters = chapters,
+                    selectedChapterIds = chapters.take(30).map(Chapter::id).toSet(),
+                    isLoading = false,
+                    error = null,
+                    synopsisExpanded = false,
+                )
+            }
+        }
+    }
+
+    private fun applyRange() {
+        val from = _state.value.rangeFrom.toDoubleOrNull()
+        val to = _state.value.rangeTo.toDoubleOrNull()
+        if (from == null || to == null) return
+        val lower = minOf(from, to)
+        val upper = maxOf(from, to)
+        _state.update { current ->
+            current.copy(
+                selectedChapterIds = current.chapters
+                    .filter { it.number in lower..upper }
+                    .map(Chapter::id)
+                    .toSet(),
+                showRangeDialog = false,
+            )
+        }
+    }
+
+    private fun addRepository() {
+        val url = _state.value.repositoryUrlDraft.trim()
+        if (url.isEmpty()) return
+        val token = UUID.randomUUID().toString().take(8)
+        val hostName = url.removePrefix("https://").removePrefix("http://").substringBefore('/').ifBlank { "New repository" }
+        val sourceId = "custom-source-$token"
+        val repoId = "repo-custom-$token"
+        val repository = RepositoryItem(id = repoId, name = hostName, url = url)
+        val extension = ExtensionItem(
+            id = "ext-custom-$token",
+            name = "$hostName source",
+            language = "EN",
+            repositoryId = repoId,
+            sourceId = sourceId,
+            status = ExtensionStatus.AVAILABLE,
+        )
+        _state.update {
+            it.copy(
+                repositories = it.repositories + repository,
+                extensions = it.extensions + extension,
+                repositoryUrlDraft = "",
+            )
+        }
+    }
+
+    private fun removeRepository(repositoryId: String) {
+        val before = _state.value
+        val removedExtensions = before.extensions.filter { it.repositoryId == repositoryId }
+        val removedSourceIds = removedExtensions.map { it.sourceId }.toSet() +
+            listOfNotNull(before.repositories.firstOrNull { it.id == repositoryId }?.sourceId)
+        val remainingSources = before.sources.filterNot { it.id in removedSourceIds }
+        val nextSourceId = if (before.selectedSourceId?.let(removedSourceIds::contains) == true) remainingSources.firstOrNull()?.id else before.selectedSourceId
+        _state.update {
+            it.copy(
+                repositories = it.repositories.filterNot { repo -> repo.id == repositoryId },
+                extensions = it.extensions.filterNot { extension -> extension.repositoryId == repositoryId },
+                sources = remainingSources,
+                selectedSourceId = nextSourceId,
+                selectedManga = null,
+                chapters = emptyList(),
+                selectedChapterIds = emptySet(),
+                mangaResults = emptyList(),
+                error = null,
+            )
+        }
+        if (nextSourceId != null) loadBrowse(page = 0)
+    }
+
+    private fun setExtensionStatus(extensionId: String, status: ExtensionStatus) {
+        val extension = _state.value.extensions.firstOrNull { it.id == extensionId } ?: return
+        _state.update { current ->
+            val updatedExtensions = current.extensions.map {
+                if (it.id == extensionId) it.copy(status = status) else it
+            }
+            val updatedSources = when (status) {
+                ExtensionStatus.INSTALLED, ExtensionStatus.UPDATE_AVAILABLE -> {
+                    if (current.sources.any { it.id == extension.sourceId }) current.sources
+                    else current.sources + Source(extension.sourceId, extension.name, extension.language)
+                }
+                ExtensionStatus.AVAILABLE -> current.sources.filterNot { it.id == extension.sourceId }
+            }
+            val nextSource = current.selectedSourceId?.takeIf { id -> updatedSources.any { it.id == id } }
+                ?: updatedSources.firstOrNull()?.id
+            current.copy(
+                extensions = updatedExtensions,
+                sources = updatedSources,
+                selectedSourceId = nextSource,
+                selectedManga = if (current.selectedSourceId == extension.sourceId && status == ExtensionStatus.AVAILABLE) null else current.selectedManga,
+                chapters = if (current.selectedSourceId == extension.sourceId && status == ExtensionStatus.AVAILABLE) emptyList() else current.chapters,
+                selectedChapterIds = if (current.selectedSourceId == extension.sourceId && status == ExtensionStatus.AVAILABLE) emptySet() else current.selectedChapterIds,
+            )
+        }
+        if (_state.value.selectedSourceId != null && _state.value.selectedManga == null) loadBrowse(page = 0)
+    }
+
+    private fun retry() {
+        _state.update { it.copy(error = null) }
+        val manga = _state.value.selectedManga
+        if (manga != null) openManga(manga.id) else loadBrowse(page = 0)
+    }
+
+    private fun startExport() {
+        val snapshot = _state.value
+        if (snapshot.route == ExportRoute.USB && !snapshot.calibreAvailable) return
+        val selected = snapshot.chapters.filter { it.id in snapshot.selectedChapterIds }
+        if (selected.isEmpty()) return
+        val parts = ExportPlan.planParts(selected, snapshot.chaptersPerFile)
+        val pagesPerPart = 12
+        val totalPages = (parts.size * pagesPerPart).coerceAtLeast(1)
+        exportJob?.cancel()
+        _state.update {
+            it.copy(
+                showExportProgress = true,
+                exportStatus = ExportUiStatus.RUNNING,
+                exportParts = parts,
+                exportPartIndex = 0,
+                exportPageIndex = 0,
+                exportPageTotal = pagesPerPart,
+                exportCurrentPage = 0,
+                exportTotalPages = totalPages,
+                filesWritten = emptyList(),
+            )
+        }
+        exportJob = scope.launch {
+            try {
+                parts.forEachIndexed { partIndex, _ ->
+                    repeat(pagesPerPart) { pageOffset ->
+                        delay(90)
+                        _state.update {
+                            it.copy(
+                                exportPartIndex = partIndex,
+                                exportPageIndex = pageOffset + 1,
+                                exportCurrentPage = partIndex * pagesPerPart + pageOffset + 1,
+                            )
+                        }
+                    }
+                }
+                val suffix = if (snapshot.route == ExportRoute.SEND_TO_KINDLE) "epub" else "azw3"
+                val files = parts.map { part ->
+                    "${snapshot.selectedManga?.title ?: "Manga"} — ${part.label}.$suffix"
+                }
+                _state.update {
+                    it.copy(exportStatus = ExportUiStatus.COMPLETE, filesWritten = files, exportCurrentPage = totalPages)
+                }
+            } catch (_: CancellationException) {
+                throw CancellationException("Fake export cancelled")
+            }
+        }
+    }
+
+    private fun cancelExport() {
+        exportJob?.cancel()
+        _state.update { it.copy(exportStatus = ExportUiStatus.CANCELLED) }
+    }
+
+    private fun resetDemo() {
+        requestJob?.cancel()
+        searchJob?.cancel()
+        exportJob?.cancel()
+        _state.value = WorkbenchUiState(
+            repositories = initialRepositories,
+            extensions = initialExtensions,
+        )
+        refreshSourcesAndOpenSample()
+    }
+
+    private suspend fun fakeLatency() {
+        delay(Random.nextLong(300, 801))
+    }
+
+    companion object {
+        const val PREVIEW_PAGE_COUNT = 24
+    }
+}
