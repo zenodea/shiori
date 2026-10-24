@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,95 +23,113 @@ internal class KindleDeviceTransferCoordinator(
     private val onDeviceStatus: (KindleDeviceStatus) -> Unit,
     private val onCopyState: (String, KindleCopyUiState?) -> Unit,
 ) {
+    private val lifecycleLock = Any()
     private val copyJobs = ConcurrentHashMap<String, Job>()
     private val forgottenJobs = ConcurrentHashMap.newKeySet<String>()
     private var detectionJob: Job? = null
 
     fun refresh() {
-        if (detectionJob?.isActive == true) return
-        val runner = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val status = withContext(Dispatchers.IO) { detector.detect() }
-                onDeviceStatus(status)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                onDeviceStatus(
-                    KindleDeviceStatus.Unavailable(
-                        "Could not check for a Kindle over USB: ${error.message ?: "device detection failed"}",
-                    ),
-                )
-            } finally {
-                detectionJob = null
+        val runner = synchronized(lifecycleLock) {
+            if (copyJobs.values.any { !it.isCompleted }) return
+            if (detectionJob?.isCompleted == false) return
+
+            lateinit var launched: Job
+            launched = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val status = withContext(Dispatchers.IO) { detector.detect() }
+                    onDeviceStatus(status)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    onDeviceStatus(
+                        KindleDeviceStatus.Unavailable(
+                            "Could not check for a Kindle over USB: ${error.message ?: "device detection failed"}",
+                        ),
+                    )
+                } finally {
+                    synchronized(lifecycleLock) {
+                        if (detectionJob === launched) detectionJob = null
+                    }
+                }
             }
+            detectionJob = launched
+            launched
         }
-        detectionJob = runner
         runner.start()
     }
 
     fun copy(job: ExportJobUiState, deviceStatus: KindleDeviceStatus) {
-        if (job.status != ExportUiStatus.COMPLETE || copyJobs[job.id]?.isActive == true) return
+        if (job.status != ExportUiStatus.COMPLETE) return
         val azw3Files = job.files.filter { it.name.endsWith(".azw3", ignoreCase = true) }
         if (azw3Files.isEmpty()) return
-        forgottenJobs.remove(job.id)
 
-        val device = (deviceStatus as? KindleDeviceStatus.Connected)?.device
-        if (device == null) {
-            val message = (deviceStatus as? KindleDeviceStatus.Unavailable)?.helpText
-                ?: "No Kindle detected. Connect a Kindle over USB and retry."
-            publishCopyState(job.id, KindleCopyUiState(KindleCopyStatus.FAILED, totalFiles = azw3Files.size, error = message))
-            return
-        }
+        lateinit var runner: Job
+        synchronized(lifecycleLock) {
+            if (copyJobs[job.id]?.isCompleted == false) return
+            forgottenJobs.remove(job.id)
+            runner = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    publishCopyState(
+                        job.id,
+                        KindleCopyUiState(status = KindleCopyStatus.COPYING, totalFiles = azw3Files.size),
+                    )
+                    val detectionToDrain = synchronized(lifecycleLock) {
+                        detectionJob?.also(Job::cancel)
+                    }
+                    detectionToDrain?.cancelAndJoin()
 
-        val runner = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                publishCopyState(
-                    job.id,
-                    KindleCopyUiState(
-                        status = KindleCopyStatus.COPYING,
-                        totalFiles = azw3Files.size,
-                        currentFileName = azw3Files.firstOrNull()?.name,
-                    ),
-                )
-                val directory = Path.of(job.outputDirectory)
-                val files = azw3Files.map { directory.resolve(it.name) }
-                copier.copy(device, files) { progress ->
+                    val device = (deviceStatus as? KindleDeviceStatus.Connected)?.device
+                        ?: withContext(Dispatchers.IO) {
+                            detector.detect().also(onDeviceStatus)
+                        }.let { refreshedStatus ->
+                            (refreshedStatus as? KindleDeviceStatus.Connected)?.device
+                                ?: throw KindleCopyException(
+                                    (refreshedStatus as? KindleDeviceStatus.Unavailable)?.helpText
+                                        ?: "No Kindle detected. Connect a Kindle over USB and retry.",
+                                )
+                        }
+                    val directory = Path.of(job.outputDirectory)
+                    val files = azw3Files.map { directory.resolve(it.name) }
+                    copier.copy(device, files) { progress ->
+                        publishCopyState(
+                            job.id,
+                            KindleCopyUiState(
+                                status = KindleCopyStatus.COPYING,
+                                completedFiles = progress.completedFiles,
+                                totalFiles = progress.totalFiles,
+                                currentFileName = progress.currentFileName,
+                                fileProgress = progress.fileProgress,
+                            ),
+                        )
+                    }
                     publishCopyState(
                         job.id,
                         KindleCopyUiState(
-                            status = KindleCopyStatus.COPYING,
-                            completedFiles = progress.completedFiles,
-                            totalFiles = progress.totalFiles,
-                            currentFileName = progress.currentFileName,
-                            fileProgress = progress.fileProgress,
+                            status = KindleCopyStatus.COMPLETE,
+                            completedFiles = azw3Files.size,
+                            totalFiles = azw3Files.size,
                         ),
                     )
+                } catch (cancelled: CancellationException) {
+                    publishCopyState(job.id, KindleCopyUiState(KindleCopyStatus.CANCELLED, totalFiles = azw3Files.size))
+                    throw cancelled
+                } catch (error: Exception) {
+                    publishCopyState(
+                        job.id,
+                        KindleCopyUiState(
+                            status = KindleCopyStatus.FAILED,
+                            totalFiles = azw3Files.size,
+                            error = error.message ?: "Could not copy the finished export to Kindle.",
+                        ),
+                    )
+                } finally {
+                    synchronized(lifecycleLock) {
+                        copyJobs.remove(job.id, runner)
+                    }
                 }
-                publishCopyState(
-                    job.id,
-                    KindleCopyUiState(
-                        status = KindleCopyStatus.COMPLETE,
-                        completedFiles = azw3Files.size,
-                        totalFiles = azw3Files.size,
-                    ),
-                )
-            } catch (cancelled: CancellationException) {
-                publishCopyState(job.id, KindleCopyUiState(KindleCopyStatus.CANCELLED, totalFiles = azw3Files.size))
-                throw cancelled
-            } catch (error: Exception) {
-                publishCopyState(
-                    job.id,
-                    KindleCopyUiState(
-                        status = KindleCopyStatus.FAILED,
-                        totalFiles = azw3Files.size,
-                        error = error.message ?: "Could not copy the finished export to Kindle.",
-                    ),
-                )
-            } finally {
-                copyJobs.remove(job.id)
             }
+            copyJobs[job.id] = runner
         }
-        copyJobs[job.id] = runner
         runner.start()
     }
 
@@ -129,9 +148,11 @@ internal class KindleDeviceTransferCoordinator(
     }
 
     fun close() {
-        detectionJob?.cancel()
-        detectionJob = null
-        copyJobs.values.forEach(Job::cancel)
-        copyJobs.clear()
+        synchronized(lifecycleLock) {
+            detectionJob?.cancel()
+            detectionJob = null
+            copyJobs.values.forEach(Job::cancel)
+            copyJobs.clear()
+        }
     }
 }

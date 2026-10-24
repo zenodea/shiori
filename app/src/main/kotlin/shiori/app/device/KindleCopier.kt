@@ -27,6 +27,7 @@ class KindleCopyException(message: String, cause: Throwable? = null) : RuntimeEx
 /** Copies only explicitly supplied AZW3 exports to a detected Kindle. */
 class KindleCopier(
     private val commandRunner: KindleCommandRunner = ProcessKindleCommandRunner(),
+    private val holderDetector: MtpDeviceHolderDetector = MtpDeviceHolderDetector(commandRunner = commandRunner),
 ) {
     suspend fun copy(
         device: KindleDevice,
@@ -119,12 +120,12 @@ class KindleCopier(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                val message = if (isDeviceBusy(error.message.orEmpty())) DEVICE_BUSY_MESSAGE
+                val message = if (isDeviceBusy(error.message.orEmpty())) deviceBusyMessage(holderDetector.findHolder(device.name))
                 else "Could not copy $name to the Kindle over USB: ${error.message ?: "MTP transfer failed"}"
                 throw KindleCopyException(message, error)
             }
             if (result.exitCode != 0) {
-                val message = if (isDeviceBusy(result.output)) DEVICE_BUSY_MESSAGE
+                val message = if (isDeviceBusy(result.output)) deviceBusyMessage(holderDetector.findHolder(device.name))
                 else "Could not copy $name to the Kindle over USB. ${result.output.trim().takeLast(MAX_ERROR_OUTPUT).ifBlank { "MTP transfer failed." }}"
                 throw KindleCopyException(message)
             }

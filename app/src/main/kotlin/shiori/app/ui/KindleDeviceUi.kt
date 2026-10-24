@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -66,7 +67,7 @@ internal fun KindleConnectionStatusLine(status: KindleDeviceStatus) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             WText("MTP transfer unavailable", style = androidx.compose.material3.MaterialTheme.typography.labelMedium, color = palette.pillStatusText)
-            WText(status.helpText, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = palette.pillStatusText, maxLines = 4)
+            WText(status.helpText, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, color = palette.pillStatusText, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -89,7 +90,8 @@ internal fun KindleCopyControls(
                 val currentProgress = copyState.fileProgress ?: 0.0
                 val overallProgress = ((copyState.completedFiles + currentProgress) / total).toFloat().coerceIn(0f, 1f)
                 WText(
-                    "Copying file ${(copyState.completedFiles + 1).coerceAtMost(total)} of $total",
+                    if (copyState.currentFileName == null) "Checking Kindle connection"
+                    else "Copying file ${(copyState.completedFiles + 1).coerceAtMost(total)} of $total",
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = palette.textMuted,
                     maxLines = 1,
@@ -105,7 +107,7 @@ internal fun KindleCopyControls(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     WText(
-                        copyState.currentFileName ?: "Transferring over USB…",
+                        copyState.currentFileName ?: "Checking the Kindle connection…",
                         modifier = Modifier.weight(1f),
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                         color = palette.textMuted,
@@ -126,6 +128,7 @@ internal fun KindleCopyControls(
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = palette.pillStatusText,
                     maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 PrimaryButton("Retry copy", onCopy, Modifier.fillMaxWidth(), height = 44.dp)
             }

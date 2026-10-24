@@ -48,6 +48,7 @@ class KindleDeviceDetector(
     private val runMediaDirectory: Path = Path.of("/run/media"),
     private val toolsLocator: MtpCliToolsLocator = MtpCliToolsLocator(),
     private val commandRunner: KindleCommandRunner = ProcessKindleCommandRunner(),
+    private val holderDetector: MtpDeviceHolderDetector = MtpDeviceHolderDetector(platform, commandRunner),
 ) {
     suspend fun detect(): KindleDeviceStatus {
         findMassStorageDevice()?.let { return KindleDeviceStatus.Connected(it) }
@@ -61,7 +62,7 @@ class KindleDeviceDetector(
             return KindleDeviceStatus.Unavailable("Could not check for an MTP Kindle: ${error.message ?: "command failed"}")
         }
         if (deviceResult.exitCode != 0) {
-            if (isDeviceBusy(deviceResult.output)) return KindleDeviceStatus.Unavailable(DEVICE_BUSY_MESSAGE)
+            if (isDeviceBusy(deviceResult.output)) return busyStatus("Kindle")
             return KindleDeviceStatus.Disconnected
         }
 
@@ -74,7 +75,7 @@ class KindleDeviceDetector(
             return KindleDeviceStatus.Unavailable("Could not inspect the Kindle's MTP folders: ${error.message ?: "command failed"}")
         }
         if (folderResult.exitCode != 0) {
-            if (isDeviceBusy(folderResult.output)) return KindleDeviceStatus.Unavailable(DEVICE_BUSY_MESSAGE)
+            if (isDeviceBusy(folderResult.output)) return busyStatus(info.name)
             return KindleDeviceStatus.Unavailable("Could not inspect the Kindle's MTP folders. Reconnect the Kindle and retry.")
         }
         val documentsFolder = parseMtpFolders(folderResult.output)
@@ -85,6 +86,9 @@ class KindleDeviceDetector(
             KindleDevice.Mtp(info.name, documentsFolder.folderId, tools),
         )
     }
+
+    private suspend fun busyStatus(deviceName: String): KindleDeviceStatus.Unavailable =
+        KindleDeviceStatus.Unavailable(deviceBusyMessage(holderDetector.findHolder(deviceName)))
 
     private fun findMassStorageDevice(): KindleDevice.MassStorage? {
         val roots = when (platform) {
@@ -183,5 +187,3 @@ private val MTP_FOLDER_REGEX = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val BUSY_REGEX = Regex("(?:device|mtp|usb|resource).{0,50}busy|busy.{0,50}(?:device|mtp|usb|resource)", RegexOption.IGNORE_CASE)
-
-internal const val DEVICE_BUSY_MESSAGE = "The Kindle is busy. Close Calibre or OpenMTP and retry."
