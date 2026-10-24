@@ -129,7 +129,7 @@ class FakeWorkbenchStateHolder(
             WorkbenchEvent.OpenDemoStates -> _state.update { it.copy(showSettings = false, showDemoStates = true) }
             WorkbenchEvent.CloseDemoStates -> _state.update { it.copy(showDemoStates = false) }
             is WorkbenchEvent.SimulateError -> _state.update {
-                it.copy(error = event.error, isLoading = false, selectedManga = null, showDemoStates = false, showSettings = false)
+                it.copy(error = event.error, isLoading = false, isLoadingSource = false, selectedManga = null, showDemoStates = false, showSettings = false)
             }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
@@ -147,13 +147,13 @@ class FakeWorkbenchStateHolder(
     private fun refreshSourcesAndOpenSample() {
         requestJob?.cancel()
         requestJob = scope.launch {
-            _state.update { it.copy(isLoading = true, error = null, selectedManga = null) }
+            _state.update { it.copy(isLoading = true, isLoadingSource = true, error = null, selectedManga = null) }
             fakeLatency()
             val sources = engine.listSources()
             val selectedSource = sources.firstOrNull()
             _state.update { it.copy(sources = sources, selectedSourceId = selectedSource?.id) }
             if (selectedSource == null) {
-                _state.update { it.copy(isLoading = false, mangaResults = emptyList(), canLoadMore = false) }
+                _state.update { it.copy(isLoading = false, isLoadingSource = false, mangaResults = emptyList(), canLoadMore = false) }
                 return@launch
             }
             fakeLatency()
@@ -169,6 +169,7 @@ class FakeWorkbenchStateHolder(
                     chapters = chapters,
                     selectedChapterIds = chapters.take(30).map(Chapter::id).toSet(),
                     isLoading = false,
+                    isLoadingSource = false,
                     error = null,
                     synopsisExpanded = false,
                 )
@@ -188,14 +189,17 @@ class FakeWorkbenchStateHolder(
                 mangaResults = emptyList(),
                 resultPage = 0,
                 browseMode = BrowseMode.POPULAR,
+                isLoading = true,
+                isLoadingSource = true,
                 error = null,
             )
         }
-        loadBrowse(page = 0)
+        loadBrowse(page = 0, sourceSwitch = true)
     }
 
     private fun updateSearch(query: String) {
-        _state.update { it.copy(searchQuery = query, selectedManga = null, error = null) }
+        requestJob?.cancel()
+        _state.update { it.copy(searchQuery = query, selectedManga = null, isLoading = true, isLoadingSource = false, error = null) }
         searchJob?.cancel()
         searchJob = scope.launch {
             delay(250)
@@ -203,15 +207,17 @@ class FakeWorkbenchStateHolder(
         }
     }
 
-    private fun loadBrowse(page: Int, append: Boolean = false) {
+    private fun loadBrowse(page: Int, append: Boolean = false, sourceSwitch: Boolean = false) {
         requestJob?.cancel()
         val snapshot = _state.value
         val sourceId = snapshot.selectedSourceId
         if (sourceId == null) {
-            _state.update { it.copy(mangaResults = emptyList(), isLoading = false, error = null, canLoadMore = false) }
+            _state.update { it.copy(mangaResults = emptyList(), isLoading = false, isLoadingSource = false, error = null, canLoadMore = false) }
             return
         }
-        _state.update { it.copy(isLoading = true, error = null, selectedManga = if (append) it.selectedManga else null) }
+        _state.update {
+            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, selectedManga = if (append) it.selectedManga else null)
+        }
         requestJob = scope.launch {
             fakeLatency()
             val query = snapshot.searchQuery.trim()
@@ -227,6 +233,7 @@ class FakeWorkbenchStateHolder(
                     resultPage = page,
                     canLoadMore = results.size == FakeMangaSourceEngine.PAGE_SIZE,
                     isLoading = false,
+                    isLoadingSource = false,
                     error = null,
                 )
             }
@@ -236,7 +243,7 @@ class FakeWorkbenchStateHolder(
     private fun openManga(mangaId: String) {
         requestJob?.cancel()
         requestJob = scope.launch {
-            _state.update { it.copy(isLoading = true, error = null, selectedManga = null, chapters = emptyList()) }
+            _state.update { it.copy(isLoading = true, isLoadingSource = false, error = null, selectedManga = null, chapters = emptyList()) }
             fakeLatency()
             val manga = engine.details(mangaId)
             val chapters = engine.chapters(mangaId)
@@ -246,6 +253,7 @@ class FakeWorkbenchStateHolder(
                     chapters = chapters,
                     selectedChapterIds = chapters.take(30).map(Chapter::id).toSet(),
                     isLoading = false,
+                    isLoadingSource = false,
                     error = null,
                     synopsisExpanded = false,
                 )
@@ -302,6 +310,7 @@ class FakeWorkbenchStateHolder(
             listOfNotNull(before.repositories.firstOrNull { it.id == repositoryId }?.sourceId)
         val remainingSources = before.sources.filterNot { it.id in removedSourceIds }
         val nextSourceId = if (before.selectedSourceId?.let(removedSourceIds::contains) == true) remainingSources.firstOrNull()?.id else before.selectedSourceId
+        val sourceChanged = before.selectedSourceId != nextSourceId
         _state.update {
             it.copy(
                 repositories = it.repositories.filterNot { repo -> repo.id == repositoryId },
@@ -312,13 +321,16 @@ class FakeWorkbenchStateHolder(
                 chapters = emptyList(),
                 selectedChapterIds = emptySet(),
                 mangaResults = emptyList(),
+                isLoading = sourceChanged && nextSourceId != null,
+                isLoadingSource = sourceChanged && nextSourceId != null,
                 error = null,
             )
         }
-        if (nextSourceId != null) loadBrowse(page = 0)
+        if (nextSourceId != null) loadBrowse(page = 0, sourceSwitch = sourceChanged)
     }
 
     private fun setExtensionStatus(extensionId: String, status: ExtensionStatus) {
+        val selectedSourceBefore = _state.value.selectedSourceId
         val extension = _state.value.extensions.firstOrNull { it.id == extensionId } ?: return
         _state.update { current ->
             val updatedExtensions = current.extensions.map {
@@ -342,7 +354,10 @@ class FakeWorkbenchStateHolder(
                 selectedChapterIds = if (current.selectedSourceId == extension.sourceId && status == ExtensionStatus.AVAILABLE) emptySet() else current.selectedChapterIds,
             )
         }
-        if (_state.value.selectedSourceId != null && _state.value.selectedManga == null) loadBrowse(page = 0)
+        val sourceChanged = selectedSourceBefore != _state.value.selectedSourceId
+        if (_state.value.selectedSourceId != null && _state.value.selectedManga == null) {
+            loadBrowse(page = 0, sourceSwitch = sourceChanged)
+        }
     }
 
     private fun retry() {

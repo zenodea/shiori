@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +58,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +68,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -80,6 +85,7 @@ import shiori.core.Source
 fun WorkbenchScreen(
     state: WorkbenchUiState,
     onEvent: (WorkbenchEvent) -> Unit,
+    kindlePickerInitiallyExpanded: Boolean = false,
 ) {
     val dark = when (state.themePreference) {
         ThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -104,7 +110,12 @@ fun WorkbenchScreen(
                     ) {
                         SourcesPane(state, onEvent, Modifier.width(232.dp).fillMaxHeight())
                         MainPane(state, onEvent, Modifier.weight(1f).fillMaxHeight().widthIn(min = 520.dp))
-                        ExportPane(state, onEvent, Modifier.width(320.dp).fillMaxHeight())
+                        ExportPane(
+                            state,
+                            onEvent,
+                            Modifier.width(320.dp).fillMaxHeight(),
+                            kindlePickerInitiallyExpanded,
+                        )
                     }
                 } else {
                     Column(
@@ -113,7 +124,12 @@ fun WorkbenchScreen(
                     ) {
                         SourcesPane(state, onEvent, Modifier.fillMaxWidth().height(300.dp))
                         MainPane(state, onEvent, Modifier.fillMaxWidth().height(560.dp))
-                        ExportPane(state, onEvent, Modifier.fillMaxWidth().height(600.dp))
+                        ExportPane(
+                            state,
+                            onEvent,
+                            Modifier.fillMaxWidth().height(600.dp),
+                            kindlePickerInitiallyExpanded,
+                        )
                     }
                 }
             }
@@ -176,7 +192,7 @@ private fun SearchPill(
             .clip(RoundedCornerShape(999.dp))
             .background(palette.surface)
             .border(1.dp, palette.surfaceBorder, RoundedCornerShape(999.dp))
-            .padding(start = 14.dp, end = 5.dp),
+            .padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -206,7 +222,7 @@ private fun SearchPill(
         )
         if (isLoading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
                 color = palette.accent,
                 trackColor = palette.divider,
                 strokeWidth = 2.dp,
@@ -293,7 +309,7 @@ private fun SourceRow(source: Source, index: Int, selected: Boolean, onClick: ()
 private fun MainPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit, modifier: Modifier = Modifier) {
     PaneCard(modifier) {
         when {
-            state.isLoading && state.selectedManga == null && state.mangaResults.isEmpty() -> LoadingBlock("Loading source…", Modifier.fillMaxSize())
+            state.isLoadingSource -> LoadingBlock("Loading source…", Modifier.fillMaxSize())
             state.error != null -> ErrorContent(state.error, onEvent)
             state.sources.isEmpty() -> EmptyContent(
                 title = "No sources yet",
@@ -344,14 +360,17 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                     color = palette.textMuted,
                 )
             }
-            SegmentedTrack(Modifier.width(220.dp)) {
+            SegmentedTrack(
+                selectedIndex = if (state.browseMode == BrowseMode.POPULAR) 0 else 1,
+                optionCount = 2,
+                modifier = Modifier.width(220.dp),
+            ) {
                 SegmentedOption("Popular", state.browseMode == BrowseMode.POPULAR, { onEvent(WorkbenchEvent.SetBrowseMode(BrowseMode.POPULAR)) }, Modifier.weight(1f))
                 SegmentedOption("Latest", state.browseMode == BrowseMode.LATEST, { onEvent(WorkbenchEvent.SetBrowseMode(BrowseMode.LATEST)) }, Modifier.weight(1f))
             }
         }
         TextDivider()
         when {
-            state.isLoading && state.mangaResults.isEmpty() -> LoadingBlock("Loading manga…", Modifier.weight(1f))
             state.mangaResults.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 EmptyHint(
                     title = if (state.searchQuery.isBlank()) "No manga found" else "No results",
@@ -427,16 +446,28 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
         ) {
             FakeCover(manga)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryButton("‹ Browse", { onEvent(WorkbenchEvent.BackToBrowse) }, height = 44.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.raised)
+                            .border(1.dp, palette.controlBorder, RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { onEvent(WorkbenchEvent.BackToBrowse) }
+                            .semantics { contentDescription = "Back to manga list" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WText("‹", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                    }
+                    WText(
+                        manga.title,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                WText(
-                    manga.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     WText(manga.author ?: "Unknown author", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     WText("·", color = palette.textMuted)
@@ -468,7 +499,7 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
         ) {
             WText("${state.selectedChapterIds.size} of ${state.chapters.size} selected", style = MaterialTheme.typography.bodyMedium, color = palette.text)
             Spacer(Modifier.weight(1f))
-            SegmentedTrack {
+            ActionTrack {
                 SmallAction("Select range…", { onEvent(WorkbenchEvent.OpenRangeDialog) })
                 SmallAction("All", { onEvent(WorkbenchEvent.SelectAll) })
                 SmallAction("None", { onEvent(WorkbenchEvent.SelectNone) })
@@ -538,7 +569,12 @@ private fun ChapterRow(chapter: Chapter, selected: Boolean, onToggle: () -> Unit
 }
 
 @Composable
-private fun ExportPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun ExportPane(
+    state: WorkbenchUiState,
+    onEvent: (WorkbenchEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    kindlePickerInitiallyExpanded: Boolean = false,
+) {
     val palette = LocalShioriPalette.current
     val selected = remember(state.chapters, state.selectedChapterIds) {
         state.chapters.filter { it.id in state.selectedChapterIds }
@@ -555,10 +591,18 @@ private fun ExportPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
             Spacer(Modifier.weight(1f))
             WText("${parts.size} ${if (parts.size == 1) "file" else "files"}", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
         }
-        KindlePicker(state.kindleModel, onSelect = { onEvent(WorkbenchEvent.SetKindleModel(it)) })
+        KindlePicker(
+            state.kindleModel,
+            onSelect = { onEvent(WorkbenchEvent.SetKindleModel(it)) },
+            initiallyExpanded = kindlePickerInitiallyExpanded,
+        )
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             WText("Sending", style = MaterialTheme.typography.labelLarge, color = palette.text)
-            SegmentedTrack(Modifier.fillMaxWidth()) {
+            SegmentedTrack(
+                selectedIndex = if (state.route == ExportRoute.SEND_TO_KINDLE) 0 else 1,
+                optionCount = 2,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 SegmentedOption("Send to Kindle", state.route == ExportRoute.SEND_TO_KINDLE, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.SEND_TO_KINDLE)) }, Modifier.weight(1f))
                 SegmentedOption("USB cable", state.route == ExportRoute.USB, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.USB)) }, Modifier.weight(1f))
             }
@@ -570,11 +614,23 @@ private fun ExportPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                 maxLines = 2,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             WText("Chapters per file", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = palette.text)
-            SmallAction("−", { onEvent(WorkbenchEvent.SetChaptersPerFile(state.chaptersPerFile - 1)) })
-            WText(state.chaptersPerFile.toString(), modifier = Modifier.width(28.dp), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = palette.text, maxLines = 1)
-            SmallAction("+", { onEvent(WorkbenchEvent.SetChaptersPerFile(state.chaptersPerFile + 1)) })
+            StepperButton(
+                label = "−",
+                description = "Decrease chapters per file",
+                enabled = state.chaptersPerFile > 1,
+                onClick = { onEvent(WorkbenchEvent.SetChaptersPerFile(state.chaptersPerFile - 1)) },
+            )
+            Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
+                WText(state.chaptersPerFile.toString(), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = palette.text, maxLines = 1)
+            }
+            StepperButton(
+                label = "+",
+                description = "Increase chapters per file",
+                enabled = state.chaptersPerFile < Int.MAX_VALUE,
+                onClick = { onEvent(WorkbenchEvent.SetChaptersPerFile(state.chaptersPerFile + 1)) },
+            )
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             WText("Output folder", style = MaterialTheme.typography.labelLarge, color = palette.text)
@@ -638,52 +694,115 @@ private fun ExportPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
 }
 
 @Composable
-private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit) {
+private fun StepperButton(
+    label: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val palette = LocalShioriPalette.current
-    var expanded by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val background = when {
+        !enabled -> palette.sunken
+        pressed -> palette.accent.copy(alpha = 0.24f)
+        hovered -> palette.accent.copy(alpha = 0.12f)
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(background)
+            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        WText(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (enabled) palette.text2 else palette.textFaint,
+        )
+    }
+}
+
+@Composable
+private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, initiallyExpanded: Boolean = false) {
+    val palette = LocalShioriPalette.current
+    var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         WText("Kindle", style = MaterialTheme.typography.labelLarge, color = palette.text)
-        Box {
+        Column(Modifier.fillMaxWidth()) {
+            val fieldShape = RoundedCornerShape(
+                topStart = 12.dp,
+                topEnd = 12.dp,
+                bottomEnd = if (expanded) 0.dp else 12.dp,
+                bottomStart = if (expanded) 0.dp else 12.dp,
+            )
+            val menuShape = RoundedCornerShape(
+                topStart = 0.dp,
+                topEnd = 0.dp,
+                bottomEnd = 12.dp,
+                bottomStart = 12.dp,
+            )
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, palette.controlBorder, RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button) { expanded = true },
-                shape = RoundedCornerShape(12.dp),
+                    .clickable(role = Role.Button) { expanded = !expanded },
+                shape = fieldShape,
                 color = palette.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
             ) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     WText(selected.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     WText("⌄", style = MaterialTheme.typography.titleSmall, color = palette.textMuted)
                 }
             }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                modifier = Modifier.heightIn(max = 360.dp),
-                offset = DpOffset(0.dp, 4.dp),
-            ) {
-                KindlePresets.all.groupBy { it.family }.forEach { (family, models) ->
-                    DropdownMenuItem(
-                        text = { WText(family, style = MaterialTheme.typography.labelLarge, color = palette.textMuted) },
-                        onClick = {},
-                        enabled = false,
-                    )
-                    models.forEach { model ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    WText(model.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text)
-                                    if (model.id == "kindle-2024") Pill("Default", background = palette.pillTint, color = palette.pillTintText)
-                                }
-                            },
-                            onClick = {
-                                onSelect(model.id)
-                                expanded = false
-                            },
-                        )
+            if (expanded) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().offset(y = (-1).dp).heightIn(max = 360.dp),
+                    shape = menuShape,
+                    color = palette.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
+                    shadowElevation = 8.dp,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
+                    ) {
+                        KindlePresets.all.groupBy { it.family }.forEach { (family, models) ->
+                            DropdownMenuItem(
+                                text = { WText(family, style = MaterialTheme.typography.labelLarge, color = palette.textMuted) },
+                                onClick = {},
+                                enabled = false,
+                            )
+                            models.forEach { model ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            WText(model.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text)
+                                            if (model.id == "kindle-2024") Pill("Default", background = palette.pillTint, color = palette.pillTintText)
+                                        }
+                                    },
+                                    onClick = {
+                                        onSelect(model.id)
+                                        expanded = false
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }

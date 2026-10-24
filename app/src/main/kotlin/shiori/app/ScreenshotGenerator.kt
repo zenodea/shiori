@@ -57,12 +57,23 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         kindleModel = KindlePresets.default,
     )
 
-    fun render(state: WorkbenchUiState, width: Int, height: Int, target: File) {
+    fun render(
+        state: WorkbenchUiState,
+        width: Int,
+        height: Int,
+        target: File,
+        kindlePickerInitiallyExpanded: Boolean = false,
+    ) {
         val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
-            WorkbenchScreen(state = state, onEvent = {})
+            WorkbenchScreen(
+                state = state,
+                onEvent = {},
+                kindlePickerInitiallyExpanded = kindlePickerInitiallyExpanded,
+            )
         }
         try {
-            scene.render().encodeToData(EncodedImageFormat.PNG)?.bytes?.let(target::writeBytes)
+            scene.render(0L)
+            scene.render(500_000_000L).encodeToData(EncodedImageFormat.PNG)?.bytes?.let(target::writeBytes)
                 ?: error("Skia did not encode ${target.name}")
         } finally {
             scene.close()
@@ -72,8 +83,20 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
     listOf(ThemePreference.LIGHT to "light.png", ThemePreference.DARK to "dark.png").forEach { (theme, filename) ->
         val browse = state(theme)
         render(browse, 1280, 820, File(outputDirectory, filename))
+        render(
+            browse,
+            1280,
+            820,
+            File(outputDirectory, "kindle-dropdown-${theme.name.lowercase()}.png"),
+            kindlePickerInitiallyExpanded = true,
+        )
         auditDirectory?.let { audit ->
-            render(browse.copy(isLoading = true), 1280, 820, File(audit, "loading-${theme.name.lowercase()}.png"))
+            render(browse.copy(isLoading = true), 1280, 820, File(audit, "browse-loading-${theme.name.lowercase()}.png"))
+            render(browse.copy(isLoading = true, isLoadingSource = true, mangaResults = emptyList()), 1280, 820, File(audit, "source-loading-${theme.name.lowercase()}.png"))
+            render(browse.copy(isLoading = true, mangaResults = emptyList()), 1280, 820, File(audit, "empty-search-loading-${theme.name.lowercase()}.png"))
+            render(browse.copy(showPreview = true), 1280, 820, File(audit, "preview-${theme.name.lowercase()}.png"))
+            render(browse.copy(showSettings = true), 1280, 820, File(audit, "settings-${theme.name.lowercase()}.png"))
+            render(browse.copy(showRepositoryManager = true), 1280, 820, File(audit, "repositories-${theme.name.lowercase()}.png"))
             render(browse, 1000, 1600, File(audit, "narrow-${theme.name.lowercase()}.png"))
             render(state(theme, showManga = true), 1000, 1600, File(audit, "narrow-detail-${theme.name.lowercase()}.png"))
         }

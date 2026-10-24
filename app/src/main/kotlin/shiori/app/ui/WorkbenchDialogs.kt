@@ -116,12 +116,17 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         WText("Source extensions", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = palette.text)
                         val languages = listOf("All", "EN", "JP", "ES")
-                        SegmentedTrack {
+                        SegmentedTrack(
+                            selectedIndex = languages.indexOf(state.languageFilter).coerceAtLeast(0),
+                            optionCount = languages.size,
+                            modifier = Modifier.width(200.dp),
+                        ) {
                             languages.forEach { language ->
-                                SmallAction(
-                                    language,
-                                    { onEvent(WorkbenchEvent.SetLanguageFilter(language)) },
+                                SegmentedOption(
+                                    text = language,
                                     selected = state.languageFilter == language,
+                                    onClick = { onEvent(WorkbenchEvent.SetLanguageFilter(language)) },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
@@ -242,7 +247,7 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
     val ratio = state.kindleModel.widthPx.toFloat() / state.kindleModel.heightPx.toFloat()
     Dialog(onDismissRequest = { onEvent(WorkbenchEvent.ClosePreview) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 960.dp).heightIn(max = 760.dp),
+            modifier = Modifier.widthIn(max = 880.dp).fillMaxWidth().heightIn(max = 760.dp),
             shape = RoundedCornerShape(20.dp),
             color = palette.surface,
             contentColor = palette.text,
@@ -254,8 +259,6 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
                         WText("Preview pages", style = MaterialTheme.typography.titleLarge, color = palette.text)
                         WText("Processed page preview · ${state.kindleModel.displayName}", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     }
-                    Pill("Right-to-left order", background = palette.pillTint, color = palette.pillTintText)
-                    Spacer(Modifier.width(8.dp))
                     SmallAction("Close", { onEvent(WorkbenchEvent.ClosePreview) })
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(500.dp), contentAlignment = Alignment.Center) {
@@ -381,8 +384,13 @@ private fun SettingsDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) ->
                     SmallAction("Close", { onEvent(WorkbenchEvent.CloseSettings) })
                 }
                 WText("Appearance", style = MaterialTheme.typography.labelLarge, color = palette.text)
-                SegmentedTrack(Modifier.fillMaxWidth()) {
-                    listOf(ThemePreference.SYSTEM, ThemePreference.LIGHT, ThemePreference.DARK).forEach { preference ->
+                val preferences = listOf(ThemePreference.SYSTEM, ThemePreference.LIGHT, ThemePreference.DARK)
+                SegmentedTrack(
+                    selectedIndex = preferences.indexOf(state.themePreference).coerceAtLeast(0),
+                    optionCount = preferences.size,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    preferences.forEach { preference ->
                         SegmentedOption(
                             text = preference.name.lowercase().replaceFirstChar { it.uppercase() },
                             selected = state.themePreference == preference,

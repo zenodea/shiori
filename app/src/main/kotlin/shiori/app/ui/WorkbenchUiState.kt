@@ -65,6 +65,7 @@ data class WorkbenchUiState(
     val chapters: List<Chapter> = emptyList(),
     val selectedChapterIds: Set<String> = emptySet(),
     val isLoading: Boolean = false,
+    val isLoadingSource: Boolean = false,
     val error: WorkbenchError? = null,
     val repositories: List<RepositoryItem> = emptyList(),
     val extensions: List<ExtensionItem> = emptyList(),
