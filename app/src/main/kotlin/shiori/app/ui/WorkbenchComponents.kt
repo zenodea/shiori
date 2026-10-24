@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Shape
@@ -219,6 +220,7 @@ fun SecondaryButton(
     modifier: Modifier = Modifier,
     height: Dp = 46.dp,
     enabled: Boolean = true,
+    loading: Boolean = false,
 ) {
     val palette = LocalShioriPalette.current
     val shape = RoundedCornerShape(14.dp)
@@ -234,8 +236,16 @@ fun SecondaryButton(
             disabledContentColor = palette.textMuted,
         ),
     ) {
-        WText(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) palette.text else palette.textMuted, maxLines = 1)
+        Box(contentAlignment = Alignment.Center) {
+            WText(text, modifier = if (loading) Modifier.alpha(0f) else Modifier, style = MaterialTheme.typography.labelLarge, color = if (enabled) palette.text else palette.textMuted, maxLines = 1)
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = palette.accent, strokeWidth = 2.dp)
+        }
     }
+}
+
+@Composable
+internal fun SkeletonLine(modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(5.dp)).background(LocalShioriPalette.current.controlBorder.copy(alpha = 0.55f)))
 }
 
 @Composable
@@ -457,7 +467,7 @@ fun MangaCover(
             contentDescription = "Cover for ${manga.title}",
             modifier = modifier
                 .size(if (compact) 58.dp else 88.dp, if (compact) 80.dp else 124.dp)
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(12.dp)),
             contentScale = ContentScale.Crop,
         )
     }
@@ -477,7 +487,7 @@ fun FakeCover(
     Box(
         modifier = modifier
             .size(width, height)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(tileColor),
         contentAlignment = Alignment.Center,
     ) {

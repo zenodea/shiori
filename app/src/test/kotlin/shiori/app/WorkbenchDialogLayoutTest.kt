@@ -47,10 +47,10 @@ class WorkbenchDialogLayoutTest {
                 val before = snapshot(scene, 500_000_000L)
                 val surface = if (dark) 0xFF21161A.toInt() else 0xFFFFFAFB.toInt()
                 // A 680px centered sheet in a 1280px viewport, not a full-width surface.
-                assertEquals(surface, before.getRGB(302, 100))
-                assertEquals(surface, before.getRGB(977, 100))
-                assertTrue(before.getRGB(290, 100) != surface)
-                assertTrue(before.getRGB(990, 100) != surface)
+                assertEquals(surface, before.getRGB(302, 160))
+                assertEquals(surface, before.getRGB(977, 160))
+                assertTrue(before.getRGB(290, 160) != surface)
+                assertTrue(before.getRGB(990, 160) != surface)
                 scene.sendPointerEvent(PointerEventType.Scroll, Offset(640f, 560f), scrollDelta = Offset(0f, 8f))
                 for (frame in 1..30) scene.render(500_000_000L + frame * 16_666_667L).close()
                 val after = snapshot(scene, 1_100_000_000L)
@@ -62,6 +62,30 @@ class WorkbenchDialogLayoutTest {
             } finally {
                 scene.close()
             }
+        }
+    }
+
+    @Test
+    fun `extension loading preserves fixed dialog height in both themes and short windows`() {
+        for (dark in listOf(false, true)) for (height in listOf(820, 560)) {
+            val images = listOf(false, true).map { loading ->
+                val scene = ImageComposeScene(width = 1280, height = height, density = Density(1f)) {
+                    ShioriTheme(darkTheme = dark) {
+                        Box(Modifier.fillMaxSize().background(LocalShioriPalette.current.bg)) {
+                            WorkbenchDialogs(WorkbenchUiState(showRepositoryManager = true, repositoriesLoading = loading)) {}
+                        }
+                    }
+                }
+                try { scene.render(0).close(); snapshot(scene, 500_000_000L) } finally { scene.close() }
+            }
+            val surface = if (dark) 0xFF21161A.toInt() else 0xFFFFFAFB.toInt()
+            val expectedTop = (height - minOf(600, height - 48)) / 2
+            for (image in images) {
+                assertEquals(surface, image.getRGB(640, expectedTop + 2))
+                assertTrue(image.getRGB(640, expectedTop - 2) != surface)
+                assertEquals(surface, image.getRGB(640, height - expectedTop - 3))
+            }
+            assertTrue(regionsEqual(images[0], images[1], 320, expectedTop + 24, 960, expectedTop + 290), "Loading must not shift search/filters")
         }
     }
 

@@ -148,9 +148,10 @@ internal fun GroupedExportPane(
                                     items(parts) { part ->
                                         Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(palette.raised).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             WText(part.label, Modifier.weight(1f), style = smallText, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            val count = part.chapters.sumOf { it.pageCount ?: 20 }
-                                            val estimated = part.chapters.any { it.pageCount == null }
-                                            WText("${if (estimated) "~" else ""}$count pages", style = smallText, color = palette.textMuted, maxLines = 1)
+                                            if (part.chapters.all { it.pageCount != null }) {
+                                                val count = part.chapters.sumOf { it.pageCount ?: 0 }
+                                                WText("$count pages", style = smallText, color = palette.textMuted, maxLines = 1)
+                                            }
                                         }
                                     }
                                 }

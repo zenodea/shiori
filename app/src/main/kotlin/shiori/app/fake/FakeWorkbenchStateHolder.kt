@@ -143,7 +143,13 @@ class FakeWorkbenchStateHolder(
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
-            is WorkbenchEvent.LoadRemoteImage, is WorkbenchEvent.ReleaseRemoteImage -> Unit
+            is WorkbenchEvent.LoadRemoteImage, is WorkbenchEvent.ReleaseRemoteImage,
+            is WorkbenchEvent.LoadMangaMetadata, is WorkbenchEvent.ReleaseMangaMetadata,
+            is WorkbenchEvent.ReleaseMangaChapterCount -> Unit
+            is WorkbenchEvent.LoadMangaChapterCount -> scope.launch {
+                val count = engine.chapters(event.mangaId).size
+                _state.update { it.copy(mangaChapterCounts = it.mangaChapterCounts + (event.mangaId to count)) }
+            }
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
                 _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet(), loadingMangaId = null, isLoading = false) }

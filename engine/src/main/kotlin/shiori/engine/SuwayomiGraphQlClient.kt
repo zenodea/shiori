@@ -650,7 +650,7 @@ internal class SuwayomiGraphQlClient(
             ) {
               fetchSourceManga(input: { source: ${'$'}source, type: ${'$'}type, page: ${'$'}page, query: ${'$'}query }) {
                 hasNextPage
-                mangas { id title thumbnailUrl url }
+                mangas { id title author thumbnailUrl url }
               }
             }
         """

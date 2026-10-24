@@ -110,6 +110,37 @@ class WorkbenchStateHolder internal constructor(
         },
     )
 
+    private val mangaMetadata = VisibleMetadataLoader(
+        scope = scope,
+        fetch = engine::details,
+        onLoading = { id, loading ->
+            _state.update { it.copy(loadingMangaMetadata = if (loading) it.loadingMangaMetadata + id else it.loadingMangaMetadata - id) }
+        },
+        onResult = { id, result ->
+            result.getOrNull()?.let { details ->
+                _state.update { current ->
+                    current.copy(mangaResults = current.mangaResults.map { if (it.id == id) it.copy(author = details.author) else it })
+                }
+            }
+        },
+    )
+    private val chapterCounts = VisibleMetadataLoader(
+        scope = scope,
+        fetch = { id -> engine.chapters(id).size },
+        concurrency = 2,
+        onLoading = { id, loading ->
+            _state.update { it.copy(loadingMangaChapterCounts = if (loading) it.loadingMangaChapterCounts + id else it.loadingMangaChapterCounts - id) }
+        },
+        onResult = { id, result ->
+            _state.update { current ->
+                val count = result.getOrNull()
+                current.copy(
+                    mangaChapterCounts = if (count == null) current.mangaChapterCounts else (current.mangaChapterCounts + (id to count)).entries.toList().takeLast(256).associate { it.toPair() },
+                    failedMangaChapterCounts = if (count == null) (current.failedMangaChapterCounts + id).toList().takeLast(256).toSet() else current.failedMangaChapterCounts - id,
+                )
+            }
+        },
+    )
     private val calibreAvailability = CalibreAvailability(calibre::isAvailable) { status ->
         _state.update {
             it.copy(
@@ -190,6 +221,10 @@ class WorkbenchStateHolder internal constructor(
             }
             is WorkbenchEvent.LoadRemoteImage -> loadRemoteImage(event.imageUrl, event.maxWidthPx, event.maxHeightPx, event.sourceIcon)
             is WorkbenchEvent.ReleaseRemoteImage -> releaseRemoteImage(event.imageUrl)
+            is WorkbenchEvent.LoadMangaMetadata -> mangaMetadata.retain(event.mangaId)
+            is WorkbenchEvent.ReleaseMangaMetadata -> mangaMetadata.release(event.mangaId)
+            is WorkbenchEvent.LoadMangaChapterCount -> chapterCounts.retain(event.mangaId)
+            is WorkbenchEvent.ReleaseMangaChapterCount -> chapterCounts.release(event.mangaId)
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
                 _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet(), loadingMangaId = null, isLoading = false) }
@@ -291,6 +326,8 @@ class WorkbenchStateHolder internal constructor(
         loadedImageSizes.clear()
         imageJobSizes.clear()
         kindleTransferCoordinator.close()
+        mangaMetadata.close()
+        chapterCounts.close()
         scope.cancel()
         engine.close()
     }
@@ -539,6 +576,7 @@ class WorkbenchStateHolder internal constructor(
                 _state.update {
                     it.copy(
                         selectedManga = manga,
+                        mangaResults = it.mangaResults.map { item -> if (item.id == manga.id) item.copy(author = manga.author) else item },
                         chapters = chapters,
                         selectedChapterIds = emptySet(),
                         loadingMangaId = null,

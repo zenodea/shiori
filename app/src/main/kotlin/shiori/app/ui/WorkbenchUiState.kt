@@ -82,6 +82,7 @@ data class WorkbenchUiState(
     val sources: List<Source> = emptyList(),
     val selectedSourceId: String? = null,
     val mangaResults: List<Manga> = emptyList(),
+    val loadingMangaMetadata: Set<String> = emptySet(),
     val remoteImages: Map<String, ImageBitmap> = emptyMap(),
     val loadingImageUrls: Set<String> = emptySet(),
     val failedImageUrls: Set<String> = emptySet(),
@@ -91,6 +92,9 @@ data class WorkbenchUiState(
     val canLoadMore: Boolean = false,
     val selectedManga: Manga? = null,
     val chapters: List<Chapter> = emptyList(),
+    val mangaChapterCounts: Map<String, Int> = emptyMap(),
+    val loadingMangaChapterCounts: Set<String> = emptySet(),
+    val failedMangaChapterCounts: Set<String> = emptySet(),
     val selectedChapterIds: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val isLoadingSource: Boolean = false,
@@ -166,6 +170,10 @@ sealed interface WorkbenchEvent {
         val sourceIcon: Boolean = false,
     ) : WorkbenchEvent
     data class ReleaseRemoteImage(val imageUrl: String) : WorkbenchEvent
+    data class LoadMangaMetadata(val mangaId: String) : WorkbenchEvent
+    data class ReleaseMangaMetadata(val mangaId: String) : WorkbenchEvent
+    data class LoadMangaChapterCount(val mangaId: String) : WorkbenchEvent
+    data class ReleaseMangaChapterCount(val mangaId: String) : WorkbenchEvent
     data class OpenManga(val mangaId: String) : WorkbenchEvent
     data object BackToBrowse : WorkbenchEvent
     data class ToggleChapter(val chapterId: String) : WorkbenchEvent

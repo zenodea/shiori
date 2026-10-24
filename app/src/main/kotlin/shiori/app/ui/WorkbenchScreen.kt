@@ -1,5 +1,9 @@
 package shiori.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,6 +56,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,12 +65,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
@@ -116,6 +130,13 @@ fun WorkbenchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(palette.bg)
+                .drawBehind {
+                    drawRect(Brush.radialGradient(
+                        colors = listOf(if (palette.isDark) Color(0xFFB4436A).copy(alpha = 0.16f) else Color(0xFFFFCAD4).copy(alpha = 0.5f), Color.Transparent),
+                        center = Offset.Zero,
+                        radius = size.width * 0.75f,
+                    ))
+                }
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -201,7 +222,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
 }
 
 @Composable
-private fun SearchPill(
+internal fun SearchPill(
     query: String,
     isLoading: Boolean,
     onQueryChange: (String) -> Unit,
@@ -209,6 +230,7 @@ private fun SearchPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalShioriPalette.current
+    var focused by remember { mutableStateOf(false) }
     val searchShape = RoundedCornerShape(999.dp)
     val searchShadow = palette.accent.copy(alpha = if (palette.isDark) 0.2f else 0.1f)
     Row(
@@ -222,17 +244,19 @@ private fun SearchPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        WText("⌕", color = palette.textMuted, style = MaterialTheme.typography.titleMedium)
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier
                 .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
                 .onKeyEvent { event ->
-                    if (event.key == Key.Enter) {
-                        onSubmit()
-                        true
-                    } else false
+                    if (event.type != KeyEventType.KeyDown) false
+                    else when (event.key) {
+                        Key.Enter -> { onSubmit(); true }
+                        Key.Escape -> { onQueryChange(""); true }
+                        else -> false
+                    }
                 },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
@@ -241,11 +265,17 @@ private fun SearchPill(
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             decorationBox = { inner ->
                 Box {
-                    if (query.isEmpty()) WText("Search manga", color = palette.textMuted, style = MaterialTheme.typography.bodyMedium)
+                    if (query.isEmpty() && !focused) WText("Search manga", color = palette.textMuted, style = MaterialTheme.typography.bodyMedium)
                     inner()
                 }
             },
         )
+        if (query.isNotEmpty()) {
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { onQueryChange("") }
+                .semantics { contentDescription = "Clear search" }, contentAlignment = Alignment.Center) {
+                WText("×", color = palette.textMuted, style = MaterialTheme.typography.titleMedium)
+            }
+        }
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
@@ -427,15 +457,17 @@ private fun SourceLanguageSelector(
     initiallyExpanded: Boolean,
 ) {
     val palette = LocalShioriPalette.current
+    val observeSize = LocalPopoverSizeObserver.current
     var expanded by remember(languages) { mutableStateOf(initiallyExpanded) }
-    val fieldShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = if (expanded) 0.dp else 10.dp, bottomEnd = if (expanded) 0.dp else 10.dp)
+    val multiple = languages.size > 1
+    val fieldShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = if (expanded && multiple) 0.dp else 10.dp, bottomEnd = if (expanded && multiple) 0.dp else 10.dp)
     val fieldText = if (selected && !expanded) palette.onAccent else palette.text
-    val fieldWidth = ((languages.maxOfOrNull { it.lang.length } ?: 2) * 6 + 24).coerceIn(48, 80).dp
+    val fieldWidth = 64.dp // Same compact hit area for every source.
     Box(
         Modifier.width(fieldWidth).height(44.dp)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button) { expanded = !expanded }
-            .semantics { contentDescription = "Choose ${activeSource.name} language: ${activeSource.displayLanguageLabel()}" },
+            .then(if (multiple) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier)
+            .semantics { contentDescription = "${activeSource.name} language: ${activeSource.displayLanguageLabel()}" },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -450,11 +482,11 @@ private fun SourceLanguageSelector(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WText(activeSource.lang.uppercase(), style = MaterialTheme.typography.labelSmall, color = fieldText, maxLines = 1)
-                WText("⌄", style = MaterialTheme.typography.labelSmall, color = fieldText)
+                WText(activeSource.compactLanguageCode(), style = MaterialTheme.typography.labelSmall, color = fieldText, maxLines = 1)
+                if (multiple) WText("⌄", style = MaterialTheme.typography.labelSmall, color = fieldText)
             }
         }
-        if (expanded) {
+        if (expanded && multiple) {
             val density = LocalDensity.current
             val shadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.45f) else palette.text.copy(alpha = 0.12f)
             Popup(
@@ -466,7 +498,8 @@ private fun SourceLanguageSelector(
                 Surface(
                     modifier = Modifier
                         .width(fieldWidth)
-                        .heightIn(max = 280.dp)
+                        .height((languages.size * 36 + 8).coerceAtMost(280).dp)
+                        .onSizeChanged { observeSize("language", it) }
                         .shadow(12.dp, RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp), ambientColor = shadowColor, spotColor = shadowColor),
                     shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp),
                     color = palette.surface,
@@ -474,16 +507,16 @@ private fun SourceLanguageSelector(
                     border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
                 ) {
                     val languageScrollState = rememberScrollState()
-                    Box(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                        Column(Modifier.fillMaxWidth().verticalScroll(languageScrollState).padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(languageScrollState).padding(4.dp)) {
                         languages.forEach { language ->
                             val isActive = language.id == activeSource.id
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .height(36.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isActive) palette.accent else Color.Transparent)
+                                    .background(Color.Transparent)
                                     .clickable(role = Role.Button) {
                                         expanded = false
                                         onSelectLanguage(language.id)
@@ -492,20 +525,22 @@ private fun SourceLanguageSelector(
                                         this.selected = isActive
                                         contentDescription = language.displayLanguageLabel()
                                     },
-                                horizontalArrangement = Arrangement.Center,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 WText(
-                                    language.lang.uppercase(),
+                                    language.compactLanguageCode(),
+                                    modifier = Modifier.weight(1f).padding(start = 4.dp),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isActive) palette.onAccent else palette.text,
+                                    color = palette.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (isActive) WText("✓", Modifier.padding(end = 2.dp), style = MaterialTheme.typography.labelSmall, color = palette.accent)
                             }
                         }
                         }
-                        VerticalOverflowFades(languageScrollState.canScrollBackward, languageScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize(), fadeSize = 18.dp)
+                        VerticalOverflowFades(languageScrollState.canScrollBackward, languageScrollState.canScrollForward, palette.surface, Modifier.matchParentSize(), fadeSize = 18.dp)
                     }
                 }
             }
@@ -513,11 +548,17 @@ private fun SourceLanguageSelector(
     }
 }
 
+private fun Source.compactLanguageCode(): String = when (lang.lowercase()) {
+    "zh-hans" -> "ZH-S"
+    "zh-hant" -> "ZH-T"
+    else -> lang.uppercase()
+}
+
 private fun Source.displayLanguageLabel(): String {
     val code = lang.uppercase()
-    if (lang.equals("all", ignoreCase = true)) return "All languages ($code)"
+    if (lang.equals("all", ignoreCase = true)) return "All languages · $code"
     val languageName = java.util.Locale.forLanguageTag(lang.replace('_', '-')).getDisplayLanguage(java.util.Locale.ENGLISH)
-    return if (languageName.isBlank() || languageName.equals("und", ignoreCase = true)) code else "$languageName ($code)"
+    return if (languageName.isBlank() || languageName.equals("und", ignoreCase = true)) code else "$languageName · $code"
 }
 
 internal fun displayOutputPath(path: String): String {
@@ -609,6 +650,29 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
             }
             else -> {
                 val gridState = rememberLazyGridState()
+                // Observe the actual viewport, not lazy-grid prefetch composition.
+                LaunchedEffect(gridState, state.selectedSourceId) {
+                    var retained = emptySet<String>()
+                    try {
+                        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
+                            .distinctUntilChanged().collect { visible ->
+                                (retained - visible).forEach {
+                                    onEvent(WorkbenchEvent.ReleaseMangaMetadata(it))
+                                    onEvent(WorkbenchEvent.ReleaseMangaChapterCount(it))
+                                }
+                                (visible - retained).forEach {
+                                    onEvent(WorkbenchEvent.LoadMangaMetadata(it))
+                                    onEvent(WorkbenchEvent.LoadMangaChapterCount(it))
+                                }
+                                retained = visible
+                            }
+                    } finally {
+                        retained.forEach {
+                            onEvent(WorkbenchEvent.ReleaseMangaMetadata(it))
+                            onEvent(WorkbenchEvent.ReleaseMangaChapterCount(it))
+                        }
+                    }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyVerticalGrid(
                         state = gridState,
@@ -625,12 +689,14 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                                 onLoadCover = { url, width, height -> onEvent(WorkbenchEvent.LoadRemoteImage(url, width, height)) },
                                 onReleaseCover = { onEvent(WorkbenchEvent.ReleaseRemoteImage(it)) },
                                 isLoading = state.loadingMangaId == manga.id,
+                                chapterCount = state.mangaChapterCounts[manga.id],
+                                countFailed = manga.id in state.failedMangaChapterCounts,
                                 onClick = { onEvent(WorkbenchEvent.OpenManga(manga.id)) },
                             )
                         }
                         if (state.canLoadMore) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
-                                SecondaryButton("Load more", { onEvent(WorkbenchEvent.LoadMore) }, Modifier.fillMaxWidth())
+                                SecondaryButton("Load more", { onEvent(WorkbenchEvent.LoadMore) }, Modifier.fillMaxWidth(), enabled = !state.isLoading, loading = state.isLoading)
                             }
                         }
                     }
@@ -648,17 +714,24 @@ private fun MangaResultCard(
     onLoadCover: (String, Int, Int) -> Unit,
     onReleaseCover: (String) -> Unit,
     isLoading: Boolean,
+    chapterCount: Int?,
+    countFailed: Boolean,
     onClick: () -> Unit,
 ) {
     val palette = LocalShioriPalette.current
     val cardShape = RoundedCornerShape(14.dp)
     val interactions = remember { MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
+    val actionColor by animateColorAsState(
+        if (palette.isDark) { if (hovered) Color(0xFFFFF1F5) else Color(0xFFFFCAD4) }
+        else { if (hovered) Color(0xFF8F3354) else Color(0xFFB4436A) }, tween(150), label = "open-manga-color",
+    )
+    val arrowOffset by animateDpAsState(if (hovered) 2.dp else 0.dp, tween(150), label = "open-manga-arrow")
     val glassHighlight = Color.White.copy(alpha = if (palette.isDark) { if (hovered) 0.075f else 0.035f } else { if (hovered) 0.85f else 0.6f })
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(152.dp)
             .controlShadow(palette, cardShape)
             .clip(cardShape)
             .hoverable(interactions)
@@ -675,19 +748,23 @@ private fun MangaResultCard(
                 palette.controlBorder.copy(alpha = 0.4f),
             ))),
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MangaCover(manga, coverBytes, onLoadCover, onReleaseCover, compact = true)
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    manga.knownAuthor()?.let { author ->
-                        WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
+            Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    MangaCover(manga, coverBytes, onLoadCover, onReleaseCover, compact = false)
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        manga.knownAuthor()?.let { author ->
+                            WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        when {
+                            chapterCount != null -> WText("$chapterCount ${if (chapterCount == 1) "chapter" else "chapters"}", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = palette.textMuted)
+                            !countFailed -> SkeletonLine(Modifier.padding(top = 3.dp).width(72.dp).height(10.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            WText("Open manga", style = MaterialTheme.typography.labelMedium, color = actionColor)
+                            WText("→", Modifier.offset(x = arrowOffset), style = MaterialTheme.typography.labelMedium, color = actionColor)
+                        }
                     }
-                    WText("Open manga →", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                }
             }
         }
         if (isLoading) {
@@ -823,16 +900,23 @@ private fun FlatBackButton(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape(9.dp))
             .background(fill)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Back to manga list" },
-        horizontalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WText("‹", style = MaterialTheme.typography.titleMedium, color = palette.text2)
+        Canvas(Modifier.size(16.dp)) {
+            val chevron = Path().apply {
+                moveTo(size.width * 0.65f, size.height * 0.2f)
+                lineTo(size.width * 0.35f, size.height * 0.5f)
+                lineTo(size.width * 0.65f, size.height * 0.8f)
+            }
+            drawPath(chevron, palette.text2, style = Stroke(1.75.dp.toPx()))
+        }
         WText("Back", style = MaterialTheme.typography.labelMedium, color = palette.text2)
     }
 }
@@ -869,7 +953,6 @@ private fun ChapterRow(chapter: Chapter, selected: Boolean, onToggle: () -> Unit
         chapter.scanlator?.let { scanlator ->
             WText(scanlator, modifier = Modifier.widthIn(max = 118.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        WText("${chapter.pageCount ?: "–"} pages", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted, maxLines = 1)
     }
 }
 
@@ -928,6 +1011,7 @@ internal fun StepperButton(
 internal fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, initiallyExpanded: Boolean = false) {
     val palette = LocalShioriPalette.current
     val density = LocalDensity.current
+    val observeSize = LocalPopoverSizeObserver.current
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     Column {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -988,6 +1072,7 @@ internal fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, ini
                     Surface(
                         modifier = Modifier
                             .width(maxWidth)
+                            .onSizeChanged { observeSize("kindle", it) }
                             .shadow(if (palette.isDark) 28.dp else 24.dp, menuShape, ambientColor = shadowColor, spotColor = shadowColor)
                             .heightIn(max = 360.dp),
                         shape = menuShape,
@@ -1016,7 +1101,7 @@ internal fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, ini
                                     }
                                 }
                             }
-                            VerticalOverflowFades(kindleScrollState.canScrollBackward, kindleScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
+                            VerticalOverflowFades(kindleScrollState.canScrollBackward, kindleScrollState.canScrollForward, palette.surface, Modifier.matchParentSize())
                         }
                     }
                 }

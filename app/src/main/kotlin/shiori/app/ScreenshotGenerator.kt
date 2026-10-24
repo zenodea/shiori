@@ -73,6 +73,7 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         sources = sources,
         selectedSourceId = source.id,
         mangaResults = mangaResults,
+        mangaChapterCounts = mangaResults.associate { it.id to runBlocking { engine.chapters(it.id).size } },
         selectedManga = manga.takeIf { showManga },
         chapters = if (showManga) chapters else emptyList(),
         selectedChapterIds = if (showManga) chapters.take(30).map { it.id }.toSet() else emptySet(),
@@ -105,8 +106,15 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             )
         }
         try {
-            scene.render(0L)
-            if (hoverMangaCard) scene.sendPointerEvent(PointerEventType.Move, Offset(350f, 210f))
+            scene.render(0L).use { first ->
+                if (auditDirectory != null && (kindlePickerInitiallyExpanded || sourceLanguagePickerInitiallyExpanded || state.showExportsPopover)) {
+                    first.encodeToData(EncodedImageFormat.PNG)?.bytes?.let { File(auditDirectory, "first-${target.name}").writeBytes(it) }
+                }
+            }
+            if (hoverMangaCard) {
+                scene.sendPointerEvent(PointerEventType.Move, Offset(350f, 210f))
+                repeat(20) { scene.render(100_000_000L + it * 16_666_667L).close() }
+            }
             scene.render(500_000_000L).encodeToData(EncodedImageFormat.PNG)?.bytes?.let(target::writeBytes)
                 ?: error("Skia did not encode ${target.name}")
         } finally {
@@ -127,6 +135,10 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         render(browse, 1280, 820, File(outputDirectory, "source-language-menu-${theme.name.lowercase()}.png"), sourceLanguagePickerInitiallyExpanded = true)
         render(state(theme, showManga = true).copy(chaptersPerFile = 1), 1280, 820, File(outputDirectory, "detail-${theme.name.lowercase()}.png"))
         auditDirectory?.let { audit ->
+            render(browse.copy(mangaChapterCounts = emptyMap()), 1280, 820, File(audit, "chapter-count-skeleton-${theme.name.lowercase()}.png"))
+            render(browse.copy(showRepositoryManager = true, repositoriesLoading = true), 1280, 820, File(audit, "extensions-loading-${theme.name.lowercase()}.png"))
+            render(browse.copy(showExportsPopover = true), 1280, 820, File(audit, "exports-empty-${theme.name.lowercase()}.png"))
+            render(browse.copy(mangaResults = mangaResults.take(2), canLoadMore = true, isLoading = true), 1280, 820, File(audit, "load-more-${theme.name.lowercase()}.png"))
             render(browse.copy(isLoading = true, loadingMangaId = mangaResults.firstOrNull()?.id), 1280, 820, File(audit, "browse-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(isLoading = true, isLoadingSource = true, mangaResults = emptyList()), 1280, 820, File(audit, "source-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(isLoading = true, mangaResults = emptyList()), 1280, 820, File(audit, "empty-search-loading-${theme.name.lowercase()}.png"))
@@ -391,6 +403,24 @@ private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
                 } ?: error("Skia did not encode $filename")
             } finally {
                 scene.close()
+            }
+        }
+        if (System.getenv("SHIORI_METADATA_AUDIT") == "1") {
+            val ids = holder.state.value.mangaResults.take(6).map { it.id }
+            ids.forEach {
+                holder.onEvent(WorkbenchEvent.LoadMangaMetadata(it))
+                holder.onEvent(WorkbenchEvent.LoadMangaChapterCount(it))
+            }
+            runBlocking { withTimeout(120_000) { holder.state.first { state -> ids.none { it in state.loadingMangaMetadata || it in state.loadingMangaChapterCounts } } } }
+            val counts = holder.state.value.mangaChapterCounts
+            check(ids.all { it in counts }) { "Missing manga chapter counts: $counts" }
+            println("METADATA_MANGA_COUNTS: $counts")
+            val authors = holder.state.value.mangaResults.filter { it.id in ids && !it.author.isNullOrBlank() }
+            check(authors.isNotEmpty()) { "No authors resolved for the real browse audit" }
+            println("METADATA_AUTHORS: " + authors.joinToString { "${it.title}: ${it.author}" })
+            ids.forEach {
+                holder.onEvent(WorkbenchEvent.ReleaseMangaMetadata(it))
+                holder.onEvent(WorkbenchEvent.ReleaseMangaChapterCount(it))
             }
         }
         val browseState = holder.state.value

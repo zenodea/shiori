@@ -39,6 +39,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -86,7 +94,7 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
     val palette = LocalShioriPalette.current
     WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseRepositoryManager) }, maxWidth = 680.dp) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 720.dp),
+            modifier = Modifier.fillMaxWidth().height(600.dp),
             shape = RoundedCornerShape(20.dp),
             color = palette.surface,
             contentColor = palette.text,
@@ -164,10 +172,8 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                         onValueChange = { onEvent(WorkbenchEvent.ExtensionSearchChanged(it)) },
                         placeholder = "Search extensions (e.g. MangaDex)",
                         modifier = Modifier.fillMaxWidth(),
+                        isSearch = true,
                     )
-                    if (state.repositoriesLoading) {
-                        WText("Loading repositories and extensions…", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                    }
                     state.repositoryOperationError?.let { message ->
                         WText(message, style = MaterialTheme.typography.bodySmall, color = palette.pillStatusText)
                     }
@@ -187,7 +193,19 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                     if (extensions.isEmpty() && !state.repositoriesLoading) {
                         item { EmptyHint("No extensions found", "Choose another language or search term, or add a repository.") }
                     }
-                    items(extensions, key = { it.id }) { extension ->
+                    if (state.repositoriesLoading) {
+                        items(5) {
+                            Row(Modifier.fillMaxWidth().height(60.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SkeletonLine(Modifier.size(32.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SkeletonLine(Modifier.fillMaxWidth(0.6f).height(12.dp))
+                                    SkeletonLine(Modifier.width(84.dp).height(10.dp))
+                                }
+                                SkeletonLine(Modifier.width(64.dp).height(28.dp))
+                            }
+                        }
+                    }
+                    items(if (state.repositoriesLoading) emptyList() else extensions, key = { it.id }) { extension ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = palette.surface,
@@ -266,8 +284,9 @@ private fun RepositoryTrustDialog(onEvent: (WorkbenchEvent) -> Unit) {
 }
 
 @Composable
-private fun InputBox(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+private fun InputBox(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, isSearch: Boolean = false) {
     val palette = LocalShioriPalette.current
+    var focused by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .height(44.dp)
@@ -280,17 +299,22 @@ private fun InputBox(value: String, onValueChange: (String) -> Unit, placeholder
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.onKeyEvent {
+                if (isSearch && it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onValueChange(""); true } else false
+            },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
             cursorBrush = SolidColor(palette.accent),
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) WText(placeholder, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (value.isEmpty() && !focused) WText(placeholder, style = MaterialTheme.typography.bodyMedium, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
             },
         )
+        if (isSearch && value.isNotEmpty()) {
+            SmallAction("×", { onValueChange("") }, modifier = Modifier.semantics { contentDescription = "Clear extension search" })
+        }
     }
 }
 

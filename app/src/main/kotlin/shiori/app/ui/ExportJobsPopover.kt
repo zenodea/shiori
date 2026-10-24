@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,7 @@ internal fun ExportsControl(
     onEvent: (WorkbenchEvent) -> Unit,
 ) {
     val palette = LocalShioriPalette.current
+    val observeSize = LocalPopoverSizeObserver.current
     val activeCount = jobs.count { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
     val runningCount = jobs.count { it.status == ExportUiStatus.RUNNING }
     val shape = RoundedCornerShape(12.dp)
@@ -96,6 +98,7 @@ internal fun ExportsControl(
                 Surface(
                     modifier = Modifier
                         .width(360.dp)
+                        .onSizeChanged { observeSize("exports", it) }
                         .shadow(if (palette.isDark) 28.dp else 24.dp, RoundedCornerShape(14.dp), ambientColor = shadowColor, spotColor = shadowColor)
                         .heightIn(max = 460.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -119,7 +122,7 @@ internal fun ExportsControl(
                                 jobs.forEach { job -> ExportJobRow(job, copyStates[job.id], onEvent) }
                             }
                         }
-                        VerticalOverflowFades(jobsScrollState.canScrollBackward, jobsScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize(), fadeSize = 18.dp)
+                        VerticalOverflowFades(jobsScrollState.canScrollBackward, jobsScrollState.canScrollForward, palette.surface, Modifier.matchParentSize(), fadeSize = 18.dp)
                     }
                 }
             }
