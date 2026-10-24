@@ -29,20 +29,23 @@ import javax.imageio.ImageIO
 import kotlin.test.*
 
 class StaggeredRevealTest {
-    @Test fun `batch has bounded stagger and appends never join or restart it`() {
+    @Test fun `batch has uncapped constant stagger and appends never join or restart it`() {
         val keys = (0..30).map(Int::toString)
         val batch = RevealBatch()
+        batch.offer(keys)
         batch.begin(keys)
         batch.advance(180f)
         assertEquals(1f, batch.progress("0"))
         assertTrue(batch.progress("1") in 0f..0.999f)
         assertEquals(0f, batch.progress("11"))
         batch.advance(400f)
-        assertEquals(batch.progress("11"), batch.progress("30"))
+        assertTrue(batch.progress("11") > batch.progress("12"))
+        assertEquals(0f, batch.progress("30"))
         assertEquals(1f, batch.progress("appended"))
         batch.begin(keys + "appended")
         assertEquals(400f, batch.elapsedMillis)
-        batch.advance(510f)
+        assertEquals(1080f, batch.totalMillis)
+        batch.advance(batch.totalMillis)
         assertTrue(keys.all { batch.progress(it) == 1f })
     }
 
@@ -56,9 +59,13 @@ class StaggeredRevealTest {
             observed = rememberRevealBatch(generation, keys, false)
             Column {
                 WText(if (selected) "Selected" else "Not selected")
-                if (showRows) LazyColumn {
-                    items(keys, key = { it }) { key ->
-                        Box(Modifier.fillMaxWidth().height(32.dp).revealItem(observed, key, false).background(Color.Red)) { WText(key) }
+                if (showRows) {
+                    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                    CaptureRevealViewport(observed, list)
+                    LazyColumn(state = list) {
+                        items(keys, key = { it }) { key ->
+                            Box(Modifier.fillMaxWidth().height(32.dp).revealItem(observed, key, false).background(Color.Red)) { WText(key) }
+                        }
                     }
                 }
             }
@@ -66,7 +73,7 @@ class StaggeredRevealTest {
         try {
             repeat(40) { frame -> scene.render(frame * 16_666_667L).close(); delay(2) }
             val original = observed
-            assertEquals(REVEAL_TOTAL_MS, original.elapsedMillis)
+            assertEquals(original.totalMillis, original.elapsedMillis)
             selected = true
             scene.render(700_000_000L).close()
             assertSame(original, observed)
@@ -79,11 +86,40 @@ class StaggeredRevealTest {
             showRows = false; scene.render(760_000_000L).close()
             showRows = true; scene.render(780_000_000L).close()
             assertSame(original, observed)
-            assertEquals(REVEAL_TOTAL_MS, observed.elapsedMillis)
+            assertEquals(observed.totalMillis, observed.elapsedMillis)
             generation++
             scene.render(800_000_000L).close()
             assertNotSame(original, observed)
             assertEquals(0f, observed.elapsedMillis)
+        } finally { scene.close() }
+    }
+
+    @Test fun `scrolling during a long initial viewport reveal shows later rows immediately`() = runBlocking {
+        val keys = (0..99).map(Int::toString)
+        lateinit var batch: RevealBatch
+        lateinit var list: androidx.compose.foundation.lazy.LazyListState
+        val scene = ImageComposeScene(width = 240, height = 700, density = Density(1f)) {
+            batch = rememberRevealBatch(0, keys, false)
+            list = androidx.compose.foundation.lazy.rememberLazyListState()
+            CaptureRevealViewport(batch, list)
+            LazyColumn(state = list) {
+                items(keys, key = { it }) { key ->
+                    Box(Modifier.fillMaxWidth().height(32.dp).revealItem(batch, key, false).background(Color.Red))
+                }
+            }
+        }
+        try {
+            repeat(6) { scene.render(it * 16_666_667L).close(); delay(2) }
+            val initial = list.layoutInfo.visibleItemsInfo.map { it.key.toString() }.toSet()
+            assertTrue(initial.size > 12)
+            assertEquals((initial.size - 1) * 30f + 180f, batch.totalMillis)
+            assertEquals(0f, batch.progress("13"), "Later initial rows keep their own delay")
+            scene.sendPointerEvent(PointerEventType.Scroll, Offset(120f, 350f), scrollDelta = Offset(0f, 40f))
+            repeat(6) { scene.render(100_000_000L + it * 16_666_667L).close(); delay(2) }
+            val newlyVisible = list.layoutInfo.visibleItemsInfo.map { it.key.toString() }.filter { it !in initial }
+            assertTrue(newlyVisible.isNotEmpty(), "Test must scroll beyond the initial cohort")
+            assertTrue(batch.elapsedMillis < batch.totalMillis, "Initial reveal is still in progress")
+            assertTrue(newlyVisible.all { batch.progress(it) == 1f }, "Scroll-in rows are immediately opaque")
         } finally { scene.close() }
     }
 
@@ -100,10 +136,10 @@ class StaggeredRevealTest {
         try {
             assertEquals(0xffff0000.toInt(), pixels(scene, 0).getRGB(32, 32))
             repeat(3) { scene.render((it + 1) * 16_666_667L).close(); delay(2) }
-            assertEquals(REVEAL_TOTAL_MS, batch.elapsedMillis)
+            assertEquals(batch.totalMillis, batch.elapsedMillis)
             reduced = false
             assertEquals(0xffff0000.toInt(), pixels(scene, 100_000_000L).getRGB(32, 32))
-            assertEquals(REVEAL_TOTAL_MS, batch.elapsedMillis)
+            assertEquals(batch.totalMillis, batch.elapsedMillis)
         } finally { scene.close() }
     }
 

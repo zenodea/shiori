@@ -362,6 +362,7 @@ private fun SourcesPane(
                 }
                 else -> {
                     val sourceScrollState = rememberLazyListState()
+                    CaptureRevealViewport(reveals.sources, sourceScrollState)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(
                             state = sourceScrollState,
@@ -680,6 +681,7 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
             }
             else -> {
                 val gridState = rememberLazyGridState()
+                CaptureRevealViewport(reveals.browse, gridState)
                 // Observe the actual viewport, not lazy-grid prefetch composition.
                 LaunchedEffect(gridState, state.selectedSourceId) {
                     var retained = emptySet<String>()
@@ -901,6 +903,7 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
             )
         }
         val chapterListState = rememberLazyListState()
+        CaptureRevealViewport(reveals.chapters, chapterListState)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = chapterListState,

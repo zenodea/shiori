@@ -1,38 +1,51 @@
 package shiori.app.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import shiori.app.ReducedMotionPreference
 
 internal const val REVEAL_DURATION_MS = 180f
 internal const val REVEAL_STEP_MS = 30f
-internal const val REVEAL_LAST_STAGGER_INDEX = 11
-internal const val REVEAL_TOTAL_MS = REVEAL_LAST_STAGGER_INDEX * REVEAL_STEP_MS + REVEAL_DURATION_MS
 
-/** One clock per replacement set, not per lazy item. Remounting a row cannot restart it. */
+/** One immutable initial-viewport cohort and clock per replacement set. */
 internal class RevealBatch {
-    private var indices: Map<String, Int>? = null
+    private var availableKeys: Set<String>? = null
+    private var indices by mutableStateOf<Map<String, Int>?>(null)
+    private var finished by mutableStateOf(false)
     var elapsedMillis by mutableFloatStateOf(0f)
         private set
     val started: Boolean get() = indices != null
+    val totalMillis: Float get() = indices?.let { (it.size - 1) * REVEAL_STEP_MS + REVEAL_DURATION_MS } ?: 0f
 
-    fun begin(keys: List<String>) {
-        if (!started) indices = keys.mapIndexed { index, key -> key to index }.toMap()
+    fun offer(keys: List<String>) {
+        if (availableKeys == null && keys.isNotEmpty()) availableKeys = keys.toSet()
     }
 
-    fun advance(elapsed: Float) { elapsedMillis = elapsed.coerceIn(0f, REVEAL_TOTAL_MS) }
-    fun finish() { elapsedMillis = REVEAL_TOTAL_MS }
+    fun begin(visibleKeys: List<String>) {
+        if (started) return
+        val cohort = visibleKeys.distinct().filter { it in availableKeys.orEmpty() }
+        if (cohort.isEmpty()) return
+        indices = cohort.mapIndexed { index, key -> key to index }.toMap()
+        if (finished) elapsedMillis = totalMillis
+    }
+
+    fun advance(elapsed: Float) { elapsedMillis = elapsed.coerceIn(0f, totalMillis) }
+    fun finish() { finished = true; elapsedMillis = totalMillis }
 
     fun progress(key: String): Float {
+        if (finished) return 1f
         val cohort = indices ?: return 0f
-        // Appended or subsequently installed items are visible immediately, even mid-reveal.
+        // Appends, prefetch and items scrolled into view later never join the cohort.
         val index = cohort[key] ?: return 1f
-        val fraction = ((elapsedMillis - index.coerceAtMost(REVEAL_LAST_STAGGER_INDEX) * REVEAL_STEP_MS) / REVEAL_DURATION_MS).coerceIn(0f, 1f)
+        val fraction = ((elapsedMillis - index * REVEAL_STEP_MS) / REVEAL_DURATION_MS).coerceIn(0f, 1f)
         return FastOutSlowInEasing.transform(fraction)
     }
 }
@@ -59,15 +72,14 @@ internal fun rememberReducedMotion(): Boolean {
 @Composable
 internal fun rememberRevealBatch(generation: Any, keys: List<String>, reducedMotion: Boolean): RevealBatch {
     val batch = remember(generation) { RevealBatch() }
-    LaunchedEffect(batch, keys.isNotEmpty(), reducedMotion) {
-        if (keys.isEmpty()) return@LaunchedEffect
-        if (!batch.started) batch.begin(keys)
-        else if (!reducedMotion) return@LaunchedEffect
+    SideEffect { batch.offer(keys) }
+    LaunchedEffect(batch, reducedMotion) {
         try {
             val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
             if (reducedMotion || scale <= 0f) return@LaunchedEffect
+            snapshotFlow { batch.started }.first { it }
             val start = withFrameNanos { it }
-            while (batch.elapsedMillis < REVEAL_TOTAL_MS) {
+            while (batch.elapsedMillis < batch.totalMillis) {
                 withFrameNanos { batch.advance((it - start) / 1_000_000f / scale) }
             }
         } finally {
@@ -76,6 +88,33 @@ internal fun rememberRevealBatch(generation: Any, keys: List<String>, reducedMot
         }
     }
     return batch
+}
+
+/** Wait for the replacement's first measured layout, excluding lazy prefetch. */
+@Composable
+internal fun CaptureRevealViewport(batch: RevealBatch?, state: LazyListState) {
+    LaunchedEffect(batch, state) {
+        if (batch == null || batch.started) return@LaunchedEffect
+        withFrameNanos { }
+        snapshotFlow {
+            val layout = state.layoutInfo
+            layout.visibleItemsInfo.filter { it.offset + it.size > layout.viewportStartOffset && it.offset < layout.viewportEndOffset }
+                .sortedBy { it.index }.mapNotNull { it.key as? String }
+        }.first { keys -> batch.begin(keys); batch.started }
+    }
+}
+
+@Composable
+internal fun CaptureRevealViewport(batch: RevealBatch?, state: LazyGridState) {
+    LaunchedEffect(batch, state) {
+        if (batch == null || batch.started) return@LaunchedEffect
+        withFrameNanos { }
+        snapshotFlow {
+            val layout = state.layoutInfo
+            layout.visibleItemsInfo.filter { it.offset.y + it.size.height > layout.viewportStartOffset && it.offset.y < layout.viewportEndOffset }
+                .sortedBy { it.index }.mapNotNull { it.key as? String }
+        }.first { keys -> batch.begin(keys); batch.started }
+    }
 }
 
 internal fun Modifier.revealItem(batch: RevealBatch?, key: String, reducedMotion: Boolean): Modifier =
