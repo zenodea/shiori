@@ -18,7 +18,7 @@ The guiding preference is: **keep it simple, with a nice, clean UI.**
 | Main purpose | Browse manga, select chapters, and export files for Kindle reading. |
 | Sources | Let users add existing Mihon-compatible extension repositories and install their source extensions. |
 | Kindle coverage | Aim to support as many Kindle e-readers as reasonably possible, not just one personal device. |
-| Delivery | Save ready-to-use files locally. The user handles transferring them to a Kindle. |
+| Delivery | Save ready-to-use files locally. When a Kindle is plugged in over USB, the app can also copy finished files onto it on request ("Copy to Kindle"): mass-storage Kindles by file copy, MTP Kindles via optional libmtp. No wireless/email delivery. Changed by the owner 2026-10-24. |
 | Transfer preference | Either Send to Kindle or USB is acceptable; the app should present understandable export choices. |
 | Chapter grouping | Allow selected chapters to be divided into multiple smaller files instead of one huge EPUB. |
 | In-app reading | Page previews, not a full desktop manga reader. |
@@ -122,7 +122,7 @@ There is no single assumed export format that will work identically across both 
 | Send to Kindle | Export EPUB for the user to upload to Amazon. | Amazon converts the upload into a Kindle-readable format. A standard Kindle does not natively read an EPUB copied over USB. |
 | USB | Export AZW3/KF8 through Calibre's `ebook-convert` when Calibre is installed. | Amazon no longer distributes KindleGen, and Kindle Previewer's converter may not be redistributed, so Calibre is the practical path. The exact format and packaging need validation for the target model; this is not a promise of universal AZW3 support. |
 
-The app's responsibility ends with the exported files. Automatic wireless delivery and copying files onto a connected Kindle are outside the agreed first-version scope.
+The app's responsibility ends with the exported files, plus an optional "Copy to Kindle" action for a Kindle connected over USB (added 2026-10-24). Automatic wireless delivery stays out of scope.
 
 ### Manga-specific concerns
 
@@ -200,7 +200,7 @@ Aim for broad coverage, while distinguishing **tested**, **expected to work**, a
 - Reading-progress tracking.
 - Tracking previously exported chapters or an “export only new chapters” workflow.
 - A full desktop manga reader.
-- Automatic delivery to Kindle or USB device management.
+- Automatic wireless/email delivery to Kindle. (USB "Copy to Kindle" on request is in scope since 2026-10-24; no other device management, e.g. no deleting or browsing books on the Kindle.)
 - A new, incompatible extension ecosystem.
 - A UI crowded with advanced conversion controls.
 
