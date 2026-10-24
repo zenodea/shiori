@@ -7,7 +7,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import shiori.core.ExportRoute
 import shiori.core.KindlePresets
 import java.nio.file.AtomicMoveNotSupportedException
@@ -72,21 +71,26 @@ internal class WorkbenchSettingsStore(
         }
     }
 
-    private fun JsonObject.string(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
-    private fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.intOrNull
-    private fun JsonObject.bool(key: String): Boolean? = this[key]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
+    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+    private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
 
     companion object {
-        fun settingsPath(dataDirectoryOverride: String? = System.getenv("SHIORI_DATA_DIR")): Path {
+        fun settingsPath(
+            dataDirectoryOverride: String? = System.getenv("SHIORI_DATA_DIR"),
+            osName: String = System.getProperty("os.name", ""),
+            homeDirectory: String = System.getProperty("user.home"),
+            xdgConfigHome: String? = System.getenv("XDG_CONFIG_HOME"),
+        ): Path {
             dataDirectoryOverride?.takeIf(String::isNotBlank)?.let { override ->
                 return Path.of(override).resolve("settings.json").toAbsolutePath().normalize()
             }
-            val home = Path.of(System.getProperty("user.home"))
-            val os = System.getProperty("os.name", "").lowercase()
+            val home = Path.of(homeDirectory)
+            val os = osName.lowercase()
             val directory = if (os.contains("mac") || os.contains("darwin")) {
                 home.resolve("Library").resolve("Application Support").resolve("Shiori")
             } else {
-                (System.getenv("XDG_CONFIG_HOME")?.takeIf(String::isNotBlank)?.let(Path::of) ?: home.resolve(".config"))
+                (xdgConfigHome?.takeIf(String::isNotBlank)?.let(Path::of)?.takeIf(Path::isAbsolute) ?: home.resolve(".config"))
                     .resolve("shiori")
             }
             return directory.resolve("settings.json")

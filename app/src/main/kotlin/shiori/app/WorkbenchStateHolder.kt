@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import shiori.app.device.KindleDeviceTransferCoordinator
@@ -881,8 +882,7 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private inline fun updateSettings(transform: WorkbenchUiState.() -> WorkbenchUiState) {
-        val updated = _state.value.transform()
-        _state.value = updated
+        val updated = _state.updateAndGet { it.transform() }
         settingsStore.save(
             WorkbenchSettings(
                 lastKindleModelId = updated.kindleModel.id,
