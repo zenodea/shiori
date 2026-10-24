@@ -132,7 +132,7 @@ internal fun GroupedExportPane(
                                         .clickable(role = Role.Button) { onEvent(WorkbenchEvent.ChooseOutputFolder) },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    WText("Choose…", style = MaterialTheme.typography.labelLarge, color = palette.accent)
+                                    WText("Choose…", style = MaterialTheme.typography.labelLarge, color = if (palette.isDark) palette.pillTintText else palette.accent)
                                 }
                             }
                         }
@@ -141,12 +141,12 @@ internal fun GroupedExportPane(
                         val filesScroll = rememberLazyListState()
                         ExportControlCard(Modifier.fillMaxWidth().weight(1f), radius = 16.dp) {
                             Box(Modifier.fillMaxSize()) {
-                                LazyColumn(state = filesScroll, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LazyColumn(state = filesScroll, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     if (parts.isEmpty()) item {
                                         WText("Select chapters to preview files.", style = smallText, color = palette.textMuted)
                                     }
                                     items(parts) { part ->
-                                        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(palette.raised).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             WText(part.label, Modifier.weight(1f), style = smallText, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             val count = part.chapters.sumOf { it.pageCount ?: 20 }
                                             val estimated = part.chapters.any { it.pageCount == null }

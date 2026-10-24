@@ -20,7 +20,7 @@ class ExportPlanTest {
         assertEquals(listOf(1, 2, 3), parts.map { it.index })
         assertEquals(listOf(listOf("1", "2"), listOf("3", "4"), listOf("5")), parts.map { part -> part.chapters.map { it.id } })
         assertEquals(
-            listOf("Part 01 · Ch 1–2.5", "Part 02 · Ch 3–10", "Part 03 · Ch 10.5–10.5"),
+            listOf("Part 01 · Ch 1–2.5", "Part 02 · Ch 3–10", "Part 03 · Ch 10.5"),
             parts.map { it.label },
         )
     }

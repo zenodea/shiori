@@ -895,15 +895,14 @@ internal fun StepperButton(
     val hovered by interactionSource.collectIsHoveredAsState()
     val pressed by interactionSource.collectIsPressedAsState()
     val background = when {
-        !enabled -> palette.sunken
+        !enabled -> Color.Transparent
         pressed -> palette.accent.copy(alpha = 0.24f)
         hovered -> palette.accent.copy(alpha = 0.12f)
-        else -> palette.surface
+        else -> Color.Transparent
     }
     Box(
         modifier = Modifier
             .size(44.dp)
-            .controlShadow(palette, CircleShape, enabled = enabled)
             .clip(CircleShape)
             .background(background)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)

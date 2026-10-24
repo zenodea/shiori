@@ -17,11 +17,12 @@ object ExportPlan {
             .mapIndexed { zeroBasedIndex, partChapters ->
                 val firstNumber = partChapters.first().number.toChapterLabel()
                 val lastNumber = partChapters.last().number.toChapterLabel()
+                val range = if (firstNumber == lastNumber) firstNumber else "$firstNumber–$lastNumber"
                 val partIndex = zeroBasedIndex + 1
                 FilePart(
                     index = partIndex,
                     chapters = partChapters,
-                    label = "Part ${partIndex.toString().padStart(2, '0')} · Ch $firstNumber–$lastNumber",
+                    label = "Part ${partIndex.toString().padStart(2, '0')} · Ch $range",
                 )
             }
     }
