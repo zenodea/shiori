@@ -13,6 +13,8 @@ import kotlinx.coroutines.withTimeout
 import shiori.app.device.KindleDevice
 import shiori.app.device.KindleDeviceStatus
 import shiori.app.device.MtpCliToolsLocator
+import shiori.app.device.MtpDeviceHolder
+import shiori.app.device.deviceBusyMessage
 import shiori.app.fake.FakeMangaSourceEngine
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
@@ -227,10 +229,10 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
                 820,
                 File(audit, "export-complete-kindle-progress-${theme.name.lowercase()}.png"),
             )
-            val busyCopyError = "The Kindle is busy. Close Calibre or OpenMTP and retry."
+            val busyCopyError = deviceBusyMessage(MtpDeviceHolder(314, "ptpcamerad"))
             val missingLibmtpHelp = MtpCliToolsLocator().helpText()
             listOf(
-                "busy" to (busyCopyError to KindleDeviceStatus.Connected(KindleDevice.MassStorage("Demo Kindle", java.nio.file.Path.of("/demo/Kindle/documents")))),
+                "busy" to (busyCopyError to KindleDeviceStatus.Unavailable(busyCopyError)),
                 "missing-libmtp" to (missingLibmtpHelp to KindleDeviceStatus.Unavailable(missingLibmtpHelp)),
             ).forEach { (caseName, errorAndDevice) ->
                 val (message, deviceStatus) = errorAndDevice

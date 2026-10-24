@@ -98,7 +98,7 @@ class KindleCopierTest {
     }
 
     @Test
-    fun mtpBusyErrorSuggestsClosingCalibreOrOpenMtp() = runBlocking {
+    fun mtpBusyErrorDoesNotGuessWhichApplicationOwnsTheKindle() = runBlocking {
         val source = tempDir.resolve("part.azw3")
         Files.write(source, byteArrayOf(1))
         val tools = MtpCliTools(Path.of("/tools/mtp-detect"), Path.of("/tools/mtp-folders"), Path.of("/tools/mtp-sendfile"))
@@ -108,8 +108,40 @@ class KindleCopierTest {
             KindleCopier(runner).copy(KindleDevice.Mtp("Kindle", "1", tools), listOf(source))
         }
 
-        assertEquals(DEVICE_BUSY_MESSAGE, error.message)
-        assertTrue(error.message.orEmpty().contains("Close Calibre or OpenMTP"))
+        assertTrue(error.message.orEmpty().contains("Quit other USB transfer apps"))
+        assertFalse(error.message.orEmpty().contains("Calibre"))
+    }
+
+    @Test
+    fun mtpBusyCopyNamesMacosPtpcameradAndOffersSafeRecovery() = runBlocking {
+        val source = tempDir.resolve("part.azw3")
+        Files.write(source, byteArrayOf(1))
+        val tools = MtpCliTools(Path.of("/tools/mtp-detect"), Path.of("/tools/mtp-folders"), Path.of("/tools/mtp-sendfile"))
+        val ioregOutput = """
+            +-o IOUSBHostInterface@0 <class IOUSBHostInterface>
+            {
+              "USB Product Name" = "Kindle Paperwhite"
+              "UsbExclusiveOwner" = "pid 77, ptpcamerad"
+            }
+        """.trimIndent()
+        val runner = object : KindleCommandRunner {
+            override suspend fun run(arguments: List<String>): KindleCommandResult = when (Path.of(arguments.first()).fileName.toString()) {
+                "mtp-sendfile" -> KindleCommandResult(1, "LIBMTP_ERROR_DEVICE_BUSY")
+                "ioreg" -> KindleCommandResult(0, ioregOutput)
+                else -> error("Unexpected command: $arguments")
+            }
+        }
+
+        val error = assertFailsWith<KindleCopyException> {
+            KindleCopier(
+                runner,
+                MtpDeviceHolderDetector(platform = HostPlatform.MACOS, commandRunner = runner),
+            ).copy(KindleDevice.Mtp("Amazon Kindle Paperwhite", "1", tools), listOf(source))
+        }
+
+        assertTrue(error.message.orEmpty().contains("ptpcamerad (PID 77)"))
+        assertTrue(error.message.orEmpty().contains("Quit Image Capture"))
+        assertTrue(error.message.orEmpty().contains("Do not kill it"))
     }
 
     @Test

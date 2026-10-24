@@ -124,3 +124,7 @@ Useful environment variables:
 - `SHIORI_REAL_SCREENSHOTS=1`: real-source screenshot audit. **Use only with a fresh isolated data directory:** this audit adds the Keiyoushi repository and installs MangaDex if missing. It performs network requests and executes extension code.
 
 See [PROJECT_BRIEF.md](PROJECT_BRIEF.md) for product scope and [design/DESIGN.md](design/DESIGN.md) for UI conventions.
+
+## Kindle USB troubleshooting
+
+If a USB transfer reports that the Kindle is busy, Shiori identifies the process macOS reports as owning the Kindle's USB interface when available. It does not kill system or user processes. See [Kindle USB / MTP troubleshooting](docs/kindle-mtp-troubleshooting.md) for safe recovery steps.

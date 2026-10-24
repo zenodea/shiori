@@ -78,6 +78,47 @@ class KindleDeviceTest {
     }
 
     @Test
+    fun busyMtpDetectionNamesTheExclusiveOwnerOfTheKindleInterface() = runBlocking {
+        val tools = makeToolsDirectory()
+        val runner = RecordingRunner { arguments, _, _ ->
+            when (Path.of(arguments.first()).fileName.toString()) {
+                "mtp-detect" -> KindleCommandResult(1, "LIBMTP_ERROR_DEVICE_BUSY")
+                "ioreg" -> KindleCommandResult(0, ioregKindlePtpcameradOutput)
+                else -> error("Unexpected command: $arguments")
+            }
+        }
+        val status = KindleDeviceDetector(
+            platform = HostPlatform.MACOS,
+            volumesDirectory = tempDir.resolve("Volumes"),
+            toolsLocator = MtpCliToolsLocator(pathValue = "", additionalDirectories = listOf(tools)),
+            commandRunner = runner,
+        ).detect()
+
+        val unavailable = assertIs<KindleDeviceStatus.Unavailable>(status)
+        assertTrue(unavailable.helpText.contains("ptpcamerad"))
+        assertTrue(unavailable.helpText.contains("PID 314"))
+        assertTrue(unavailable.helpText.contains("Do not kill it"))
+        assertTrue(runner.commands.any { Path.of(it.first()).fileName.toString() == "ioreg" })
+    }
+
+    @Test
+    fun ioregLookupIgnoresOwnersOnOtherUsbDevices() {
+        assertEquals(
+            MtpDeviceHolder(314, "ptpcamerad"),
+            findUsbExclusiveOwner(ioregOtherAndKindleOutput, "Amazon Kindle Paperwhite"),
+        )
+    }
+
+    @Test
+    fun busyMessagesNameKnownHoldersWithoutGuessingCalibre() {
+        assertTrue(deviceBusyMessage(null).contains("Quit other USB transfer apps"))
+        assertTrue(deviceBusyMessage(MtpDeviceHolder(21, "calibre")).contains("Calibre (PID 21)"))
+        assertTrue(deviceBusyMessage(MtpDeviceHolder(22, "OpenMTP")).contains("OpenMTP (PID 22)"))
+        assertTrue(deviceBusyMessage(MtpDeviceHolder(23, "Android File Transfer Agent")).contains("Android File Transfer (PID 23)"))
+        assertTrue(deviceBusyMessage(MtpDeviceHolder(24, "icdd")).contains("icdd (PID 24)"))
+    }
+
+    @Test
     fun mtpParserRejectsMultipleConnectedDevicesAndParsesFolderFields() {
         assertNull(parseMtpDevice("Found 2 device(s):\n0: Amazon Kindle\n1: Android Phone"))
         assertEquals("Amazon Kindle", parseMtpDevice("Found 1 device(s):\n0: Amazon Kindle")?.name)
@@ -151,6 +192,27 @@ class KindleDeviceTest {
             StorageID: 0x00010001
             Folder ID: 0x00000000 Parent ID: 0x00000000 StorageID: 0x00010001 Name: "Internal Storage"
             Folder ID: 0x0000002a Parent ID: 0x00000000 StorageID: 0x00010001 Name: "documents"
+        """.trimIndent()
+
+        val ioregKindlePtpcameradOutput = """
+            +-o IOUSBHostInterface@0 <class IOUSBHostInterface>
+            {
+              "USB Product Name" = "Kindle Paperwhite"
+              "UsbExclusiveOwner" = "pid 314, ptpcamerad"
+            }
+        """.trimIndent()
+
+        val ioregOtherAndKindleOutput = """
+            +-o IOUSBHostInterface@0 <class IOUSBHostInterface>
+            {
+              "USB Product Name" = "Camera"
+              "UsbExclusiveOwner" = "pid 111, Photos"
+            }
+            +-o IOUSBHostInterface@1 <class IOUSBHostInterface>
+            {
+              "USB Product Name" = "Kindle Paperwhite"
+              "UsbExclusiveOwner" = "pid 314, ptpcamerad"
+            }
         """.trimIndent()
     }
 }
