@@ -5,12 +5,17 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import shiori.app.device.KindleDevice
+import shiori.app.device.KindleDeviceStatus
+import shiori.app.device.MtpCliToolsLocator
 import shiori.app.fake.FakeMangaSourceEngine
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
 import shiori.app.ui.ExportJobFile
 import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
+import shiori.app.ui.KindleCopyStatus
+import shiori.app.ui.KindleCopyUiState
 import shiori.app.ui.RepositoryItem
 import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchEvent
@@ -69,6 +74,9 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         repositories = repositories,
         extensions = extensions,
         themePreference = theme,
+        kindleDeviceStatus = KindleDeviceStatus.Connected(
+            KindleDevice.MassStorage("Demo Kindle", java.nio.file.Path.of("/demo/Kindle/documents")),
+        ),
         kindleModel = KindlePresets.default,
     )
 
@@ -126,13 +134,88 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
                 File(audit, "export-progress-${theme.name.lowercase()}.png"),
             )
             val sampleParts = ExportPlan.planParts(chapters.take(6), 2)
+            val kindleJob = ExportJobUiState(
+                "kindle-copy",
+                manga.id,
+                manga.title,
+                ExportUiStatus.COMPLETE,
+                "~/Documents/Shiori Exports",
+                files = listOf(ExportJobFile("Part 01.azw3", 8L * 1024 * 1024), ExportJobFile("Part 02.azw3", 11L * 1024 * 1024)),
+            )
             val sampleJobs = listOf(
                 ExportJobUiState("running", manga.id, manga.title, ExportUiStatus.RUNNING, "~/Documents/Shiori Exports", partIndex = 2, partCount = sampleParts.size, completedPages = 12, totalPages = 73, parts = sampleParts, message = "Processing Chapter 3, page 12/25"),
                 ExportJobUiState("queued", "moonlit-platform", "Moonlit Platform", ExportUiStatus.QUEUED, "~/Documents/Shiori Exports", partCount = 2, parts = sampleParts, message = "Waiting for an export slot"),
                 ExportJobUiState("complete", "glass-garden", "The Glass Garden", ExportUiStatus.COMPLETE, "~/Documents/Shiori Exports", files = listOf(ExportJobFile("Part 01.epub", 8L * 1024 * 1024), ExportJobFile("Part 02.epub", 11L * 1024 * 1024))),
                 ExportJobUiState("failed", "winter-post", "Winter Post", ExportUiStatus.FAILED, "~/Documents/Shiori Exports", error = "The source stopped responding."),
+                kindleJob,
             )
             render(browse.copy(exportJobs = sampleJobs, showExportsPopover = true), 1280, 820, File(audit, "exports-popover-${theme.name.lowercase()}.png"))
+            render(
+                browse.copy(exportJobs = listOf(kindleJob), showExportsPopover = true),
+                1280,
+                820,
+                File(audit, "exports-popover-kindle-ready-${theme.name.lowercase()}.png"),
+            )
+            val kindleProgress = KindleCopyUiState(
+                status = KindleCopyStatus.COPYING,
+                completedFiles = 1,
+                totalFiles = 2,
+                currentFileName = "Part 02.azw3",
+                fileProgress = 0.42,
+            )
+            render(
+                browse.copy(
+                    exportJobs = listOf(kindleJob),
+                    kindleCopyStates = mapOf(kindleJob.id to kindleProgress),
+                    showExportsPopover = true,
+                ),
+                1280,
+                820,
+                File(audit, "exports-popover-kindle-progress-${theme.name.lowercase()}.png"),
+            )
+            render(
+                state(theme, showManga = true).copy(
+                    exportJobs = listOf(kindleJob),
+                    activeExportJobId = kindleJob.id,
+                    showExportProgress = true,
+                    exportStatus = ExportUiStatus.COMPLETE,
+                    exportTitle = kindleJob.mangaTitle,
+                    exportOutputDirectory = kindleJob.outputDirectory,
+                    filesWritten = kindleJob.files.map { "${it.name} · ${it.sizeBytes / (1024 * 1024)} MB" },
+                    kindleCopyStates = mapOf(kindleJob.id to kindleProgress),
+                ),
+                1280,
+                820,
+                File(audit, "export-complete-kindle-progress-${theme.name.lowercase()}.png"),
+            )
+            val busyCopyError = "The Kindle is busy. Close Calibre or OpenMTP and retry."
+            val missingLibmtpHelp = MtpCliToolsLocator().helpText()
+            listOf(
+                "busy" to (busyCopyError to KindleDeviceStatus.Connected(KindleDevice.MassStorage("Demo Kindle", java.nio.file.Path.of("/demo/Kindle/documents")))),
+                "missing-libmtp" to (missingLibmtpHelp to KindleDeviceStatus.Unavailable(missingLibmtpHelp)),
+            ).forEach { (caseName, errorAndDevice) ->
+                val (message, deviceStatus) = errorAndDevice
+                render(
+                    state(theme, showManga = true).copy(
+                        kindleDeviceStatus = deviceStatus,
+                        exportJobs = listOf(kindleJob),
+                        activeExportJobId = kindleJob.id,
+                        showExportProgress = true,
+                        exportStatus = ExportUiStatus.COMPLETE,
+                        exportTitle = kindleJob.mangaTitle,
+                        exportOutputDirectory = kindleJob.outputDirectory,
+                        filesWritten = kindleJob.files.map { "${it.name} · ${it.sizeBytes / (1024 * 1024)} MB" },
+                        kindleCopyStates = mapOf(kindleJob.id to KindleCopyUiState(
+                            status = KindleCopyStatus.FAILED,
+                            totalFiles = kindleJob.files.size,
+                            error = message,
+                        )),
+                    ),
+                    1280,
+                    820,
+                    File(audit, "export-complete-kindle-$caseName-${theme.name.lowercase()}.png"),
+                )
+            }
             render(browse.copy(showCloseWithExportsWarning = true), 1280, 820, File(audit, "exports-quit-warning-${theme.name.lowercase()}.png"))
             render(browse.copy(showSettings = true), 1280, 820, File(audit, "settings-${theme.name.lowercase()}.png"))
             render(browse.copy(showRepositoryManager = true), 1280, 820, File(audit, "repositories-${theme.name.lowercase()}.png"))

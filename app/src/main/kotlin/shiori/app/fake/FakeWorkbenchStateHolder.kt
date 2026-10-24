@@ -1,6 +1,8 @@
 package shiori.app.fake
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -13,9 +15,13 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import shiori.app.ExportJobManager
+import shiori.app.device.KindleDevice
+import shiori.app.device.KindleDeviceStatus
 import shiori.app.ui.BrowseMode
 import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
+import shiori.app.ui.KindleCopyStatus
+import shiori.app.ui.KindleCopyUiState
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
 import shiori.app.ui.RepositoryItem
@@ -36,6 +42,7 @@ import shiori.core.Source
 import shiori.engine.EngineState
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 class FakeWorkbenchStateHolder(
@@ -108,6 +115,7 @@ class FakeWorkbenchStateHolder(
     private var requestJob: Job? = null
     private var searchJob: Job? = null
     private var closeAfterExportsJob: Job? = null
+    private val demoKindleCopyJobs = ConcurrentHashMap<String, Job>()
 
     init {
         scope.launch {
@@ -185,10 +193,17 @@ class FakeWorkbenchStateHolder(
             WorkbenchEvent.CancelExport -> _state.value.activeExportJobId?.let(exportJobManager::cancel)
             WorkbenchEvent.RunExportInBackground, WorkbenchEvent.CloseExportProgress -> hideExportProgress()
             WorkbenchEvent.ToggleExportsPopover -> _state.update { it.copy(showExportsPopover = !it.showExportsPopover) }
+            WorkbenchEvent.RefreshKindleDevice -> _state.update {
+                it.copy(kindleDeviceStatus = KindleDeviceStatus.Connected(KindleDevice.MassStorage("Demo Kindle", Path.of("/demo/Kindle/documents"))))
+            }
+            is WorkbenchEvent.CopyJobToKindle -> startDemoKindleCopy(event.jobId)
+            is WorkbenchEvent.CancelKindleCopy -> demoKindleCopyJobs[event.jobId]?.cancel()
             is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
             is WorkbenchEvent.CancelExportJob -> exportJobManager.cancel(event.jobId)
             is WorkbenchEvent.DismissExportJob -> {
                 exportJobManager.dismiss(event.jobId)
+                demoKindleCopyJobs.remove(event.jobId)?.cancel()
+                _state.update { it.copy(kindleCopyStates = it.kindleCopyStates - event.jobId) }
                 if (_state.value.activeExportJobId == event.jobId) hideExportProgress()
             }
             is WorkbenchEvent.ShowExportJobInFolder -> Unit
@@ -226,6 +241,8 @@ class FakeWorkbenchStateHolder(
         exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
             .forEach { exportJobManager.cancel(it.id) }
         closeAfterExportsJob?.cancel()
+        demoKindleCopyJobs.values.forEach(Job::cancel)
+        demoKindleCopyJobs.clear()
         scope.cancel()
     }
 
@@ -449,6 +466,53 @@ class FakeWorkbenchStateHolder(
         _state.update { it.copy(error = null) }
         val manga = _state.value.selectedManga
         if (manga != null) openManga(manga.id) else loadBrowse(page = 0)
+    }
+
+    private fun startDemoKindleCopy(jobId: String) {
+        val export = _state.value.exportJobs.firstOrNull { it.id == jobId } ?: return
+        if (export.status != ExportUiStatus.COMPLETE || demoKindleCopyJobs[jobId]?.isActive == true) return
+        val files = export.files.filter { it.name.endsWith(".azw3", ignoreCase = true) }
+        if (files.isEmpty()) return
+
+        val runner = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                files.forEachIndexed { index, file ->
+                    repeat(8) { step ->
+                        delay(110)
+                        _state.update { current ->
+                            current.copy(
+                                kindleCopyStates = current.kindleCopyStates + (jobId to KindleCopyUiState(
+                                    status = KindleCopyStatus.COPYING,
+                                    completedFiles = index,
+                                    totalFiles = files.size,
+                                    currentFileName = file.name,
+                                    fileProgress = (step + 1) / 8.0,
+                                )),
+                            )
+                        }
+                    }
+                }
+                _state.update { current ->
+                    current.copy(kindleCopyStates = current.kindleCopyStates + (jobId to KindleCopyUiState(
+                        status = KindleCopyStatus.COMPLETE,
+                        completedFiles = files.size,
+                        totalFiles = files.size,
+                    )))
+                }
+            } catch (cancelled: CancellationException) {
+                _state.update { current ->
+                    current.copy(kindleCopyStates = current.kindleCopyStates + (jobId to KindleCopyUiState(
+                        status = KindleCopyStatus.CANCELLED,
+                        totalFiles = files.size,
+                    )))
+                }
+                throw cancelled
+            } finally {
+                demoKindleCopyJobs.remove(jobId)
+            }
+        }
+        demoKindleCopyJobs[jobId] = runner
+        runner.start()
     }
 
     private fun startExport() {

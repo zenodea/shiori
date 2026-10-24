@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import shiori.app.device.KindleDeviceTransferCoordinator
 import shiori.app.ui.BrowseMode
 import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
@@ -95,6 +96,18 @@ class WorkbenchStateHolder internal constructor(
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
     private val exportJobManager = ExportJobManager(scope, exporter)
+    private val kindleTransferCoordinator = KindleDeviceTransferCoordinator(
+        scope = scope,
+        onDeviceStatus = { status -> _state.update { it.copy(kindleDeviceStatus = status) } },
+        onCopyState = { jobId, copyState ->
+            _state.update { current ->
+                current.copy(
+                    kindleCopyStates = if (copyState == null) current.kindleCopyStates - jobId
+                    else current.kindleCopyStates + (jobId to copyState),
+                )
+            }
+        },
+    )
 
     private var startupJob: Job? = null
     private var requestJob: Job? = null
@@ -225,10 +238,17 @@ class WorkbenchStateHolder internal constructor(
             WorkbenchEvent.CancelExport -> _state.value.activeExportJobId?.let(exportJobManager::cancel)
             WorkbenchEvent.RunExportInBackground, WorkbenchEvent.CloseExportProgress -> hideExportProgress()
             WorkbenchEvent.ToggleExportsPopover -> _state.update { it.copy(showExportsPopover = !it.showExportsPopover) }
+            WorkbenchEvent.RefreshKindleDevice -> kindleTransferCoordinator.refresh()
+            is WorkbenchEvent.CopyJobToKindle -> {
+                val job = exportJobManager.jobs.value.firstOrNull { it.id == event.jobId }
+                if (job != null) kindleTransferCoordinator.copy(job, _state.value.kindleDeviceStatus)
+            }
+            is WorkbenchEvent.CancelKindleCopy -> kindleTransferCoordinator.cancel(event.jobId)
             is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
             is WorkbenchEvent.CancelExportJob -> exportJobManager.cancel(event.jobId)
             is WorkbenchEvent.DismissExportJob -> {
                 exportJobManager.dismiss(event.jobId)
+                kindleTransferCoordinator.forget(event.jobId)
                 if (_state.value.activeExportJobId == event.jobId) hideExportProgress()
             }
             is WorkbenchEvent.ShowExportJobInFolder -> showOutputFolder(event.jobId)
@@ -260,6 +280,7 @@ class WorkbenchStateHolder internal constructor(
         closeAfterExportsJob?.cancel()
         imageJobs.values.forEach(Job::cancel)
         imageJobs.clear()
+        kindleTransferCoordinator.close()
         scope.cancel()
         engine.close()
     }

@@ -41,6 +41,7 @@ import androidx.compose.ui.window.PopupProperties
 @Composable
 internal fun ExportsControl(
     jobs: List<ExportJobUiState>,
+    copyStates: Map<String, KindleCopyUiState>,
     expanded: Boolean,
     onEvent: (WorkbenchEvent) -> Unit,
 ) {
@@ -112,7 +113,7 @@ internal fun ExportsControl(
                         if (jobs.isEmpty()) {
                             WText("No exports this session.", modifier = Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                         } else {
-                            jobs.forEach { job -> ExportJobRow(job, onEvent) }
+                            jobs.forEach { job -> ExportJobRow(job, copyStates[job.id], onEvent) }
                         }
                     }
                 }
@@ -122,7 +123,7 @@ internal fun ExportsControl(
 }
 
 @Composable
-private fun ExportJobRow(job: ExportJobUiState, onEvent: (WorkbenchEvent) -> Unit) {
+private fun ExportJobRow(job: ExportJobUiState, copyState: KindleCopyUiState?, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
     val active = job.status == ExportUiStatus.QUEUED || job.status == ExportUiStatus.RUNNING
     val progressTarget = if (job.totalPages <= 0) 0f else job.completedPages.toFloat() / job.totalPages
@@ -161,8 +162,14 @@ private fun ExportJobRow(job: ExportJobUiState, onEvent: (WorkbenchEvent) -> Uni
                 WText("${job.files.size} files · ${formatExportSize(totalBytes)}", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
                     SmallAction("Show in folder", { onEvent(WorkbenchEvent.ShowExportJobInFolder(job.id)) }, minWidth = 112.dp)
-                    SmallAction("Dismiss", { onEvent(WorkbenchEvent.DismissExportJob(job.id)) }, minWidth = 64.dp)
+                    SmallAction("Dismiss", { onEvent(WorkbenchEvent.DismissExportJob(job.id)) }, enabled = copyState?.status != KindleCopyStatus.COPYING, minWidth = 64.dp)
                 }
+                KindleCopyControls(
+                    job = job,
+                    copyState = copyState,
+                    onCopy = { onEvent(WorkbenchEvent.CopyJobToKindle(job.id)) },
+                    onCancel = { onEvent(WorkbenchEvent.CancelKindleCopy(job.id)) },
+                )
             }
             ExportUiStatus.FAILED -> {
                 WText(job.error ?: "Export failed.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)

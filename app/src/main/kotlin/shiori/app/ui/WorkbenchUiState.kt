@@ -1,5 +1,6 @@
 package shiori.app.ui
 
+import shiori.app.device.KindleDeviceStatus
 import shiori.core.Chapter
 import shiori.core.ExportRoute
 import shiori.core.FilePart
@@ -116,6 +117,8 @@ data class WorkbenchUiState(
     val previewLoading: Boolean = false,
     val previewError: String? = null,
     val exportJobs: List<ExportJobUiState> = emptyList(),
+    val kindleDeviceStatus: KindleDeviceStatus = KindleDeviceStatus.Disconnected,
+    val kindleCopyStates: Map<String, KindleCopyUiState> = emptyMap(),
     val activeExportJobId: String? = null,
     val showExportsPopover: Boolean = false,
     val showCloseWithExportsWarning: Boolean = false,
@@ -190,6 +193,9 @@ sealed interface WorkbenchEvent {
     data object RunExportInBackground : WorkbenchEvent
     data object CloseExportProgress : WorkbenchEvent
     data object ToggleExportsPopover : WorkbenchEvent
+    data object RefreshKindleDevice : WorkbenchEvent
+    data class CopyJobToKindle(val jobId: String) : WorkbenchEvent
+    data class CancelKindleCopy(val jobId: String) : WorkbenchEvent
     data class OpenExportJobDialog(val jobId: String) : WorkbenchEvent
     data class CancelExportJob(val jobId: String) : WorkbenchEvent
     data class DismissExportJob(val jobId: String) : WorkbenchEvent
