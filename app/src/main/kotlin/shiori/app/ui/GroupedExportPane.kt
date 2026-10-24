@@ -108,7 +108,7 @@ internal fun GroupedExportPane(
                                         WText("Crop margins", style = MaterialTheme.typography.labelLarge, color = palette.text)
                                         WText("Trim plain white or black borders", style = smallText, color = palette.textFaint)
                                     }
-                                    CropSwitch(state.cropPageMargins) { onEvent(WorkbenchEvent.SetCropPageMargins(it)) }
+                                    ToggleSwitch(state.cropPageMargins, "Crop margins") { onEvent(WorkbenchEvent.SetCropPageMargins(it)) }
                                 }
                                 TextDivider()
                                 Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -235,12 +235,12 @@ private fun BookCard(state: WorkbenchUiState, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun CropSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleSwitch(checked: Boolean, description: String, onChange: (Boolean) -> Unit) {
     val palette = LocalShioriPalette.current
     Box(
         Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
             .toggleable(checked, role = Role.Switch, onValueChange = onChange)
-            .semantics { contentDescription = "Crop margins" },
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(38.dp, 22.dp).clip(CircleShape).background(if (checked) palette.accent else palette.controlBorder).padding(2.dp)) {

@@ -387,7 +387,7 @@ class KindleExporter(
             renderer.prepare(it, request.kindleModel, request.cropPageMargins,
                 rightToLeft = request.rightToLeft, quality = quality)
         } ?: chapters.first().pages.first()
-        return renderer.label(cover, request.appearance.labelFor(partIndex, chapterGroup), quality)
+        return renderer.label(cover, request.appearance.labelFor(partIndex, chapterGroup), quality, request.appearance.coverLabelPosition)
     }
 
     private fun qualityPercent(quality: Float) = (quality * 100).toInt()

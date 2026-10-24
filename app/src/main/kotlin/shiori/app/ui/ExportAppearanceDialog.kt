@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import shiori.core.Chapter
+import shiori.core.CoverLabelPosition
 import shiori.core.ExportAppearance
 import shiori.core.ExportPlan
 import shiori.core.ExportRoute
@@ -55,7 +56,7 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
     val label = appearance.labelFor(1, part?.chapters.orEmpty())
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     var renderError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.coverPreviewSource, state.kindleModel, state.cropPageMargins, label) {
+    LaunchedEffect(state.coverPreviewSource, state.kindleModel, state.cropPageMargins, label, appearance.coverLabelPosition) {
         // Keep the previous render visible during typing rather than flashing a spinner.
         renderError = null
         val source = state.coverPreviewSource ?: return@LaunchedEffect
@@ -64,7 +65,7 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
             image = withContext(Dispatchers.Default) {
                 val renderer = CoverRenderer()
                 val base = renderer.prepare(source.bytes, state.kindleModel, state.cropPageMargins, source.mangaCover)
-                SkiaImage.makeFromEncoded(renderer.label(base, label).bytes).toComposeImageBitmap()
+                SkiaImage.makeFromEncoded(renderer.label(base, label, position = appearance.coverLabelPosition).bytes).toComposeImageBitmap()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { renderError = error.message ?: "Could not render cover." }
@@ -79,53 +80,62 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                 TextDivider()
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(editorScroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        WText("Export title", style = MaterialTheme.typography.labelLarge)
-                        AppearanceTextField(appearance.title, "Export title", manga.title) {
-                            onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(title = sanitizeExportText(it, ExportAppearance.MAX_TITLE_LENGTH))))
-                        }
-                        WText("Used for filenames and the book title on Kindle. Part numbers are added automatically.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                WText("Start numbering at", style = MaterialTheme.typography.labelLarge)
-                                WText("For a series you export in batches, e.g. continue from Part 06.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                            }
-                            val first = appearance.firstPartNumber
-                            StepperButton("−", "Start numbering one lower", first > 1) {
-                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(firstPartNumber = first - 1)))
-                            }
-                            Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.Center) {
-                                WText("Part ${first.toString().padStart(2, '0')}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
-                            }
-                            StepperButton("+", "Start numbering one higher", first < ExportAppearance.MAX_FIRST_PART_NUMBER) {
-                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(firstPartNumber = first + 1)))
+                    Column(Modifier.fillMaxSize().verticalScroll(editorScroll), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        AppearanceSection("Title") {
+                            AppearanceTextField(appearance.title, "Export title", manga.title) {
+                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(title = sanitizeExportText(it, ExportAppearance.MAX_TITLE_LENGTH))))
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = appearance.coverLabelEnabled,
-                                onCheckedChange = { onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelEnabled = it))) },
-                                colors = CheckboxDefaults.colors(checkedColor = palette.accent, uncheckedColor = palette.textMuted, checkmarkColor = palette.onAccent),
-                                modifier = Modifier.semantics { contentDescription = "Add vertical cover label" },
-                            )
-                            WText("Add vertical cover label", style = MaterialTheme.typography.labelLarge)
-                        }
-                        if (appearance.coverLabelEnabled) {
-                            AppearanceTextField(appearance.coverLabelTemplate, "Cover label text", ExportAppearance.DEFAULT_COVER_LABEL) {
-                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelTemplate = sanitizeExportText(it, ExportAppearance.MAX_LABEL_LENGTH))))
+                        AppearanceSection("Numbering") {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                WText("Start at", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                val first = appearance.firstPartNumber
+                                StepperButton("−", "Start numbering one lower", first > 1) {
+                                    onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(firstPartNumber = first - 1)))
+                                }
+                                Box(Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.Center) {
+                                    WText("Part ${first.toString().padStart(2, '0')}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                                }
+                                StepperButton("+", "Start numbering one higher", first < ExportAppearance.MAX_FIRST_PART_NUMBER) {
+                                    onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(firstPartNumber = first + 1)))
+                                }
                             }
-                            WText("{part} becomes 01, 02… · {chapters} becomes 1–10. Edit the text or use your own words.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                            SmallAction("Reset to automatic", {
-                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelTemplate = ExportAppearance.DEFAULT_COVER_LABEL)))
-                            })
-                            WText("Upright letters, stacked down the left edge. The label is drawn into the cover only, not the manga pages.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                         }
-                        WText("${appearance.resolvedTitle(manga.title)} — Part ${appearance.partNumber(1).toString().padStart(2, '0')}", style = MaterialTheme.typography.labelLarge)
-                        if (part != null) {
-                            val ext = if (state.route == ExportRoute.USB) "azw3" else "epub"
-                            WText("${FileNameFormatter.baseName(appearance.resolvedTitle(manga.title), appearance.partNumber(part.index), part.chapters, selected)}.$ext", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        AppearanceSection("Cover label") {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                WText("Show on cover", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                ToggleSwitch(appearance.coverLabelEnabled, "Show label on cover") {
+                                    onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelEnabled = it)))
+                                }
+                            }
+                            if (appearance.coverLabelEnabled) {
+                                AppearanceTextField(appearance.coverLabelTemplate, "Cover label text", ExportAppearance.DEFAULT_COVER_LABEL) {
+                                    onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelTemplate = sanitizeExportText(it, ExportAppearance.MAX_LABEL_LENGTH))))
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    WText("Use {part} and {chapters}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                                    SmallAction("Reset", {
+                                        onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelTemplate = ExportAppearance.DEFAULT_COVER_LABEL)))
+                                    })
+                                }
+                                val positions = CoverLabelPosition.entries
+                                SegmentedTrack(
+                                    selectedIndex = positions.indexOf(appearance.coverLabelPosition),
+                                    optionCount = positions.size,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    height = 44.dp,
+                                ) {
+                                    positions.forEach { position ->
+                                        SegmentedOption(
+                                            position.name.lowercase().replaceFirstChar(Char::uppercase),
+                                            appearance.coverLabelPosition == position,
+                                            { onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelPosition = position))) },
+                                            Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        WText("Applies to new exports of this manga only. Queued exports keep their original settings.", style = MaterialTheme.typography.bodySmall, color = palette.textFaint)
                     }
                     VerticalOverflowFades(editorScroll.canScrollBackward, editorScroll.canScrollForward, palette.surface, Modifier.matchParentSize())
                     }
@@ -150,6 +160,15 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AppearanceSection(label: String, content: @Composable ColumnScope.() -> Unit) {
+    val palette = LocalShioriPalette.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        WText(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = palette.textMuted)
+        content()
     }
 }
 

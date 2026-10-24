@@ -7,6 +7,7 @@ data class ExportAppearance(
     val coverLabelTemplate: String = DEFAULT_COVER_LABEL,
     /** The number the first file is given, so a series can be exported in batches (e.g. Part 06 onward). */
     val firstPartNumber: Int = 1,
+    val coverLabelPosition: CoverLabelPosition = CoverLabelPosition.LEFT,
 ) {
     /** The number shown for the [partIndex]-th file (1-based) of this export. */
     fun partNumber(partIndex: Int): Int = partIndex + firstPartNumber.coerceIn(1, MAX_FIRST_PART_NUMBER) - 1
@@ -33,6 +34,9 @@ data class ExportAppearance(
         const val MAX_FIRST_PART_NUMBER = 999
     }
 }
+
+/** Where the cover label is drawn: a vertical strip on a side edge, or a horizontal band. */
+enum class CoverLabelPosition { LEFT, RIGHT, TOP, BOTTOM }
 
 /** Valid Unicode/XML text, truncated without splitting emoji or supplementary CJK. */
 fun sanitizeExportText(value: String, maxCodePoints: Int = Int.MAX_VALUE): String = buildString {
