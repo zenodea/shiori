@@ -872,7 +872,7 @@ private fun ExportPane(
         if (selected.isEmpty()) emptyList() else ExportPlan.planParts(selected, state.chaptersPerFile)
     }
     val exportScrollState = rememberScrollState()
-    PaneCard(modifier) {
+    Box(modifier) {
         Box(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(exportScrollState).padding(20.dp),
@@ -1003,7 +1003,7 @@ private fun ExportPane(
             height = 50.dp,
         )
             }
-            VerticalOverflowFades(exportScrollState.canScrollBackward, exportScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
+            VerticalOverflowFades(exportScrollState.canScrollBackward, exportScrollState.canScrollForward, palette.bg, Modifier.fillMaxSize())
         }
     }
 }
