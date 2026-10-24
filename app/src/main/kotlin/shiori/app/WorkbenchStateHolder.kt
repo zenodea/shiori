@@ -494,6 +494,7 @@ class WorkbenchStateHolder internal constructor(
         _state.update { current ->
             current.copy(
                 mangaResults = if (append) current.mangaResults + result.results else result.results,
+                browseRevision = current.browseRevision + if (append) 0 else 1,
                 resultPage = page,
                 canLoadMore = result.hasNextPage,
                 isLoading = false,
@@ -588,6 +589,7 @@ class WorkbenchStateHolder internal constructor(
                         selectedManga = manga,
                         mangaResults = it.mangaResults.map { item -> if (item.id == manga.id) item.copy(author = manga.author) else item },
                         chapters = chapters,
+                        chapterRevision = it.chapterRevision + 1,
                         selectedChapterIds = emptySet(),
                         loadingMangaId = null,
                         isLoading = false,

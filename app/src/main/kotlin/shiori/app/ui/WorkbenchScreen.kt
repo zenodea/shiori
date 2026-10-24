@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.LaunchedEffect
@@ -125,6 +126,21 @@ fun WorkbenchScreen(
         ThemePreference.DARK -> true
     }
     ShioriTheme(darkTheme = dark) {
+        val reducedMotion = rememberReducedMotion()
+        val sourceKeys = remember(state.sources, state.engineState, state.isFakeMode) {
+            if (state.isFakeMode || state.engineState is EngineState.Ready) visibleSourceGroups(state.sources).map { "${it.name}-${it.languages.first().id}" } else emptyList()
+        }
+        val browseKeys = remember(state.mangaResults) { state.mangaResults.map(Manga::id) }
+        val chapterKeys = remember(state.chapters, state.sortAscending) {
+            (if (state.sortAscending) state.chapters.sortedBy(Chapter::number) else state.chapters.sortedByDescending(Chapter::number)).map(Chapter::id)
+        }
+        val reveals = WorkbenchReveals(
+            rememberRevealBatch("startup", sourceKeys, reducedMotion),
+            rememberRevealBatch(state.browseRevision, browseKeys, reducedMotion),
+            rememberRevealBatch(state.chapterRevision, chapterKeys, reducedMotion),
+            reducedMotion,
+        )
+        CompositionLocalProvider(LocalWorkbenchReveals provides reveals) {
         PollKindleDeviceWhileFocused { onEvent(WorkbenchEvent.RefreshKindleDevice) }
         val palette = LocalShioriPalette.current
         Column(
@@ -179,6 +195,7 @@ fun WorkbenchScreen(
             }
         }
         WorkbenchDialogs(state, onEvent)
+        }
     }
 }
 
@@ -320,6 +337,7 @@ private fun SourcesPane(
 ) {
     val palette = LocalShioriPalette.current
     val sourceGroups = remember(state.sources) { visibleSourceGroups(state.sources) }
+    val reveals = LocalWorkbenchReveals.current
     PaneCard(modifier) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
             Row(
@@ -346,6 +364,7 @@ private fun SourcesPane(
                         ) {
                             itemsIndexed(sourceGroups, key = { _, group -> "${group.name}-${group.languages.first().id}" }) { index, group ->
                                 val selectedSource = group.languages.firstOrNull { it.id == state.selectedSourceId } ?: group.defaultSource
+                                Box(Modifier.fillMaxWidth().revealItem(reveals.sources, "${group.name}-${group.languages.first().id}", reveals.reducedMotion)) {
                                 SourceRow(
                                     group = group,
                                     activeSource = selectedSource,
@@ -358,6 +377,7 @@ private fun SourcesPane(
                                     onSelectLanguage = { sourceId -> onEvent(WorkbenchEvent.SelectSource(sourceId)) },
                                     languagePickerInitiallyExpanded = languagePickerInitiallyExpanded && group.languages.any { it.id == state.selectedSourceId },
                                 )
+                                }
                             }
                         }
                         VerticalOverflowFades(sourceScrollState.canScrollBackward, sourceScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
@@ -616,6 +636,7 @@ private fun EmptyContent(title: String, body: String, action: String, onAction: 
 
 @Composable
 private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
+    val reveals = LocalWorkbenchReveals.current
     val palette = LocalShioriPalette.current
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -686,6 +707,7 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(state.mangaResults, key = Manga::id) { manga ->
+                            Box(Modifier.fillMaxWidth().revealItem(reveals.browse, manga.id, reveals.reducedMotion)) {
                             MangaResultCard(
                                 manga = manga,
                                 coverBytes = manga.coverUrl?.let(state.remoteImages::get),
@@ -696,6 +718,7 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                                 countFailed = manga.id in state.failedMangaChapterCounts,
                                 onClick = { onEvent(WorkbenchEvent.OpenManga(manga.id)) },
                             )
+                            }
                         }
                         if (state.canLoadMore) {
                             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -787,6 +810,7 @@ private fun Manga.knownAuthor(): String? = author?.trim()?.takeIf {
 
 @Composable
 private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
+    val reveals = LocalWorkbenchReveals.current
     val manga = state.selectedManga ?: return
     val palette = LocalShioriPalette.current
     val sourceName = state.sources.firstOrNull { it.id == manga.sourceId }?.name ?: "Unknown source"
@@ -879,8 +903,10 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(orderedChapters, key = Chapter::id) { chapter ->
-                    ChapterRow(chapter, chapter.id in state.selectedChapterIds) {
-                        onEvent(WorkbenchEvent.ToggleChapter(chapter.id))
+                    Box(Modifier.fillMaxWidth().revealItem(reveals.chapters, chapter.id, reveals.reducedMotion)) {
+                        ChapterRow(chapter, chapter.id in state.selectedChapterIds) {
+                            onEvent(WorkbenchEvent.ToggleChapter(chapter.id))
+                        }
                     }
                 }
             }

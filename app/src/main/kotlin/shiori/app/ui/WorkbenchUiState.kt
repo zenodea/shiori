@@ -86,6 +86,9 @@ data class WorkbenchUiState(
     val sources: List<Source> = emptyList(),
     val selectedSourceId: String? = null,
     val mangaResults: List<Manga> = emptyList(),
+    // Advance only when a replacement result/chapter set commits, never on append or metadata.
+    val browseRevision: Long = 0,
+    val chapterRevision: Long = 0,
     val loadingMangaMetadata: Set<String> = emptySet(),
     val remoteImages: Map<String, ImageBitmap> = emptyMap(),
     val loadingImageUrls: Set<String> = emptySet(),

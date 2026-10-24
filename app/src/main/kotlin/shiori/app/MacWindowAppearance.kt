@@ -29,6 +29,14 @@ internal object MacWindowAppearance {
         ))
     }
 
+    /** Read-only accessibility preference; does not alter system or application appearance. */
+    internal fun reduceMotion(): Boolean {
+        if (!supported) return false
+        appKit
+        val workspace = message(objcClass("NSWorkspace"), "sharedWorkspace") ?: return false
+        return (runtime.getFunction("objc_msgSend").invokeInt(arrayOf(workspace, selector("accessibilityDisplayShouldReduceMotion"))) and 0xff) != 0
+    }
+
     internal fun currentName(): String? {
         if (!supported) return null
         val application = message(objcClass("NSApplication"), "sharedApplication") ?: return null

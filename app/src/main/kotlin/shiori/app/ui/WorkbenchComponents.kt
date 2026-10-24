@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.dropShadow
@@ -397,6 +398,9 @@ fun Pill(
 @Composable
 fun rememberRemoteImageBitmap(image: ImageBitmap?): ImageBitmap? = remember(image) { image }
 
+// Approximately 120%; 125% also clears the ~10% baked margin in the MangaDex icon.
+private const val SOURCE_ICON_SCALE = 1.25f
+
 @Composable
 fun AvatarTile(
     letter: String,
@@ -412,7 +416,7 @@ fun AvatarTile(
     val base = palette.avatarTiles[index % palette.avatarTiles.size]
     val letterColor = palette.avatarLetters[index % palette.avatarLetters.size]
     val bitmap = rememberRemoteImageBitmap(iconBytes)
-    val targetSizePx = with(LocalDensity.current) { 28.dp.roundToPx() * 2 }
+    val targetSizePx = with(LocalDensity.current) { (28.dp.roundToPx() * 2 * SOURCE_ICON_SCALE).toInt() }
     LaunchedEffect(iconUrl) {
         iconUrl?.takeIf(String::isNotBlank)?.let { onLoadIcon(it, targetSizePx, targetSizePx) }
     }
@@ -424,12 +428,11 @@ fun AvatarTile(
         modifier = modifier
             .size(28.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.22f) else base)
-            .then(if (selected && bitmap != null) Modifier.border(1.dp, palette.onAccent.copy(alpha = 0.75f), RoundedCornerShape(8.dp)) else Modifier),
+            .background(if (selected) Color.White.copy(alpha = 0.22f) else base),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
-            Image(bitmap, contentDescription = "$letter source icon", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(bitmap, contentDescription = "$letter source icon", modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = SOURCE_ICON_SCALE; scaleY = SOURCE_ICON_SCALE }, contentScale = ContentScale.Crop)
         } else {
             WText(
                 letter.take(1).uppercase(),

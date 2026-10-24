@@ -271,6 +271,8 @@ class FakeWorkbenchStateHolder(
             _state.update {
                 it.copy(
                     mangaResults = results,
+                    browseRevision = it.browseRevision + 1,
+                    chapterRevision = it.chapterRevision + 1,
                     resultPage = 0,
                     canLoadMore = results.size == FakeMangaSourceEngine.PAGE_SIZE,
                     selectedManga = featured,
@@ -339,6 +341,7 @@ class FakeWorkbenchStateHolder(
             _state.update { current ->
                 current.copy(
                     mangaResults = if (append) current.mangaResults + results else results,
+                    browseRevision = current.browseRevision + if (append) 0 else 1,
                     resultPage = page,
                     canLoadMore = results.size == FakeMangaSourceEngine.PAGE_SIZE,
                     isLoading = false,
@@ -362,6 +365,7 @@ class FakeWorkbenchStateHolder(
                 it.copy(
                     selectedManga = manga,
                     chapters = chapters,
+                    chapterRevision = it.chapterRevision + 1,
                     selectedChapterIds = chapters.take(30).map(Chapter::id).toSet(),
                     loadingMangaId = null,
                     isLoading = false,
