@@ -26,7 +26,13 @@ internal fun renderShioriAppIcon(
     val dom = SVGDOM(svgData)
     val surface = Surface.makeRasterN32Premul(256, 256)
     try {
-        dom.setContainerSize(256f, 256f)
+        // The SVG has explicit 512×512 dimensions. setContainerSize alone does not
+        // override those, so drawing into a 256px surface used to clip three quarters.
+        // Leave a little transparent breathing room for the Dock's icon mask.
+        surface.canvas.clear(0x00000000)
+        dom.setContainerSize(512f, 512f)
+        surface.canvas.translate(16f, 16f)
+        surface.canvas.scale(224f / 512f, 224f / 512f)
         dom.render(surface.canvas)
         val snapshot = surface.makeImageSnapshot()
         try {

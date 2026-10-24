@@ -49,6 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -165,6 +169,22 @@ fun PaneCard(
     }
 }
 
+/** Explicit downward shadows render consistently in Desktop's software and GPU backends. */
+fun Modifier.controlShadow(
+    palette: ShioriPalette,
+    shape: Shape,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+): Modifier = dropShadow(
+    shape,
+    Shadow(
+        radius = if (primary) 9.dp else 5.dp,
+        offset = DpOffset(0.dp, if (primary) 5.dp else 3.dp),
+        color = (if (primary) palette.accent else if (palette.isDark) Color.Black else palette.text)
+            .copy(alpha = (if (primary) 0.24f else if (palette.isDark) 0.38f else 0.13f) * if (enabled) 1f else 0.45f),
+    ),
+)
+
 @Composable
 fun PrimaryButton(
     text: String,
@@ -175,10 +195,9 @@ fun PrimaryButton(
 ) {
     val palette = LocalShioriPalette.current
     val shape = RoundedCornerShape(14.dp)
-    val shadowTint = palette.accent.copy(alpha = if (palette.isDark) 0.25f else 0.16f)
     Button(
         onClick = onClick,
-        modifier = modifier.shadow(if (palette.isDark) 8.dp else 5.dp, shape, ambientColor = shadowTint, spotColor = shadowTint).height(height),
+        modifier = modifier.height(height).controlShadow(palette, shape, primary = true, enabled = enabled),
         enabled = enabled,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
@@ -203,10 +222,9 @@ fun SecondaryButton(
 ) {
     val palette = LocalShioriPalette.current
     val shape = RoundedCornerShape(14.dp)
-    val shadowTint = palette.accent.copy(alpha = if (palette.isDark) 0.17f else 0.1f)
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.shadow(if (palette.isDark) 5.dp else 3.dp, shape, ambientColor = shadowTint, spotColor = shadowTint).height(height),
+        modifier = modifier.height(height).controlShadow(palette, shape, enabled = enabled),
         enabled = enabled,
         shape = shape,
         border = BorderStroke(1.dp, palette.controlBorder),
@@ -293,7 +311,7 @@ fun SegmentedTrack(
     val count = optionCount.coerceAtLeast(1)
     BoxWithConstraints(
         modifier = modifier
-            .shadow(4.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.24f else 0.08f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.3f else 0.12f))
+            .controlShadow(palette, RoundedCornerShape(12.dp))
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(palette.sunken)

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -426,26 +428,30 @@ private fun SourceLanguageSelector(
 ) {
     val palette = LocalShioriPalette.current
     var expanded by remember(languages) { mutableStateOf(initiallyExpanded) }
-    Box {
+    val fieldShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = if (expanded) 0.dp else 10.dp, bottomEnd = if (expanded) 0.dp else 10.dp)
+    val fieldText = if (selected && !expanded) palette.onAccent else palette.text
+    val fieldWidth = ((languages.maxOfOrNull { it.lang.length } ?: 2) * 6 + 24).coerceIn(48, 80).dp
+    Box(
+        Modifier.width(fieldWidth).height(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button) { expanded = !expanded }
+            .semantics { contentDescription = "Choose ${activeSource.name} language: ${activeSource.displayLanguageLabel()}" },
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
-            modifier = Modifier
-                .height(44.dp)
-                .widthIn(min = 52.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button) { expanded = !expanded }
-                .semantics { contentDescription = "Choose ${activeSource.name} language" },
-            shape = RoundedCornerShape(10.dp),
-            color = if (selected) Color.White.copy(alpha = 0.16f) else palette.raised,
-            contentColor = if (selected) palette.onAccent else palette.textMuted,
-            border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+            shape = fieldShape,
+            color = if (expanded) palette.surface else if (selected) Color.White.copy(alpha = 0.16f) else palette.raised,
+            contentColor = fieldText,
+            border = if (selected && !expanded) null else androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WText(activeSource.lang.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (selected) palette.onAccent else palette.textMuted, maxLines = 1)
-                WText("⌄", style = MaterialTheme.typography.labelSmall, color = if (selected) palette.onAccent else palette.textMuted)
+                WText(activeSource.lang.uppercase(), style = MaterialTheme.typography.labelSmall, color = fieldText, maxLines = 1)
+                WText("⌄", style = MaterialTheme.typography.labelSmall, color = fieldText)
             }
         }
         if (expanded) {
@@ -453,23 +459,23 @@ private fun SourceLanguageSelector(
             val shadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.45f) else palette.text.copy(alpha = 0.12f)
             Popup(
                 alignment = Alignment.TopEnd,
-                offset = IntOffset(0, with(density) { 44.dp.roundToPx() - 1 }),
+                offset = IntOffset(0, with(density) { 38.dp.roundToPx() - 1 }),
                 onDismissRequest = { expanded = false },
                 properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
             ) {
                 Surface(
                     modifier = Modifier
-                        .width(200.dp)
-                        .heightIn(max = 320.dp)
-                        .shadow(18.dp, RoundedCornerShape(12.dp), ambientColor = shadowColor, spotColor = shadowColor),
-                    shape = RoundedCornerShape(12.dp),
+                        .width(fieldWidth)
+                        .heightIn(max = 280.dp)
+                        .shadow(12.dp, RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp), ambientColor = shadowColor, spotColor = shadowColor),
+                    shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp),
                     color = palette.surface,
                     contentColor = palette.text,
                     border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
                 ) {
                     val languageScrollState = rememberScrollState()
-                    Box(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                        Column(Modifier.fillMaxSize().verticalScroll(languageScrollState).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(languageScrollState).padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         languages.forEach { language ->
                             val isActive = language.id == activeSource.id
                             Row(
@@ -482,18 +488,20 @@ private fun SourceLanguageSelector(
                                         expanded = false
                                         onSelectLanguage(language.id)
                                     }
-                                    .padding(horizontal = 10.dp),
+                                    .semantics {
+                                        this.selected = isActive
+                                        contentDescription = language.displayLanguageLabel()
+                                    },
+                                horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 WText(
-                                    language.displayLanguageLabel(),
-                                    modifier = Modifier.weight(1f),
+                                    language.lang.uppercase(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (isActive) palette.onAccent else palette.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (isActive) WText("✓", style = MaterialTheme.typography.labelMedium, color = palette.onAccent)
                             }
                         }
                         }
@@ -644,20 +652,28 @@ private fun MangaResultCard(
 ) {
     val palette = LocalShioriPalette.current
     val cardShape = RoundedCornerShape(14.dp)
+    val interactions = remember { MutableInteractionSource() }
+    val hovered by interactions.collectIsHoveredAsState()
+    val glassHighlight = Color.White.copy(alpha = if (palette.isDark) { if (hovered) 0.075f else 0.035f } else { if (hovered) 0.85f else 0.6f })
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
-            .shadow(3.dp, cardShape, ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.2f else 0.07f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.26f else 0.1f))
+            .controlShadow(palette, cardShape)
             .clip(cardShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .hoverable(interactions)
+            .clickable(interactionSource = interactions, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick),
     ) {
         Surface(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().background(palette.raised.copy(alpha = 0.8f))
+                .background(Brush.verticalGradient(listOf(glassHighlight, Color.Transparent))),
             shape = cardShape,
-            color = palette.raised,
+            color = Color.Transparent,
             contentColor = palette.text,
-            border = androidx.compose.foundation.BorderStroke(1.dp, palette.divider),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Brush.verticalGradient(listOf(
+                if (palette.isDark) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.95f),
+                palette.controlBorder.copy(alpha = 0.4f),
+            ))),
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(12.dp),
@@ -909,6 +925,7 @@ private fun ExportPane(
         }
         Row(
             modifier = Modifier.fillMaxWidth()
+                .controlShadow(palette, RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))
                 .background(palette.raised)
                 .clickable { onEvent(WorkbenchEvent.SetCropPageMargins(!state.cropPageMargins)) }
@@ -1023,11 +1040,12 @@ private fun StepperButton(
         !enabled -> palette.sunken
         pressed -> palette.accent.copy(alpha = 0.24f)
         hovered -> palette.accent.copy(alpha = 0.12f)
-        else -> androidx.compose.ui.graphics.Color.Transparent
+        else -> palette.surface
     }
     Box(
         modifier = Modifier
             .size(44.dp)
+            .controlShadow(palette, CircleShape, enabled = enabled)
             .clip(CircleShape)
             .background(background)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
@@ -1084,7 +1102,7 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .shadow(4.dp, fieldShape, ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.24f else 0.08f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.3f else 0.12f))
+                    .controlShadow(palette, fieldShape)
                     .clip(fieldShape)
                     .clickable(
                         interactionSource = fieldInteractionSource,

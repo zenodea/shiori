@@ -28,11 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,6 +50,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -70,18 +69,30 @@ fun WorkbenchDialogs(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit)
     if (state.showSettings) SettingsDialog(state, onEvent)
 }
 
+// Constrain before filling: fillMaxWidth before widthIn otherwise forces window-wide dialogs.
+@Composable
+private fun WorkbenchDialog(
+    onDismissRequest: () -> Unit,
+    maxWidth: Dp,
+    content: @Composable () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.padding(24.dp).widthIn(max = maxWidth).fillMaxWidth()) { content() }
+    }
+}
+
 @Composable
 private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseRepositoryManager) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseRepositoryManager) }, maxWidth = 680.dp) {
         Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp).heightIn(max = 760.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 720.dp),
             shape = RoundedCornerShape(20.dp),
             color = palette.surface,
             contentColor = palette.text,
             shadowElevation = 12.dp,
         ) {
-            Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         WText("Repositories and extensions", style = MaterialTheme.typography.titleLarge, color = palette.text)
@@ -90,14 +101,14 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                     SmallAction("Close", { onEvent(WorkbenchEvent.CloseRepositoryManager) })
                 }
                 TextDivider()
-                val repositoryScrollState = rememberScrollState()
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(repositoryScrollState), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    WText("Repositories", style = MaterialTheme.typography.titleSmall, color = palette.text)
+                WText("Repositories", style = MaterialTheme.typography.titleSmall, color = palette.text)
+                val repositoryScrollState = rememberLazyListState()
+                Box(Modifier.fillMaxWidth().heightIn(max = 104.dp)) {
+                    LazyColumn(state = repositoryScrollState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (state.repositories.isEmpty()) {
-                        EmptyHint("No repositories", "Add a Mihon-compatible repository URL below.")
+                        item { WText("No repositories yet. Add a URL below.", color = palette.textMuted) }
                     }
-                    state.repositories.forEach { repo ->
+                    items(state.repositories, key = { it.id }) { repo ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = palette.raised,
@@ -116,6 +127,9 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                             }
                         }
                     }
+                    }
+                    VerticalOverflowFades(repositoryScrollState.canScrollBackward, repositoryScrollState.canScrollForward, palette.surface, Modifier.matchParentSize())
+                }
                     WText("Add repository", style = MaterialTheme.typography.titleSmall, color = palette.text)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InputBox(
@@ -162,10 +176,18 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                         (state.languageFilter == "All" || extension.language.equals(state.languageFilter, true) || extension.language.equals("all", true)) &&
                             (query.isBlank() || extension.name.contains(query, true) || extension.id.contains(query, true))
                     }
+                    val extensionScrollState = rememberLazyListState()
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(
+                            state = extensionScrollState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp),
+                        ) {
                     if (extensions.isEmpty() && !state.repositoriesLoading) {
-                        EmptyHint("No extensions found", "Choose another language or search term, or add a repository.")
+                        item { EmptyHint("No extensions found", "Choose another language or search term, or add a repository.") }
                     }
-                    extensions.take(100).forEach { extension ->
+                    items(extensions, key = { it.id }) { extension ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = palette.surface,
@@ -204,11 +226,8 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                             }
                         }
                     }
-                    if (extensions.size > 100) {
-                        WText("Showing the first 100 matches. Search to narrow the list.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     }
-                    }
-                    VerticalOverflowFades(repositoryScrollState.canScrollBackward, repositoryScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
+                    VerticalOverflowFades(extensionScrollState.canScrollBackward, extensionScrollState.canScrollForward, palette.surface, Modifier.matchParentSize())
                 }
                 if (state.isFakeMode) {
                     Surface(shape = RoundedCornerShape(12.dp), color = palette.pillStatus) {
@@ -228,7 +247,7 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
 @Composable
 private fun RepositoryTrustDialog(onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.CancelAddRepository) }) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.CancelAddRepository) }, maxWidth = 460.dp) {
         Surface(shape = RoundedCornerShape(18.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 360.dp, max = 460.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 WText("Add this repository?", style = MaterialTheme.typography.titleLarge, color = palette.text)
@@ -278,7 +297,7 @@ private fun InputBox(value: String, onValueChange: (String) -> Unit, placeholder
 @Composable
 private fun RangeSelectionDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseRangeDialog) }) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseRangeDialog) }, maxWidth = 460.dp) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 360.dp, max = 460.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 WText("Select chapter range", style = MaterialTheme.typography.titleLarge, color = palette.text)
@@ -309,7 +328,7 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
     val ratio = state.kindleModel.widthPx.toFloat() / state.kindleModel.heightPx.toFloat()
     val previewBytes = state.previewPages.getOrNull(state.previewPageIndex)
     val previewBitmap = remember(previewBytes) { previewBytes?.let { SkiaImage.makeFromEncoded(it).toComposeImageBitmap() } }
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.ClosePreview) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.ClosePreview) }, maxWidth = 880.dp) {
         Surface(
             modifier = Modifier.widthIn(max = 880.dp).fillMaxWidth().heightIn(max = 760.dp),
             shape = RoundedCornerShape(20.dp),
@@ -317,7 +336,7 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
             contentColor = palette.text,
             shadowElevation = 12.dp,
         ) {
-            Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         WText("Preview pages", style = MaterialTheme.typography.titleLarge, color = palette.text)
@@ -325,8 +344,8 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
                     }
                     SmallAction("Close", { onEvent(WorkbenchEvent.ClosePreview) })
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth().height(500.dp), contentAlignment = Alignment.Center) {
-                    val maxPageHeight = (maxHeight - 12.dp).coerceAtLeast(260.dp)
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    val maxPageHeight = (maxHeight - 12.dp).coerceAtLeast(1.dp)
                     Box(
                         modifier = Modifier
                             .heightIn(max = maxPageHeight)
@@ -397,7 +416,7 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
     val status = state.exportStatus ?: ExportUiStatus.RUNNING
     val targetProgress = if (state.exportTotalPages <= 0) 0f else state.exportCurrentPage.toFloat() / state.exportTotalPages
     val progress by animateFloatAsState(targetProgress.coerceIn(0f, 1f), animationSpec = tween(200), label = "export-progress")
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.RunExportInBackground) }) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.RunExportInBackground) }, maxWidth = 560.dp) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 420.dp, max = 560.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -437,8 +456,9 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                             Box(Modifier.fillMaxWidth(progress).height(8.dp).clip(CircleShape).background(palette.accent))
                         }
                         WText(state.exportMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            state.exportParts.forEachIndexed { index, part ->
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(state.exportParts.size) { index ->
+                                val part = state.exportParts[index]
                                 val partStatus = when {
                                     index < state.exportPartIndex -> "Ready"
                                     index == state.exportPartIndex -> "Working…"
@@ -457,8 +477,8 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                     }
                     ExportUiStatus.COMPLETE -> {
                         WText("Files written to ${state.exportOutputDirectory.ifBlank { state.outputDirectory }}", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            state.filesWritten.forEach { file ->
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(state.filesWritten) { file ->
                                 WText("•  $file", style = MaterialTheme.typography.bodySmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -494,7 +514,7 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
 @Composable
 private fun RunningExportsQuitDialog(onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.KeepExportsRunning) }) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.KeepExportsRunning) }, maxWidth = 520.dp) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 380.dp, max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 WText("Exports are running", style = MaterialTheme.typography.titleLarge, color = palette.text)
@@ -511,7 +531,7 @@ private fun RunningExportsQuitDialog(onEvent: (WorkbenchEvent) -> Unit) {
 @Composable
 private fun SettingsDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseSettings) }) {
+    WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseSettings) }, maxWidth = 520.dp) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 420.dp, max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

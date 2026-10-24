@@ -1,6 +1,8 @@
 package shiori.app
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -89,6 +91,7 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         target: File,
         kindlePickerInitiallyExpanded: Boolean = false,
         sourceLanguagePickerInitiallyExpanded: Boolean = false,
+        hoverMangaCard: Boolean = false,
     ) {
         val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
             WorkbenchScreen(
@@ -100,6 +103,7 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         }
         try {
             scene.render(0L)
+            if (hoverMangaCard) scene.sendPointerEvent(PointerEventType.Move, Offset(350f, 210f))
             scene.render(500_000_000L).encodeToData(EncodedImageFormat.PNG)?.bytes?.let(target::writeBytes)
                 ?: error("Skia did not encode ${target.name}")
         } finally {
@@ -224,7 +228,20 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             }
             render(browse.copy(showCloseWithExportsWarning = true), 1280, 820, File(audit, "exports-quit-warning-${theme.name.lowercase()}.png"))
             render(browse.copy(showSettings = true), 1280, 820, File(audit, "settings-${theme.name.lowercase()}.png"))
-            render(browse.copy(showRepositoryManager = true), 1280, 820, File(audit, "repositories-${theme.name.lowercase()}.png"))
+            val catalog = browse.copy(
+                showRepositoryManager = true,
+                extensions = List(140) { index -> extensions.first().copy(id = "audit-$index", name = "Source ${index + 1}", status = ExtensionStatus.AVAILABLE) },
+            )
+            render(catalog, 1280, 820, File(audit, "repositories-${theme.name.lowercase()}.png"))
+            render(catalog, 1512, 818, File(audit, "repositories-wide-${theme.name.lowercase()}.png"))
+            render(catalog, 1000, 640, File(audit, "repositories-short-${theme.name.lowercase()}.png"))
+            render(browse.copy(showPreview = true), 1000, 640, File(audit, "preview-short-${theme.name.lowercase()}.png"))
+            val localizedSources = listOf("en", "ja", "es", "pt-br", "zh-hans", "all").map { language ->
+                source.copy(id = "audit-$language", lang = language)
+            }
+            render(browse.copy(sources = localizedSources, selectedSourceId = "audit-en"), 1280, 820, File(audit, "language-options-${theme.name.lowercase()}.png"), sourceLanguagePickerInitiallyExpanded = true)
+            render(browse.copy(sources = localizedSources, selectedSourceId = "audit-zh-hans"), 1280, 820, File(audit, "language-long-code-${theme.name.lowercase()}.png"), sourceLanguagePickerInitiallyExpanded = true)
+            render(browse, 1280, 820, File(audit, "card-hover-${theme.name.lowercase()}.png"), hoverMangaCard = true)
             render(browse, 1000, 1600, File(audit, "narrow-${theme.name.lowercase()}.png"))
             render(state(theme, showManga = true), 1000, 1600, File(audit, "narrow-detail-${theme.name.lowercase()}.png"))
         }
