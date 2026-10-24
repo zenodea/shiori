@@ -1,5 +1,6 @@
 package shiori.app
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,6 +12,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import shiori.app.fake.FakeWorkbenchStateHolder
+import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
 import shiori.app.ui.registerInterFonts
@@ -39,6 +41,14 @@ fun main(args: Array<String>) {
             if (fakeMode) FakeWorkbenchStateHolder() else WorkbenchStateHolder()
         }
         val state by stateHolder.state.collectAsState()
+        val dark = when (state.themePreference) {
+            ThemePreference.SYSTEM -> isSystemInDarkTheme()
+            ThemePreference.DARK -> true
+            ThemePreference.LIGHT -> false
+        }
+        LaunchedEffect(dark) {
+            MacWindowAppearance.apply(dark).onFailure { System.err.println("Could not update macOS appearance: ${it.message}") }
+        }
         DisposableEffect(stateHolder) {
             onDispose { stateHolder.close() }
         }
