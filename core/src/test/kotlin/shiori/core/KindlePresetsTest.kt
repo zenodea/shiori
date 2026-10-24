@@ -13,6 +13,12 @@ class KindlePresetsTest {
     }
 
     @Test
+    fun `picker labels are family and year`() {
+        assertEquals("Kindle (basic) — 2024", KindlePresets.default.displayName)
+        assertTrue(KindlePresets.all.all { it.displayName == "${it.family} — ${it.year}" })
+    }
+
+    @Test
     fun `preset ids are unique and full device table is represented`() {
         assertEquals(35, KindlePresets.all.size)
         assertEquals(KindlePresets.all.size, KindlePresets.all.map { it.id }.toSet().size)
