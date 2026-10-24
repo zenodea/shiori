@@ -73,7 +73,8 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
     WorkbenchDialog({ onEvent(WorkbenchEvent.CloseExportAppearance) }, maxWidth = 840.dp) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.fillMaxWidth().height(600.dp).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Fixed row heights keep the layout identical across platform fonts.
+                Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                     WText("Export title & cover", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     SmallAction("Done", { onEvent(WorkbenchEvent.CloseExportAppearance) })
                 }
@@ -87,7 +88,7 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                             }
                         }
                         AppearanceSection("Numbering") {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                                 WText("Start at", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 val first = appearance.firstPartNumber
                                 StepperButton("−", "Start numbering one lower", first > 1) {
@@ -102,7 +103,7 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                             }
                         }
                         AppearanceSection("Cover label") {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                                 WText("Show on cover", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 ToggleSwitch(appearance.coverLabelEnabled, "Show label on cover") {
                                     onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(coverLabelEnabled = it)))
@@ -167,7 +168,7 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
 private fun AppearanceSection(label: String, content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalShioriPalette.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        WText(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = palette.textMuted)
+        WText(label, Modifier.height(20.dp), style = MaterialTheme.typography.labelLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = palette.textMuted)
         content()
     }
 }
@@ -179,7 +180,7 @@ private fun AppearanceTextField(value: String, description: String, placeholder:
         value = value, onValueChange = onChange, singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
         cursorBrush = SolidColor(palette.accent),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp))
+        modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp))
             .background(palette.sunken).border(1.dp, palette.controlBorder, RoundedCornerShape(12.dp))
             .padding(12.dp).semantics { contentDescription = description },
         decorationBox = { field -> Box(contentAlignment = Alignment.CenterStart) {

@@ -54,7 +54,7 @@ class ExportAppearanceUiTest {
                 settle()
                 assertFalse(state.appearance.coverLabelEnabled)
                 val off = snapshot()
-                click(661f, 430f)
+                click(661f, 447f)
                 assertTrue(state.appearance.coverLabelEnabled)
                 assertEquals("Part {part}", state.appearance.coverLabelTemplate)
                 // The demo cover is a real illustration now, so allow the off-thread render a few seconds.
@@ -64,7 +64,7 @@ class ExportAppearanceUiTest {
                     settle(); on = snapshot()
                 }
                 assertTrue((240..570).any { y -> (745..780).any { x -> off.getRGB(x, y) != on.getRGB(x, y) } }, "Enabling changes right-side artwork")
-                click(662f, 341f)
+                click(662f, 351f)
                 assertEquals(2, state.appearance.firstPartNumber)
                 var second = snapshot()
                 repeat(100) {
@@ -72,20 +72,20 @@ class ExportAppearanceUiTest {
                     settle(); second = snapshot()
                 }
                 assertTrue((240..570).any { y -> (745..780).any { x -> second.getRGB(x, y) != on.getRGB(x, y) } }, "Start numbering changes the printed number")
-                click(350f, 251f)
+                click(350f, 254f)
                 scene.sendKeyEvent(KeyEvent(key = Key.X, type = KeyEventType.Unknown, codePoint = 'X'.code,
                     nativeEvent = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, 'X')))
                 assertEquals("X", state.appearance.title)
                 scene.render(++frame * 20_000_000L).close()
-                click(350f, 477f)
+                click(350f, 502f)
                 scene.sendKeyEvent(KeyEvent(key = Key.Y, type = KeyEventType.Unknown, codePoint = 'Y'.code,
                     nativeEvent = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, 'Y')))
                 assertTrue(state.appearance.coverLabelTemplate.contains('Y'))
                 scene.render(++frame * 20_000_000L).close()
-                click(661f, 430f)
+                click(661f, 447f)
                 assertFalse(state.appearance.coverLabelEnabled)
                 assertTrue(state.appearance.coverLabelTemplate.contains('Y'), "Turning off retains the draft")
-                click(1010f, 154f)
+                click(1010f, 151f)
                 assertTrue(WorkbenchEvent.CloseExportAppearance in events)
             } finally { scene.close() }
         }
