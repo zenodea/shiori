@@ -80,6 +80,7 @@ import shiori.core.KindleModel
 import shiori.core.KindlePresets
 import shiori.core.Manga
 import shiori.core.Source
+import shiori.engine.EngineState
 
 @Composable
 fun WorkbenchScreen(
@@ -244,12 +245,13 @@ private fun SourcesPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Un
                 WText("Sources", style = MaterialTheme.typography.labelLarge, color = palette.text)
                 WText(state.sources.size.toString(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
             }
-            if (state.sources.isEmpty()) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            val engineReady = state.isFakeMode || state.engineState is EngineState.Ready
+            when {
+                !engineReady -> EngineStartupContent(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+                state.sources.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                     EmptyHint("No sources yet", "Install a source extension to start browsing.")
                 }
-            } else {
-                Column(
+                else -> Column(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -258,6 +260,8 @@ private fun SourcesPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Un
                             source = source,
                             index = index,
                             selected = source.id == state.selectedSourceId,
+                            iconBytes = source.iconUrl?.let(state.remoteImages::get),
+                            onLoadIcon = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
                             onClick = { onEvent(WorkbenchEvent.SelectSource(source.id)) },
                         )
                     }
@@ -267,6 +271,7 @@ private fun SourcesPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Un
                 text = "+   Add repository",
                 onClick = { onEvent(WorkbenchEvent.OpenRepositoryManager) },
                 modifier = Modifier.fillMaxWidth(),
+                enabled = engineReady,
                 height = 44.dp,
             )
         }
@@ -274,7 +279,41 @@ private fun SourcesPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Un
 }
 
 @Composable
-private fun SourceRow(source: Source, index: Int, selected: Boolean, onClick: () -> Unit) {
+private fun EngineStartupContent(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalShioriPalette.current
+    Column(
+        modifier = modifier.padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        when (val engineState = state.engineState) {
+            EngineState.Stopped, EngineState.Starting -> {
+                CircularProgressIndicator(color = palette.accent, trackColor = palette.divider, strokeWidth = 2.dp)
+                WText("Starting Suwayomi…", modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+            }
+            is EngineState.Downloading -> {
+                CircularProgressIndicator(color = palette.accent, trackColor = palette.divider, strokeWidth = 2.dp)
+                val percent = engineState.progress?.let { " ${(it * 100).toInt()}%" }.orEmpty()
+                WText("Downloading Suwayomi$percent", modifier = Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+            }
+            is EngineState.Failed -> {
+                EmptyHint("Source engine failed", state.engineStateMessage ?: "Could not start Suwayomi.")
+                PrimaryButton("Retry", { onEvent(WorkbenchEvent.Retry) }, height = 44.dp)
+            }
+            is EngineState.Ready -> Unit
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(
+    source: Source,
+    index: Int,
+    selected: Boolean,
+    iconBytes: ByteArray?,
+    onLoadIcon: (String) -> Unit,
+    onClick: () -> Unit,
+) {
     val palette = LocalShioriPalette.current
     Row(
         modifier = Modifier
@@ -288,7 +327,14 @@ private fun SourceRow(source: Source, index: Int, selected: Boolean, onClick: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AvatarTile(source.name, index, selected)
+        AvatarTile(
+            letter = source.name,
+            index = index,
+            selected = selected,
+            iconUrl = source.iconUrl,
+            iconBytes = iconBytes,
+            onLoadIcon = onLoadIcon,
+        )
         WText(
             source.name,
             modifier = Modifier.weight(1f),
@@ -310,10 +356,10 @@ private fun MainPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit,
     PaneCard(modifier) {
         when {
             state.isLoadingSource -> LoadingBlock("Loading source…", Modifier.fillMaxSize())
-            state.error != null -> ErrorContent(state.error, onEvent)
+            state.error != null -> ErrorContent(state.error, state.errorDetails, onEvent)
             state.sources.isEmpty() -> EmptyContent(
                 title = "No sources yet",
-                body = "Add a trusted repository and install an extension to browse manga.",
+                body = "Add a repository and install an extension to browse manga.",
                 action = "Manage repositories",
                 onAction = { onEvent(WorkbenchEvent.OpenRepositoryManager) },
             )
@@ -324,14 +370,14 @@ private fun MainPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit,
 }
 
 @Composable
-private fun ErrorContent(error: WorkbenchError, onEvent: (WorkbenchEvent) -> Unit) {
+private fun ErrorContent(error: WorkbenchError, details: String?, onEvent: (WorkbenchEvent) -> Unit) {
     val (title, message) = when (error) {
         WorkbenchError.FETCH_FAILED -> "Fetch failed" to "Could not fetch this content. Check the source and try again."
         WorkbenchError.RATE_LIMITED -> "Rate limited" to "This source is making you wait. Try again in a moment."
         WorkbenchError.EXTENSION_FAILED -> "Extension failed to load" to "The source extension did not respond. Try reloading it."
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        EmptyHint(title, message)
+        EmptyHint(title, details ?: message)
         PrimaryButton("Retry", { onEvent(WorkbenchEvent.Retry) }, Modifier.align(Alignment.CenterHorizontally), height = 46.dp)
     }
 }
@@ -388,7 +434,12 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.mangaResults, key = Manga::id) { manga ->
-                    MangaResultCard(manga) { onEvent(WorkbenchEvent.OpenManga(manga.id)) }
+                    MangaResultCard(
+                        manga = manga,
+                        coverBytes = manga.coverUrl?.let(state.remoteImages::get),
+                        onLoadCover = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                        onClick = { onEvent(WorkbenchEvent.OpenManga(manga.id)) },
+                    )
                 }
                 if (state.canLoadMore) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -401,7 +452,7 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
 }
 
 @Composable
-private fun MangaResultCard(manga: Manga, onClick: () -> Unit) {
+private fun MangaResultCard(manga: Manga, coverBytes: ByteArray?, onLoadCover: (String) -> Unit, onClick: () -> Unit) {
     val palette = LocalShioriPalette.current
     Surface(
         modifier = Modifier
@@ -419,7 +470,7 @@ private fun MangaResultCard(manga: Manga, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FakeCover(manga, compact = true)
+            MangaCover(manga, coverBytes, onLoadCover, compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 WText(manga.author ?: "Unknown author", style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
@@ -444,7 +495,11 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            FakeCover(manga)
+            MangaCover(
+                manga = manga,
+                bytes = manga.coverUrl?.let(state.remoteImages::get),
+                onLoad = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Box(
@@ -656,7 +711,7 @@ private fun ExportPane(
                         WText("Select chapters to preview files.", Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     } else {
                         parts.forEach { part ->
-                            val estimatedMb = (part.chapters.sumOf { it.pageCount ?: 20 } * 0.7).toInt().coerceAtLeast(1)
+                            val estimatedMb = part.chapters.sumOf { it.pageCount ?: 20 } * 350_000L
                             Row(
                                 modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).background(palette.raised).padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -666,7 +721,7 @@ private fun ExportPane(
                                 WText(part.label.substringBefore(" · "), style = MaterialTheme.typography.labelLarge, color = palette.text, maxLines = 1)
                                 WText(part.label.substringAfter(" · "), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
                                 Spacer(Modifier.weight(1f))
-                                WText("~${estimatedMb} MB", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted, maxLines = 1)
+                                WText("~${"%.1f".format(estimatedMb / (1024.0 * 1024.0))} MB", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted, maxLines = 1)
                             }
                         }
                     }
@@ -675,7 +730,7 @@ private fun ExportPane(
         }
         if (state.route == ExportRoute.USB && !state.calibreAvailable) {
             WText(
-                "Calibre’s ebook-convert is required for USB export. Enable the fake Calibre setting to preview this route.",
+                state.calibreHelpText ?: "Calibre’s ebook-convert is required for USB export. Install Calibre, or choose Send to Kindle for EPUB.",
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.pillStatus).padding(10.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.pillStatusText,

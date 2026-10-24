@@ -2,7 +2,9 @@ package shiori.app
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import shiori.app.fake.FakeMangaSourceEngine
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
@@ -10,6 +12,7 @@ import shiori.app.ui.RepositoryItem
 import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchScreen
 import shiori.app.ui.WorkbenchUiState
+import shiori.engine.EngineState
 import shiori.core.KindlePresets
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -17,6 +20,10 @@ import java.io.File
 /** Renders deterministic previews when SHIORI_SCREENSHOTS points to an output directory. */
 internal fun renderWorkbenchScreenshots(outputDirectory: File) {
     outputDirectory.mkdirs()
+    if (System.getenv("SHIORI_REAL_SCREENSHOTS") == "1") {
+        renderRealWorkbenchScreenshots(outputDirectory)
+        return
+    }
     val auditDirectory = System.getenv("SHIORI_AUDIT_SCREENSHOTS")?.let(::File)
         ?.also(File::mkdirs)
     val engine = FakeMangaSourceEngine()
@@ -100,5 +107,42 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             render(browse, 1000, 1600, File(audit, "narrow-${theme.name.lowercase()}.png"))
             render(state(theme, showManga = true), 1000, 1600, File(audit, "narrow-detail-${theme.name.lowercase()}.png"))
         }
+    }
+}
+
+private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
+    val holder = WorkbenchStateHolder()
+    try {
+        val initial = runBlocking {
+            withTimeout(240_000) {
+                holder.state.first { state ->
+                    state.engineState is EngineState.Ready && state.sources.isNotEmpty() && !state.isLoading && state.mangaResults.isNotEmpty()
+                }
+            }
+        }
+        val imageUrls = (initial.sources.mapNotNull { it.iconUrl } + initial.mangaResults.take(8).mapNotNull { it.coverUrl }).distinct()
+        imageUrls.forEach { holder.onEvent(shiori.app.ui.WorkbenchEvent.LoadRemoteImage(it)) }
+        runBlocking {
+            withTimeout(90_000) {
+                holder.state.first { state -> imageUrls.all { it in state.remoteImages || it in state.failedImageUrls } }
+            }
+        }
+        val state = holder.state.value
+        check(state.remoteImages.values.isNotEmpty()) { "No real source icons or manga covers could be loaded" }
+        listOf(ThemePreference.LIGHT to "light-real.png", ThemePreference.DARK to "dark-real.png").forEach { (theme, filename) ->
+            val scene = ImageComposeScene(width = 1280, height = 820, density = Density(1f)) {
+                WorkbenchScreen(state = state.copy(themePreference = theme), onEvent = {})
+            }
+            try {
+                scene.render(0L)
+                scene.render(500_000_000L).encodeToData(EncodedImageFormat.PNG)?.bytes?.let {
+                    File(outputDirectory, filename).writeBytes(it)
+                } ?: error("Skia did not encode $filename")
+            } finally {
+                scene.close()
+            }
+        }
+    } finally {
+        holder.close()
     }
 }

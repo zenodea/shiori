@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
@@ -59,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import shiori.core.Manga
+import org.jetbrains.skia.Image as SkiaImage
 
 @Composable
 fun WText(
@@ -296,26 +302,69 @@ fun Pill(
 }
 
 @Composable
+fun rememberRemoteImageBitmap(bytes: ByteArray?): ImageBitmap? = remember(bytes) {
+    bytes?.let { runCatching { SkiaImage.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
+}
+
+@Composable
 fun AvatarTile(
     letter: String,
     index: Int,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    iconUrl: String? = null,
+    iconBytes: ByteArray? = null,
+    onLoadIcon: (String) -> Unit = {},
 ) {
     val palette = LocalShioriPalette.current
     val base = palette.avatarTiles[index % palette.avatarTiles.size]
     val letterColor = palette.avatarLetters[index % palette.avatarLetters.size]
+    val bitmap = rememberRemoteImageBitmap(iconBytes)
+    LaunchedEffect(iconUrl) {
+        if (iconBytes == null && !iconUrl.isNullOrBlank()) onLoadIcon(iconUrl)
+    }
     Box(
         modifier = modifier
             .size(28.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.22f) else base),
+            .background(if (selected) Color.White.copy(alpha = 0.22f) else base)
+            .then(if (selected && bitmap != null) Modifier.border(1.dp, palette.onAccent.copy(alpha = 0.75f), RoundedCornerShape(8.dp)) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        WText(
-            letter.take(1).uppercase(),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) palette.onAccent else letterColor,
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = "$letter source icon", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            WText(
+                letter.take(1).uppercase(),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) palette.onAccent else letterColor,
+            )
+        }
+    }
+}
+
+@Composable
+fun MangaCover(
+    manga: Manga,
+    bytes: ByteArray?,
+    onLoad: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val bitmap = rememberRemoteImageBitmap(bytes)
+    LaunchedEffect(manga.coverUrl) {
+        manga.coverUrl?.takeIf(String::isNotBlank)?.let { url -> if (bytes == null) onLoad(url) }
+    }
+    if (bitmap == null) {
+        FakeCover(manga, modifier, compact)
+    } else {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "Cover for ${manga.title}",
+            modifier = modifier
+                .size(if (compact) 58.dp else 88.dp, if (compact) 80.dp else 124.dp)
+                .clip(RoundedCornerShape(14.dp)),
+            contentScale = ContentScale.Crop,
         )
     }
 }

@@ -69,6 +69,7 @@ data class SourceExtension(
     val isInstalled: Boolean,
     val hasUpdate: Boolean,
     val isObsolete: Boolean,
+    val repositoryIndexUrl: String? = null,
 )
 
 /**
@@ -182,8 +183,10 @@ class SuwayomiEngine(
         graphQlClient.fetchSourceManga(sourceId, FetchSourceMangaType.POPULAR, page, null)
 
     /** Fetch latest manga and retain Suwayomi's `hasNextPage` value. Pages are 1-based. */
-    suspend fun latest(sourceId: String, page: Int): SourcePage<shiori.core.Manga> =
+    suspend fun latestPage(sourceId: String, page: Int): SourcePage<shiori.core.Manga> =
         graphQlClient.fetchSourceManga(sourceId, FetchSourceMangaType.LATEST, page, null)
+
+    suspend fun latest(sourceId: String, page: Int): List<shiori.core.Manga> = latestPage(sourceId, page).results
 
     override suspend fun details(mangaId: String) = graphQlClient.fetchMangaDetails(mangaId)
 

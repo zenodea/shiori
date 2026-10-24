@@ -103,6 +103,7 @@ internal class SuwayomiGraphQlClient(
                     isInstalled = it.isInstalled,
                     hasUpdate = it.hasUpdate,
                     isObsolete = it.isObsolete,
+                    repositoryIndexUrl = it.storeIndexUrl,
                 )
             }
             .toList()
@@ -156,6 +157,7 @@ internal class SuwayomiGraphQlClient(
                 name = source.name,
                 lang = source.lang,
                 iconUrl = source.iconUrl?.takeIf(String::isNotBlank)?.let(::resolveUrl),
+                extensionPackageName = source.extension?.pkgName,
             )
         }
     }
@@ -397,7 +399,11 @@ internal class SuwayomiGraphQlClient(
         val lang: String,
         val iconUrl: String? = null,
         val supportsLatest: Boolean = false,
+        val extension: SourceExtensionDto? = null,
     )
+
+    @Serializable
+    private data class SourceExtensionDto(val pkgName: String)
 
     @Serializable
     private data class SourceConnectionDto(
@@ -517,7 +523,7 @@ internal class SuwayomiGraphQlClient(
         const val LIST_SOURCES = """
             query ListSources(${'$'}first: Int!, ${'$'}after: Cursor) {
               sources(first: ${'$'}first, after: ${'$'}after) {
-                totalCount nodes { id name lang iconUrl supportsLatest }
+                totalCount nodes { id name lang iconUrl supportsLatest extension { pkgName } }
                 pageInfo { hasNextPage endCursor }
               }
             }

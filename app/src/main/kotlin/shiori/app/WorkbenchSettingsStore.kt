@@ -1,0 +1,89 @@
+package shiori.app
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import shiori.core.ExportRoute
+import shiori.core.KindlePresets
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+
+internal fun defaultOutputDirectory(): Path = Path.of(System.getProperty("user.home"), "Downloads", "Shiori")
+
+internal data class WorkbenchSettings(
+    val lastKindleModelId: String = KindlePresets.default.id,
+    val lastRoute: ExportRoute = ExportRoute.SEND_TO_KINDLE,
+    val chaptersPerFile: Int = 10,
+    val outputDirectory: String = defaultOutputDirectory().toString(),
+)
+
+internal class WorkbenchSettingsStore(
+    private val path: Path = settingsPath(),
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun load(): WorkbenchSettings {
+        if (!Files.isRegularFile(path)) return WorkbenchSettings()
+        return runCatching {
+            val fields = json.parseToJsonElement(Files.readString(path)).jsonObject
+            WorkbenchSettings(
+                lastKindleModelId = fields.string("lastKindleModelId")
+                    ?.takeIf { modelId -> KindlePresets.all.any { it.id == modelId } }
+                    ?: KindlePresets.default.id,
+                lastRoute = fields.string("lastRoute")?.let { runCatching { ExportRoute.valueOf(it) }.getOrNull() }
+                    ?: ExportRoute.SEND_TO_KINDLE,
+                chaptersPerFile = fields.int("chaptersPerFile")?.coerceAtLeast(1) ?: 10,
+                outputDirectory = fields.string("outputDirectory")?.takeIf(String::isNotBlank)
+                    ?: defaultOutputDirectory().toString(),
+            )
+        }.getOrDefault(WorkbenchSettings())
+    }
+
+    fun save(settings: WorkbenchSettings) {
+        val content = buildJsonObject {
+            put("lastKindleModelId", JsonPrimitive(settings.lastKindleModelId))
+            put("lastRoute", JsonPrimitive(settings.lastRoute.name))
+            put("chaptersPerFile", JsonPrimitive(settings.chaptersPerFile.coerceAtLeast(1)))
+            put("outputDirectory", JsonPrimitive(settings.outputDirectory))
+        }
+        runCatching {
+            Files.createDirectories(path.toAbsolutePath().parent)
+            val temporary = Files.createTempFile(path.toAbsolutePath().parent, ".settings-", ".json")
+            try {
+                Files.writeString(temporary, json.encodeToString(JsonObject.serializer(), content))
+                try {
+                    Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        }
+    }
+
+    private fun JsonObject.string(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+    private fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.intOrNull
+
+    companion object {
+        fun settingsPath(): Path {
+            val home = Path.of(System.getProperty("user.home"))
+            val os = System.getProperty("os.name", "").lowercase()
+            val directory = if (os.contains("mac") || os.contains("darwin")) {
+                home.resolve("Library").resolve("Application Support").resolve("Shiori")
+            } else {
+                (System.getenv("XDG_CONFIG_HOME")?.takeIf(String::isNotBlank)?.let(Path::of) ?: home.resolve(".config"))
+                    .resolve("shiori")
+            }
+            return directory.resolve("settings.json")
+        }
+
+    }
+}

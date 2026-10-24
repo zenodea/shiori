@@ -19,15 +19,18 @@ import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.Window as AwtWindow
 
-fun main() {
+fun main(args: Array<String>) {
     val resourceLoader = Thread.currentThread().contextClassLoader ?: object {}.javaClass.classLoader
     registerInterFonts(resourceLoader)
     System.getenv("SHIORI_SCREENSHOTS")?.let { outputDirectory ->
         renderWorkbenchScreenshots(File(outputDirectory))
         kotlin.system.exitProcess(0)
     }
+    val fakeMode = args.contains("--fake") || System.getenv("SHIORI_FAKE") == "1"
     application {
-        val stateHolder = remember { FakeWorkbenchStateHolder() }
+        val stateHolder: WorkbenchController = remember {
+            if (fakeMode) FakeWorkbenchStateHolder() else WorkbenchStateHolder()
+        }
         val state by stateHolder.state.collectAsState()
         DisposableEffect(stateHolder) {
             onDispose { stateHolder.close() }

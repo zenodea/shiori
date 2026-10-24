@@ -26,12 +26,13 @@ import shiori.core.ExportRoute
 import shiori.core.KindlePresets
 import shiori.core.Manga
 import shiori.core.Source
+import shiori.engine.EngineState
 import java.util.UUID
 import kotlin.random.Random
 
 class FakeWorkbenchStateHolder(
     private val engine: FakeMangaSourceEngine = FakeMangaSourceEngine(),
-) : AutoCloseable {
+) : shiori.app.WorkbenchController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val initialSources = engine.sources()
     private val initialRepositories = initialSources.map { source ->
@@ -57,9 +58,11 @@ class FakeWorkbenchStateHolder(
         WorkbenchUiState(
             repositories = initialRepositories,
             extensions = initialExtensions,
+            engineState = EngineState.Ready("fake://local"),
+            isFakeMode = true,
         ),
     )
-    val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
+    override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
 
     private var requestJob: Job? = null
     private var searchJob: Job? = null
@@ -69,7 +72,7 @@ class FakeWorkbenchStateHolder(
         onEvent(WorkbenchEvent.Refresh)
     }
 
-    fun onEvent(event: WorkbenchEvent) {
+    override fun onEvent(event: WorkbenchEvent) {
         when (event) {
             WorkbenchEvent.Refresh -> refreshSourcesAndOpenSample()
             is WorkbenchEvent.SelectSource -> selectSource(event.sourceId)
@@ -80,6 +83,7 @@ class FakeWorkbenchStateHolder(
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
+            is WorkbenchEvent.LoadRemoteImage -> Unit
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
                 _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet()) }
@@ -108,9 +112,15 @@ class FakeWorkbenchStateHolder(
             }
             WorkbenchEvent.CloseRepositoryManager -> _state.update { it.copy(showRepositoryManager = false) }
             is WorkbenchEvent.RepositoryUrlChanged -> _state.update { it.copy(repositoryUrlDraft = event.value) }
-            WorkbenchEvent.AddRepository -> addRepository()
+            WorkbenchEvent.AddRepository -> _state.update { it.copy(showRepositoryTrustWarning = true) }
+            WorkbenchEvent.ConfirmAddRepository -> {
+                _state.update { it.copy(showRepositoryTrustWarning = false) }
+                addRepository()
+            }
+            WorkbenchEvent.CancelAddRepository -> _state.update { it.copy(showRepositoryTrustWarning = false) }
             is WorkbenchEvent.RemoveRepository -> removeRepository(event.repositoryId)
             is WorkbenchEvent.SetLanguageFilter -> _state.update { it.copy(languageFilter = event.language) }
+            is WorkbenchEvent.ExtensionSearchChanged -> _state.update { it.copy(extensionSearchQuery = event.query) }
             is WorkbenchEvent.SetExtensionStatus -> setExtensionStatus(event.extensionId, event.status)
             WorkbenchEvent.OpenPreview -> _state.update { it.copy(showPreview = true, previewPageIndex = 0) }
             WorkbenchEvent.ClosePreview -> _state.update { it.copy(showPreview = false) }
@@ -427,6 +437,8 @@ class FakeWorkbenchStateHolder(
         _state.value = WorkbenchUiState(
             repositories = initialRepositories,
             extensions = initialExtensions,
+            engineState = EngineState.Ready("fake://local"),
+            isFakeMode = true,
         )
         refreshSourcesAndOpenSample()
     }

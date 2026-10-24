@@ -7,6 +7,7 @@ import shiori.core.KindleModel
 import shiori.core.KindlePresets
 import shiori.core.Manga
 import shiori.core.Source
+import shiori.engine.EngineState
 
 enum class BrowseMode {
     POPULAR,
@@ -35,6 +36,7 @@ enum class ExportUiStatus {
     RUNNING,
     COMPLETE,
     CANCELLED,
+    FAILED,
 }
 
 data class RepositoryItem(
@@ -57,6 +59,9 @@ data class WorkbenchUiState(
     val sources: List<Source> = emptyList(),
     val selectedSourceId: String? = null,
     val mangaResults: List<Manga> = emptyList(),
+    val remoteImages: Map<String, ByteArray> = emptyMap(),
+    val loadingImageUrls: Set<String> = emptySet(),
+    val failedImageUrls: Set<String> = emptySet(),
     val searchQuery: String = "",
     val browseMode: BrowseMode = BrowseMode.POPULAR,
     val resultPage: Int = 0,
@@ -67,6 +72,15 @@ data class WorkbenchUiState(
     val isLoading: Boolean = false,
     val isLoadingSource: Boolean = false,
     val error: WorkbenchError? = null,
+    val errorDetails: String? = null,
+    val engineState: EngineState = EngineState.Stopped,
+    val engineStateMessage: String? = null,
+    val isFakeMode: Boolean = false,
+    val repositoriesLoading: Boolean = false,
+    val repositoryOperationError: String? = null,
+    val showRepositoryTrustWarning: Boolean = false,
+    val busyExtensionId: String? = null,
+    val extensionSearchQuery: String = "",
     val repositories: List<RepositoryItem> = emptyList(),
     val extensions: List<ExtensionItem> = emptyList(),
     val languageFilter: String = "All",
@@ -77,6 +91,9 @@ data class WorkbenchUiState(
     val rangeTo: String = "10",
     val showPreview: Boolean = false,
     val previewPageIndex: Int = 0,
+    val previewPages: List<ByteArray> = emptyList(),
+    val previewLoading: Boolean = false,
+    val previewError: String? = null,
     val showExportProgress: Boolean = false,
     val exportStatus: ExportUiStatus? = null,
     val exportParts: List<FilePart> = emptyList(),
@@ -85,6 +102,9 @@ data class WorkbenchUiState(
     val exportPageTotal: Int = 0,
     val exportCurrentPage: Int = 0,
     val exportTotalPages: Int = 0,
+    val exportMessage: String? = null,
+    val exportError: String? = null,
+    val exportWarnings: List<String> = emptyList(),
     val filesWritten: List<String> = emptyList(),
     val showSettings: Boolean = false,
     val showDemoStates: Boolean = false,
@@ -94,6 +114,7 @@ data class WorkbenchUiState(
     val kindleModel: KindleModel = KindlePresets.default,
     val outputDirectory: String = "~/Downloads/Shiori",
     val calibreAvailable: Boolean = false,
+    val calibreHelpText: String? = null,
     val sortAscending: Boolean = true,
     val synopsisExpanded: Boolean = false,
 )
@@ -105,6 +126,7 @@ sealed interface WorkbenchEvent {
     data object SubmitSearch : WorkbenchEvent
     data class SetBrowseMode(val mode: BrowseMode) : WorkbenchEvent
     data object LoadMore : WorkbenchEvent
+    data class LoadRemoteImage(val imageUrl: String) : WorkbenchEvent
     data class OpenManga(val mangaId: String) : WorkbenchEvent
     data object BackToBrowse : WorkbenchEvent
     data class ToggleChapter(val chapterId: String) : WorkbenchEvent
@@ -123,8 +145,11 @@ sealed interface WorkbenchEvent {
     data object CloseRepositoryManager : WorkbenchEvent
     data class RepositoryUrlChanged(val value: String) : WorkbenchEvent
     data object AddRepository : WorkbenchEvent
+    data object ConfirmAddRepository : WorkbenchEvent
+    data object CancelAddRepository : WorkbenchEvent
     data class RemoveRepository(val repositoryId: String) : WorkbenchEvent
     data class SetLanguageFilter(val language: String) : WorkbenchEvent
+    data class ExtensionSearchChanged(val query: String) : WorkbenchEvent
     data class SetExtensionStatus(val extensionId: String, val status: ExtensionStatus) : WorkbenchEvent
     data object OpenPreview : WorkbenchEvent
     data object ClosePreview : WorkbenchEvent
