@@ -77,7 +77,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Shiori"
-            packageVersion = "1.0.0"
+            packageVersion = providers.gradleProperty("shioriVersion").orElse("1.0.0").get()
             description = "Browse manga sources and export Kindle-ready books"
             vendor = "Shiori"
             // Suwayomi runs as a child JVM and its extension dependencies are dynamic.

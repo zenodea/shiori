@@ -91,12 +91,14 @@ Use a supported JDK such as **Amazon Corretto 21** or **Eclipse Temurin 21**. Co
 
 The app is in `app/build/compose/binaries/main/app/Shiori.app`; the DMG is in `app/build/compose/binaries/main/dmg/`. The default version is `1.0.0`; release builds pass `-PshioriVersion=X.Y.Z` from a `vX.Y.Z` tag.
 
-On a Linux x86_64 build host, use the AppImage assembly script with an installed appimagetool:
+On a Linux x86_64 build host, install `desktop-file-utils`, `squashfs-tools`, and `curl`, then use the AppImage assembly script:
 
 ```sh
 ./gradlew :app:createDistributable :app:renderAppIcons
-APPIMAGETOOL=/path/to/appimagetool ./scripts/build-appimage.sh
+./scripts/build-appimage.sh
 ```
+
+The script downloads versioned appimagetool and Type 2 runtime assets and verifies their SHA-256 checksums. Offline builders may provide trusted `APPIMAGETOOL` and `APPIMAGE_RUNTIME` paths. Existing output files are never silently overwritten.
 
 Alternatively, `./gradlew :app:packageDeb` builds a Debian package with the required Debian packaging tools installed. Native distributions must be built on their target OS and architecture.
 

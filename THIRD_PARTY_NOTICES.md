@@ -15,6 +15,10 @@ Shiori uses the following third-party projects. Their licenses are separate from
 
 Dependency JARs retain their upstream license/notice resources. Before public distribution, review the complete resolved dependency set and the chosen JDK's notices; this summary is not a legal audit or a substitute for those licenses.
 
+## Linux AppImage runtime
+
+Linux AppImages additionally contain the [AppImage Type 2 runtime](https://github.com/AppImage/type2-runtime/tree/20251108), under the MIT license, including its upstream notice for statically linked libraries. The complete upstream notice is shipped as `licenses/AppImage-runtime-LICENSE.txt` in app resources and under `usr/share/licenses/shiori/` in the AppImage. `scripts/build-appimage.sh` pins both appimagetool and the embedded runtime to versioned assets with SHA-256 verification; appimagetool is a build-time tool, not the application payload.
+
 ## Downloaded or separately installed components
 
 - **Suwayomi-Server** — MPL 2.0, downloaded on first use rather than embedded in this repository's app resources. Version and download URL are pinned in `engine/src/main/kotlin/shiori/engine/SuwayomiProcess.kt`. Source and license: <https://github.com/Suwayomi/Suwayomi-Server>. Shiori does not modify the downloaded server. Redistributing the server or modifications requires complying with MPL 2.0, including source availability.
