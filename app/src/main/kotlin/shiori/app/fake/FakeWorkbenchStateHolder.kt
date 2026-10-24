@@ -76,7 +76,7 @@ class FakeWorkbenchStateHolder(
             }
             val extension = if (request.route == ExportRoute.SEND_TO_KINDLE) "epub" else "azw3"
             val written = parts.mapIndexed { index, part ->
-                ExportedFile(request.outputDirectory.resolve("${request.manga.title} — Part ${(index + 1).toString().padStart(2, '0')}.$extension"), 8L * 1024 * 1024)
+                ExportedFile(request.outputDirectory.resolve("${shiori.export.FileNameFormatter.baseName(request.bookTitle, index + 1, part.chapters, request.chapters)}.$extension"), 8L * 1024 * 1024)
             }
             return ExportResult(written.map(ExportedFile::path), writtenFiles = written)
         }
@@ -111,6 +111,7 @@ class FakeWorkbenchStateHolder(
         ),
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
+    private val appearanceController = shiori.app.ExportAppearanceController(scope, _state, engine, ::demoCoverBytes)
 
     private var requestJob: Job? = null
     private var searchJob: Job? = null
@@ -189,6 +190,10 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.SetLanguageFilter -> _state.update { it.copy(languageFilter = event.language) }
             is WorkbenchEvent.ExtensionSearchChanged -> _state.update { it.copy(extensionSearchQuery = event.query) }
             is WorkbenchEvent.SetExtensionStatus -> setExtensionStatus(event.extensionId, event.status)
+            WorkbenchEvent.OpenExportAppearance -> appearanceController.open()
+            WorkbenchEvent.CloseExportAppearance -> appearanceController.close()
+            is WorkbenchEvent.SetExportAppearance -> _state.update { it.copy(appearance = event.appearance) }
+            is WorkbenchEvent.LoadExportCover -> appearanceController.load(event.chapterId, event.force)
             WorkbenchEvent.OpenPreview -> _state.update { it.copy(showPreview = true, previewPageIndex = 0) }
             WorkbenchEvent.ClosePreview -> _state.update { it.copy(showPreview = false) }
             is WorkbenchEvent.MovePreviewPage -> _state.update {
@@ -235,6 +240,7 @@ class FakeWorkbenchStateHolder(
     }
 
     override fun close() {
+        appearanceController.close()
         requestJob?.cancel()
         searchJob?.cancel()
         exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
@@ -343,6 +349,8 @@ class FakeWorkbenchStateHolder(
     }
 
     private fun openManga(mangaId: String) {
+        appearanceController.close()
+        _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
         requestJob?.cancel()
         requestJob = scope.launch {
             _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, selectedManga = null, chapters = emptyList()) }
@@ -532,6 +540,7 @@ class FakeWorkbenchStateHolder(
                 outputDirectory = output,
                 kindleModel = snapshot.kindleModel,
                 cropPageMargins = snapshot.cropPageMargins,
+                appearance = snapshot.appearance,
             ),
         )
         _state.update { current ->

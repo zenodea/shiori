@@ -48,7 +48,7 @@ class EpubBuilder : EpubWriter {
             putDeflated(zip, "OEBPS/content.opf", contentOpf(metadata, pages, chapters, rightToLeft).toByteArray(Charsets.UTF_8))
             putDeflated(zip, "OEBPS/nav.xhtml", navXhtml(chapters).toByteArray(Charsets.UTF_8))
 
-            putDeflated(zip, "OEBPS/cover.xhtml", pageXhtml("cover-image.jpg", cover.width, cover.height, "cover"))
+            putDeflated(zip, "OEBPS/cover.xhtml", pageXhtml("images/cover-image.jpg", cover.width, cover.height, "cover"))
             putStored(zip, "OEBPS/images/cover-image.jpg", cover.bytes)
             pages.forEachIndexed { index, (_, page) ->
                 val name = pageName(index + 1)

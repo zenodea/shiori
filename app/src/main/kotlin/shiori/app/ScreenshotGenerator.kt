@@ -111,6 +111,12 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
                     first.encodeToData(EncodedImageFormat.PNG)?.bytes?.let { File(auditDirectory, "first-${target.name}").writeBytes(it) }
                 }
             }
+            if (state.showExportAppearance) {
+                repeat(30) { frame ->
+                    Thread.sleep(20)
+                    scene.render(16_666_667L * (frame + 1)).close()
+                }
+            }
             if (hoverMangaCard) {
                 scene.sendPointerEvent(PointerEventType.Move, Offset(350f, 210f))
                 repeat(20) { scene.render(100_000_000L + it * 16_666_667L).close() }
@@ -135,6 +141,14 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         render(browse, 1280, 820, File(outputDirectory, "source-language-menu-${theme.name.lowercase()}.png"), sourceLanguagePickerInitiallyExpanded = true)
         render(state(theme, showManga = true).copy(chaptersPerFile = 1), 1280, 820, File(outputDirectory, "detail-${theme.name.lowercase()}.png"))
         auditDirectory?.let { audit ->
+            val appearanceState = state(theme, showManga = true).copy(
+                showExportAppearance = true,
+                appearance = shiori.core.ExportAppearance(title = "Paper Lanterns", coverLabelEnabled = true),
+                coverPreviewSource = CoverPreviewSource(shiori.app.fake.demoCoverBytes(), true),
+            )
+            render(appearanceState, 1280, 820, File(audit, "export-cover-${theme.name.lowercase()}.png"))
+            render(appearanceState.copy(appearance = appearanceState.appearance.copy(coverLabelEnabled = false)), 1280, 820, File(audit, "export-cover-off-${theme.name.lowercase()}.png"))
+            render(appearanceState, 1000, 560, File(audit, "export-cover-short-${theme.name.lowercase()}.png"))
             render(browse.copy(mangaChapterCounts = emptyMap()), 1280, 820, File(audit, "chapter-count-skeleton-${theme.name.lowercase()}.png"))
             render(browse.copy(showRepositoryManager = true, repositoriesLoading = true), 1280, 820, File(audit, "extensions-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(showExportsPopover = true), 1280, 820, File(audit, "exports-empty-${theme.name.lowercase()}.png"))

@@ -78,6 +78,7 @@ internal fun GroupedExportPane(
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         WText("Export", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.text)
+                        SmallAction("Title & cover", { onEvent(WorkbenchEvent.OpenExportAppearance) }, enabled = state.selectedManga != null)
                         WText("${parts.size} ${if (parts.size == 1) "file" else "files"}", style = smallText, color = palette.textMuted)
                     }
                     ExportSection("Device") {

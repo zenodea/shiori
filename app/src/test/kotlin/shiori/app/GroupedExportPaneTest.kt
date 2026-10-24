@@ -26,6 +26,7 @@ class GroupedExportPaneTest {
         val chapters = engine.chapters("lanterns")
         val events = mutableListOf<WorkbenchEvent>()
         val state = WorkbenchUiState(
+            selectedManga = engine.details("lanterns"),
             chapters = chapters,
             selectedChapterIds = chapters.map { it.id }.toSet(),
             chaptersPerFile = 1,
@@ -52,12 +53,14 @@ class GroupedExportPaneTest {
             val after = snapshot(1_100_000_000L)
             assertTrue((0 until 500).all { y -> (0 until 320).all { x -> before.getRGB(x, y) == after.getRGB(x, y) } }, "Device, Delivery, Pages and Save to must not scroll with Files")
             assertTrue((550 until 640).any { y -> (20 until 300).any { x -> before.getRGB(x, y) != after.getRGB(x, y) } }, "File rows must scroll")
-            click(274f, 330f)
-            click(274f, 382f)
-            click(260f, 474f)
-            click(236f, 194f)
+            click(190f, 38f)
+            click(274f, 352f)
+            click(274f, 404f)
+            click(260f, 496f)
+            click(236f, 216f)
             click(80f, 698f)
             click(240f, 698f)
+            assertTrue(WorkbenchEvent.OpenExportAppearance in events)
             assertTrue(WorkbenchEvent.SetCropPageMargins(false) in events)
             assertTrue(WorkbenchEvent.SetChaptersPerFile(2) in events)
             assertTrue(WorkbenchEvent.ChooseOutputFolder in events)

@@ -97,6 +97,7 @@ class WorkbenchStateHolder internal constructor(
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
     private val exportJobManager = ExportJobManager(scope, exporter)
+    private val appearanceController = ExportAppearanceController(scope, _state, engine)
     private val kindleTransferCoordinator = KindleDeviceTransferCoordinator(
         scope = scope,
         onDeviceStatus = { status -> _state.update { it.copy(kindleDeviceStatus = status) } },
@@ -272,6 +273,10 @@ class WorkbenchStateHolder internal constructor(
             }
             is WorkbenchEvent.ExtensionSearchChanged -> _state.update { it.copy(extensionSearchQuery = event.query) }
             is WorkbenchEvent.SetExtensionStatus -> setExtensionStatus(event.extensionId, event.status)
+            WorkbenchEvent.OpenExportAppearance -> appearanceController.open()
+            WorkbenchEvent.CloseExportAppearance -> appearanceController.close()
+            is WorkbenchEvent.SetExportAppearance -> _state.update { it.copy(appearance = event.appearance) }
+            is WorkbenchEvent.LoadExportCover -> appearanceController.load(event.chapterId, event.force)
             WorkbenchEvent.OpenPreview -> openPreview()
             WorkbenchEvent.ClosePreview -> {
                 previewJob?.cancel()
@@ -326,6 +331,7 @@ class WorkbenchStateHolder internal constructor(
         loadedImageSizes.clear()
         imageJobSizes.clear()
         kindleTransferCoordinator.close()
+        appearanceController.close()
         mangaMetadata.close()
         chapterCounts.close()
         scope.cancel()
@@ -567,6 +573,8 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private fun openManga(mangaId: String) {
+        appearanceController.close()
+        _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
         requestJob?.cancel()
         requestJob = scope.launch {
             _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, errorDetails = null, selectedManga = null, chapters = emptyList()) }
@@ -774,6 +782,7 @@ class WorkbenchStateHolder internal constructor(
             outputDirectory = output,
             kindleModel = snapshot.kindleModel,
             cropPageMargins = snapshot.cropPageMargins,
+            appearance = snapshot.appearance,
         )
         exportPreflightJob = scope.launch {
             if (!calibreAvailability.canExport(request.route)) {

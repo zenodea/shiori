@@ -42,7 +42,7 @@ internal class ExportJobManager(
         val queued = ExportJobUiState(
             id = id,
             mangaId = request.manga.id,
-            mangaTitle = request.manga.title,
+            mangaTitle = request.bookTitle,
             status = ExportUiStatus.QUEUED,
             outputDirectory = request.outputDirectory.toString(),
             partIndex = 1,

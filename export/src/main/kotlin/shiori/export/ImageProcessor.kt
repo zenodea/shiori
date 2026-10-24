@@ -109,7 +109,7 @@ class ImageProcessor {
 
     private fun safeCrop(uniformLines: Int): Int = (uniformLines - MARGIN_SAFETY_PIXELS).coerceAtLeast(0)
 
-    private fun encode(image: BufferedImage, quality: Float): ByteArray {
+    internal fun encode(image: BufferedImage, quality: Float): ByteArray {
         val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull()
             ?: error("No JPEG ImageIO writer is installed")
         val output = ByteArrayOutputStream()

@@ -13,7 +13,10 @@ data class ExportRequest(
     val rightToLeft: Boolean = true,
     val jpegQuality: Float = 0.85f,
     val cropPageMargins: Boolean = true,
-)
+    val appearance: ExportAppearance = ExportAppearance(),
+) {
+    val bookTitle: String get() = appearance.resolvedTitle(manga.title)
+}
 
 data class ExportProgress(
     val completed: Int,

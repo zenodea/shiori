@@ -3,6 +3,8 @@ package shiori.app.ui
 import androidx.compose.ui.graphics.ImageBitmap
 import shiori.app.device.KindleDeviceStatus
 import shiori.core.Chapter
+import shiori.core.ExportAppearance
+import shiori.app.CoverPreviewSource
 import shiori.core.ExportRoute
 import shiori.core.FilePart
 import shiori.core.KindleModel
@@ -117,6 +119,11 @@ data class WorkbenchUiState(
     val showRangeDialog: Boolean = false,
     val rangeFrom: String = "1",
     val rangeTo: String = "10",
+    val appearance: ExportAppearance = ExportAppearance(),
+    val showExportAppearance: Boolean = false,
+    val coverPreviewSource: CoverPreviewSource? = null,
+    val coverPreviewLoading: Boolean = false,
+    val coverPreviewError: String? = null,
     val showPreview: Boolean = false,
     val previewPageIndex: Int = 0,
     val previewPages: List<ByteArray> = emptyList(),
@@ -199,6 +206,10 @@ sealed interface WorkbenchEvent {
     data class SetLanguageFilter(val language: String) : WorkbenchEvent
     data class ExtensionSearchChanged(val query: String) : WorkbenchEvent
     data class SetExtensionStatus(val extensionId: String, val status: ExtensionStatus) : WorkbenchEvent
+    data object OpenExportAppearance : WorkbenchEvent
+    data object CloseExportAppearance : WorkbenchEvent
+    data class SetExportAppearance(val appearance: ExportAppearance) : WorkbenchEvent
+    data class LoadExportCover(val chapterId: String, val force: Boolean = false) : WorkbenchEvent
     data object OpenPreview : WorkbenchEvent
     data object ClosePreview : WorkbenchEvent
     data class MovePreviewPage(val delta: Int) : WorkbenchEvent

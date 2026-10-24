@@ -71,6 +71,7 @@ fun WorkbenchDialogs(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit)
     if (state.showRepositoryManager) RepositoryManagerDialog(state, onEvent)
     if (state.showRepositoryTrustWarning) RepositoryTrustDialog(onEvent)
     if (state.showRangeDialog) RangeSelectionDialog(state, onEvent)
+    if (state.showExportAppearance) ExportAppearanceDialog(state, onEvent)
     if (state.showPreview) PreviewDialog(state, onEvent)
     if (state.showExportProgress) ExportProgressDialog(state, onEvent)
     if (state.showCloseWithExportsWarning) RunningExportsQuitDialog(onEvent)
@@ -79,7 +80,7 @@ fun WorkbenchDialogs(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit)
 
 // Constrain before filling: fillMaxWidth before widthIn otherwise forces window-wide dialogs.
 @Composable
-private fun WorkbenchDialog(
+internal fun WorkbenchDialog(
     onDismissRequest: () -> Unit,
     maxWidth: Dp,
     content: @Composable () -> Unit,

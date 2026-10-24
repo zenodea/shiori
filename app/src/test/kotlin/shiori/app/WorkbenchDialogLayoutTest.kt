@@ -99,6 +99,7 @@ class WorkbenchDialogLayoutTest {
             WorkbenchUiState(showExportProgress = true) to 560,
             WorkbenchUiState(showCloseWithExportsWarning = true) to 520,
             WorkbenchUiState(showSettings = true) to 520,
+            WorkbenchUiState(showExportAppearance = true, selectedManga = shiori.core.Manga("m", "s", "Manga", url = "test://manga")) to 840,
         )
         cases.forEach { (state, width) ->
             val scene = ImageComposeScene(width = 1512, height = 818, density = Density(1f)) {

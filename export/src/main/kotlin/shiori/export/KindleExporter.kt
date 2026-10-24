@@ -182,16 +182,16 @@ class KindleExporter(
                     val prepared = rawChapters.map { rawChapter ->
                         EpubChapter(rawChapter.chapter, rawChapter.pages.flatMap(RawPage::processedPages))
                     }
-                    val safeBaseName = FileNameFormatter.baseName(request.manga.title, partIndex, chapterGroup, selected)
+                    val safeBaseName = FileNameFormatter.baseName(request.bookTitle, partIndex, chapterGroup, selected)
                     val extension = if (request.route == ExportRoute.USB) "azw3" else "epub"
                     target = FileNameFormatter.uniquePath(request.outputDirectory, "$safeBaseName.$extension")
                     tempEpub = Files.createTempFile(request.outputDirectory, ".shiori-", ".epub")
                     var metadata = EpubMetadata(
-                        title = "${request.manga.title} — Part ${partIndex.toString().padStart(2, '0')}",
-                        series = request.manga.title,
+                        title = "${request.bookTitle} — Part ${partIndex.toString().padStart(2, '0')}",
+                        series = request.bookTitle,
                         creator = request.manga.author?.takeIf { it.isNotBlank() } ?: "Shiori",
                         partIndex = partIndex,
-                        coverImage = rawCover?.let { prepareCover(it, request, attemptQuality) },
+                        coverImage = preparePartCover(rawCover, prepared, request, partIndex, chapterGroup, attemptQuality),
                     )
                     progress(ExportProgress(
                         completed = completedPages,
@@ -244,7 +244,7 @@ class KindleExporter(
                                     chapterId = c.id,
                                 ))
                             }
-                            metadata = metadata.copy(coverImage = rawCover?.let { prepareCover(it, request, nextQuality) })
+                            metadata = metadata.copy(coverImage = preparePartCover(rawCover, reduced, request, partIndex, chapterGroup, nextQuality))
                             epubWriter.build(tempEpub, metadata, reduced, request.rightToLeft)
                             currentCoroutineContext().ensureActive()
                             actualSize = Files.size(tempEpub)
@@ -366,20 +366,20 @@ class KindleExporter(
         EpubChapter(rawChapter.chapter, pages)
     }
 
-    private fun prepareCover(bytes: ByteArray, request: ExportRequest, quality: Float): EpubImagePage {
-        val coverJpeg = imageProcessor.process(
-            bytes,
-            request.kindleModel,
-            ImageProcessingOptions(
-                splitSpreads = false,
-                rightToLeft = request.rightToLeft,
-                jpegQuality = quality,
-                cropPageMargins = request.cropPageMargins,
-            ),
-        ).first()
-        val decoded = ImageIO.read(ByteArrayInputStream(coverJpeg))
-            ?: throw IllegalStateException("Could not decode processed manga cover")
-        return EpubImagePage(coverJpeg, decoded.width, decoded.height)
+    private fun preparePartCover(
+        rawCover: ByteArray?,
+        chapters: List<EpubChapter>,
+        request: ExportRequest,
+        partIndex: Int,
+        chapterGroup: List<Chapter>,
+        quality: Float,
+    ): EpubImagePage {
+        val renderer = CoverRenderer(imageProcessor)
+        val cover = rawCover?.let {
+            renderer.prepare(it, request.kindleModel, request.cropPageMargins,
+                rightToLeft = request.rightToLeft, quality = quality)
+        } ?: chapters.first().pages.first()
+        return renderer.label(cover, request.appearance.labelFor(partIndex, chapterGroup), quality)
     }
 
     private fun qualityPercent(quality: Float) = (quality * 100).toInt()
@@ -392,13 +392,14 @@ object FileNameFormatter {
         val numberWidth = maxOf(3, selection.map { integerDigits(chapterLabel(it.number)) }.maxOrNull() ?: 1)
         val first = paddedChapter(chapters.first().number, numberWidth)
         val last = paddedChapter(chapters.last().number, numberWidth)
-        val seriesName = sanitize(series).ifBlank { "Manga" }
+        val seriesName = truncateUtf8(sanitize(series).ifBlank { "Manga" }, 120)
         return "$seriesName — Part ${partIndex.toString().padStart(2, '0')} — Chapters $first–$last"
     }
 
-    fun sanitize(value: String): String = value
+    fun sanitize(value: String): String = shiori.core.sanitizeExportText(value)
         .replace(Regex("[\\u0000-\\u001F<>:\"/\\\\|?*]"), "-")
         .trim()
+        .trimStart('.', ' ')
         .trimEnd('.', ' ')
 
     fun uniquePath(directory: Path, fileName: String): Path {
@@ -412,6 +413,17 @@ object FileNameFormatter {
             val path = directory.resolve("$stem ($suffix)$ext")
             if (!Files.exists(path)) return path
             suffix++
+        }
+    }
+
+    private fun truncateUtf8(value: String, maxBytes: Int): String = buildString {
+        var bytes = 0
+        for (point in value.codePoints().toArray()) {
+            val character = String(Character.toChars(point))
+            val length = character.toByteArray(Charsets.UTF_8).size
+            if (bytes + length > maxBytes) break
+            append(character)
+            bytes += length
         }
     }
 
