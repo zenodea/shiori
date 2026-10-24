@@ -155,7 +155,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
         Spacer(Modifier.weight(1f))
         SearchPill(
             query = state.searchQuery,
-            isLoading = state.isLoading,
+            isLoading = state.isLoading && !state.isLoadingSource,
             onQueryChange = { onEvent(WorkbenchEvent.SearchChanged(it)) },
             onSubmit = { onEvent(WorkbenchEvent.SubmitSearch) },
             modifier = Modifier.widthIn(min = 220.dp, max = 460.dp).weight(1f),
