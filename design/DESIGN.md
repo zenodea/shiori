@@ -23,7 +23,7 @@ One window with three panes side by side, wrapping to a stack on narrow windows:
 2. **Manga and chapters** (flexible, min 520px):
    - Header: cover, title, author, source, chapter count and synopsis.
    - Selection bar: "30 of 42 selected", plus "Select range… / All / None".
-   - Chapter list: checkbox, number, title and page count on each row.
+   - Chapter list: checkbox, number and title on each row. No page count (removed by the owner 2026-10-24).
 3. **Export** (basis 320px). Layout "A · Grouped sections", chosen by the owner 2026-10-24 (mock: Export Pane Options canvas, board A). The pane itself has no background. Each section is a 13px/600 `text-muted` label with its control 8px below; sections are 20px apart. Controls sit on `surface` cards (radius 12, `surface-border`). From top to bottom:
    - Header row: "Export" (17px/700) and the file count ("3 files") right-aligned in `text-muted`.
    - **Device:** a 56px picker card with the model name (14px/600) and a second line "6″ · 1072 × 1448" (12px `text-faint`) inside it, chevron at the right. The menu opens below the card (never covering it), max height ~360px, scrolls. No support-tier pill (removed 2026-10-24); only a "Default" tag inside the list.
@@ -114,6 +114,13 @@ Interaction rules (owner feedback 2026-10-24):
 - Opening a manga shows a small spinner on that manga's card only, never in the search field.
 - The output folder shows the full path (wrapping, never cut off) in the "Save to" card, with "Choose…" at the card's right end.
 - No fake/demo controls in the UI.
+- Source language: a small pill on the source row (`pill-tint`, 24px, radius 999). A source with one language shows the pill without a chevron and it is not clickable. With several languages the pill gets a chevron and opens a compact attached menu: one 36px row per language ("English · EN"), the current one tinted (`row-selected`) with a rose check. The menu never repeats the current value as a big filled tile.
+- Search result cards: the cover sits at the top-left, its top aligned with the title. To the right: title, author, then "<N> chapters" (13px `text-muted`), 4px apart. "Open manga →" is a footer row centered across the card. The chapter count loads lazily for visible cards only, at most 2 requests at a time, and is cached; a short skeleton line shows until it arrives. If it fails, the line is left out.
+- Window background: a soft rose glow rising from the bottom-left corner behind the Sources and Manga panes. One large radial gradient, light `#FFCAD4` at ~50% fading to transparent, dark `#B4436A` at ~16%. It sits under the panes and never reduces text contrast.
+- Popovers and menus (Exports, language, Kindle picker) open at their final size on the first frame. Measure first, then show; no oversized flash.
+- "Load more" swaps its label for a small spinner while loading and keeps its size.
+- The Source extensions dialog has a fixed height (~600px, or the window height minus margins if smaller). While extensions load it shows skeleton rows in the list area; filters and search stay visible.
+- Search field: the placeholder disappears as soon as the field is focused, the caret starts at the left padding, a clear (×) button appears when there is text, Esc clears and Enter searches.
 - When a Kindle is plugged in over USB, the Export pane shows a small "Kindle connected · <name>" line, and finished exports get a "Copy to Kindle" button with per-file progress. Copying happens only on click.
 
 The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Selected rows are tinted, never marked with a left border.
