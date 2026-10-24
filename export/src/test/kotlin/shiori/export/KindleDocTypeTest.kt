@@ -36,10 +36,14 @@ class KindleDocTypeTest {
         return ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).apply {
                 write(ByteArray(76))
-                writeShort(1)
-                writeInt(86)
+                writeShort(2)
+                writeInt(96)
                 writeInt(0)
+                writeInt(96 + record.size)
+                writeInt(1)
+                write(ByteArray(2))
                 write(record)
+                write(TRAILING_RECORD)
             }
         }.toByteArray()
     }
@@ -75,12 +79,26 @@ class KindleDocTypeTest {
     }
 
     @Test
+    fun `fixed-layout flags are added and later records keep their bytes`() = withFile(azw3("EBOK")) { file ->
+        assertTrue(KindleDocType.markAsFixedLayout(file, 1072, 1448))
+        val bytes = Files.readAllBytes(file)
+        val text = String(bytes, Charsets.ISO_8859_1)
+        assertTrue(text.contains("1072x1448"))
+        val record1 = java.nio.ByteBuffer.wrap(bytes).getInt(86)
+        assertContentEquals(TRAILING_RECORD, bytes.copyOfRange(record1, record1 + TRAILING_RECORD.size), "record offsets follow the grown record 0")
+        assertTrue(text.contains("Title"), "existing EXTH records are kept")
+        assertFalse(KindleDocType.markAsFixedLayout(file, 1072, 1448), "running twice adds nothing")
+    }
+
+    @Test
     fun `optional real Calibre file is patched`() {
         val path = System.getenv("SHIORI_DOCTYPE_FILE")?.let(Path::of) ?: return
-        assertTrue(KindleDocType.markAsPersonalDocument(path), "expected an EBOK AZW3 at $path")
+        KindleDocType.markAsPersonalDocument(path)
+        assertTrue(KindleDocType.markAsFixedLayout(path, 1072, 1448), "expected a KF8 AZW3 without fixed-layout flags at $path")
     }
 
     private companion object {
         const val MOBI_HEADER_LENGTH = 232
+        val TRAILING_RECORD = "page data that must not move".toByteArray()
     }
 }

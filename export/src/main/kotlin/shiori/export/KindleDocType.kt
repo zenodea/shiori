@@ -1,7 +1,14 @@
 package shiori.export
 
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 
 /**
  * Marks a Calibre-made AZW3 as a Kindle personal document (EXTH 501 "PDOC" instead of "EBOK").
@@ -33,6 +40,90 @@ object KindleDocType {
             result.kf8Boundary?.let { boundary -> listOf(boundary, boundary + 1).filterNot(headers::contains).forEach(headers::add) }
         }
         patched
+    }
+
+
+    /**
+     * Adds the Kindle fixed-layout flags (EXTH 122 "true" and 126 "<width>x<height>") that Calibre does not write,
+     * so the Kindle shows each page edge to edge instead of inside its reflowable-book margins.
+     * Record 0 grows, so the record offsets after it are shifted and the file is rewritten through a temp copy.
+     * Joint MOBI6 + KF8 files (EXTH 121) are left alone. Returns true when the flags were added.
+     */
+    fun markAsFixedLayout(azw3: Path, width: Int, height: Int): Boolean {
+        val (header, record0, record0End) = RandomAccessFile(azw3.toFile(), "r").use { file ->
+            if (file.length() < PDB_HEADER_SIZE + 16) return false
+            file.seek(76)
+            val count = file.readUnsignedShort()
+            if (count < 2) return false
+            val headerBytes = ByteArray(PDB_HEADER_SIZE + count * 8).also { file.seek(0); file.readFully(it) }
+            val buffer = ByteBuffer.wrap(headerBytes)
+            val start = buffer.getInt(PDB_HEADER_SIZE).toLong() and 0xffffffffL
+            val end = buffer.getInt(PDB_HEADER_SIZE + 8).toLong() and 0xffffffffL
+            if (end <= start || end > file.length()) return false
+            Triple(headerBytes, ByteArray((end - start).toInt()).also { file.seek(start); file.readFully(it) }, end)
+        }
+        val record = ByteBuffer.wrap(record0)
+        if (record0.size < 136 || record.getInt(16) != MOBI_MAGIC || record.getInt(128) and EXTH_FLAG == 0) return false
+        val exthStart = 16 + record.getInt(20)
+        if (exthStart + 12 > record0.size || record.getInt(exthStart) != EXTH_MAGIC) return false
+        val exthLength = record.getInt(exthStart + 4)
+        val existing = mutableListOf<Pair<Int, ByteArray>>()
+        var cursor = exthStart + 12
+        repeat(record.getInt(exthStart + 8)) {
+            val type = record.getInt(cursor)
+            val length = record.getInt(cursor + 4)
+            if (length < 8 || cursor + length > record0.size) return false
+            existing += type to record0.copyOfRange(cursor + 8, cursor + length)
+            cursor += length
+        }
+        val types = existing.map { it.first }.toSet()
+        if (KF8_BOUNDARY in types) return false
+        val additions = listOf(FIXED_LAYOUT to "true", ORIGINAL_RESOLUTION to "${width}x$height")
+            .filter { it.first !in types }
+            .map { it.first to it.second.toByteArray(Charsets.US_ASCII) }
+        if (additions.isEmpty()) return false
+
+        val body = ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).apply { (existing + additions).forEach { (type, value) -> writeInt(type); writeInt(8 + value.size); write(value) } }
+        }.toByteArray()
+        val newLength = 12 + body.size
+        val padding = (4 - newLength % 4) % 4
+        val newExth = ByteBuffer.allocate(newLength + padding).apply {
+            putInt(EXTH_MAGIC); putInt(newLength + padding); putInt(existing.size + additions.size); put(body)
+        }.array()
+        val oldExthTotal = exthLength + (4 - exthLength % 4) % 4
+        if (exthStart + oldExthTotal > record0.size) return false
+        val delta = newExth.size - oldExthTotal
+        val newRecord = record0.copyOfRange(0, exthStart) + newExth + record0.copyOfRange(exthStart + oldExthTotal, record0.size)
+        val newRecordBuffer = ByteBuffer.wrap(newRecord)
+        val fullNameOffset = newRecordBuffer.getInt(FULL_NAME_OFFSET)
+        if (fullNameOffset >= exthStart) newRecordBuffer.putInt(FULL_NAME_OFFSET, fullNameOffset + delta)
+
+        val headerBuffer = ByteBuffer.wrap(header)
+        val count = (header.size - PDB_HEADER_SIZE) / 8
+        for (index in 1 until count) {
+            val at = PDB_HEADER_SIZE + index * 8
+            headerBuffer.putInt(at, headerBuffer.getInt(at) + delta)
+        }
+        val record0Start = ByteBuffer.wrap(header).getInt(PDB_HEADER_SIZE).toLong()
+        val temp = Files.createTempFile(azw3.toAbsolutePath().parent, ".shiori-", ".azw3")
+        try {
+            FileChannel.open(azw3, StandardOpenOption.READ).use { input ->
+                FileChannel.open(temp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
+                    output.write(ByteBuffer.wrap(header))
+                    var gapPosition = header.size.toLong()
+                    while (gapPosition < record0Start) gapPosition += input.transferTo(gapPosition, record0Start - gapPosition, output)
+                    output.write(ByteBuffer.wrap(newRecord))
+                    var position = record0End
+                    val size = input.size()
+                    while (position < size) position += input.transferTo(position, size - position, output)
+                }
+            }
+            Files.move(temp, azw3, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+        return true
     }
 
     private class HeaderResult(val patched: Boolean, val kf8Boundary: Int?)
@@ -79,6 +170,9 @@ object KindleDocType {
     private const val EXTH_FLAG = 0x40
     private const val CDE_TYPE = 501
     private const val KF8_BOUNDARY = 121
+    private const val FIXED_LAYOUT = 122
+    private const val ORIGINAL_RESOLUTION = 126
+    private const val FULL_NAME_OFFSET = 84
     private val EBOK = "EBOK".toByteArray(Charsets.US_ASCII)
     private val PDOC = "PDOC".toByteArray(Charsets.US_ASCII)
 }
