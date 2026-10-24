@@ -21,18 +21,21 @@ internal data class ShioriAppIcon(
 internal fun renderShioriAppIcon(
     resource: InputStream = object {}.javaClass.getResourceAsStream("/icon/shiori-icon.svg")
         ?: error("Missing SVG resource: /icon/shiori-icon.svg"),
+    size: Int = 256,
 ): ShioriAppIcon {
+    require(size > 0)
     val svgData = Data.makeFromBytes(resource.use(InputStream::readBytes))
     val dom = SVGDOM(svgData)
-    val surface = Surface.makeRasterN32Premul(256, 256)
+    val surface = Surface.makeRasterN32Premul(size, size)
     try {
         // The SVG has explicit 512×512 dimensions. setContainerSize alone does not
         // override those, so drawing into a 256px surface used to clip three quarters.
         // Leave a little transparent breathing room for the Dock's icon mask.
         surface.canvas.clear(0x00000000)
         dom.setContainerSize(512f, 512f)
-        surface.canvas.translate(16f, 16f)
-        surface.canvas.scale(224f / 512f, 224f / 512f)
+        val padding = size / 16f
+        surface.canvas.translate(padding, padding)
+        surface.canvas.scale((size - 2 * padding) / 512f, (size - 2 * padding) / 512f)
         dom.render(surface.canvas)
         val snapshot = surface.makeImageSnapshot()
         try {

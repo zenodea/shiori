@@ -25,6 +25,11 @@ import java.io.File
 import java.awt.Window as AwtWindow
 
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "--export-icons") {
+        require(args.size == 2) { "Usage: --export-icons <output-directory>" }
+        writePackagingIcons(File(args[1]))
+        return
+    }
     System.setProperty("apple.awt.application.name", "Shiori")
     val resourceLoader = Thread.currentThread().contextClassLoader ?: object {}.javaClass.classLoader
     registerInterFonts(resourceLoader)

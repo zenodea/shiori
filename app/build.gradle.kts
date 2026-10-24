@@ -1,4 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -26,6 +28,45 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.processResources {
+    from(rootProject.file("THIRD_PARTY_NOTICES.md")) { into("licenses") }
+}
+
+val renderAppIcons = tasks.register<JavaExec>("renderAppIcons") {
+    group = "distribution"
+    description = "Render PNG/iconset assets from the application SVG"
+    dependsOn(tasks.named("classes"))
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("shiori.app.MainKt")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+    args("--export-icons", layout.buildDirectory.dir("native-icons").get().asFile.absolutePath)
+    outputs.dir(layout.buildDirectory.dir("native-icons/Shiori.iconset"))
+    outputs.file(layout.buildDirectory.file("native-icons/shiori.png"))
+}
+
+val generateMacIcon = tasks.register<Exec>("generateMacIcon") {
+    group = "distribution"
+    dependsOn(renderAppIcons)
+    onlyIf { System.getProperty("os.name").contains("Mac", ignoreCase = true) }
+    val iconset = layout.buildDirectory.dir("native-icons/Shiori.iconset")
+    val icon = layout.buildDirectory.file("native-icons/Shiori.icns")
+    inputs.dir(iconset)
+    outputs.file(icon)
+    commandLine("/usr/bin/iconutil", "-c", "icns", iconset.get().asFile, "-o", icon.get().asFile)
+}
+
+// Compose 1.12.2 defaults to stripping bin/java. Suwayomi needs that launcher.
+// This internal flag is pinned to the plugin version; bundle verification checks it.
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+tasks.withType<AbstractJLinkTask>().configureEach {
+    stripNativeCommands.set(false)
+}
+
+tasks.withType<AbstractJPackageTask>().configureEach {
+    dependsOn(renderAppIcons)
+    if (System.getProperty("os.name").contains("Mac", ignoreCase = true)) dependsOn(generateMacIcon)
+}
+
 compose.desktop {
     application {
         mainClass = "shiori.app.MainKt"
@@ -37,6 +78,21 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Shiori"
             packageVersion = "1.0.0"
+            description = "Browse manga sources and export Kindle-ready books"
+            vendor = "Shiori"
+            // Suwayomi runs as a child JVM and its extension dependencies are dynamic.
+            includeAllModules = true
+            macOS {
+                bundleID = "app.shiori.desktop"
+                dockName = "Shiori"
+                iconFile.set(layout.buildDirectory.file("native-icons/Shiori.icns"))
+            }
+            linux {
+                packageName = "shiori"
+                shortcut = true
+                menuGroup = "Graphics"
+                iconFile.set(layout.buildDirectory.file("native-icons/shiori.png"))
+            }
         }
     }
 }
