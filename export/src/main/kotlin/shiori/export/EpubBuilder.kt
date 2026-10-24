@@ -88,6 +88,18 @@ class EpubBuilder : EpubWriter {
             pages.indices.forEach { appendLine("<itemref idref=\"page-${it + 1}\"/>") }
         }
         val progression = if (rtl) " page-progression-direction=\"rtl\"" else ""
+        // The Kindle fixed-layout metadata KindleGen reads. Calibre ignores it, so KindleDocType also writes the EXTH flags.
+        val screen = pages.firstOrNull()?.second
+        val kindleFixedLayout = listOfNotNull(
+            "<meta name=\"fixed-layout\" content=\"true\"/>",
+            screen?.let { "<meta name=\"original-resolution\" content=\"${it.width}x${it.height}\"/>" },
+            "<meta name=\"book-type\" content=\"comic\"/>",
+            if (rtl) "<meta name=\"primary-writing-mode\" content=\"horizontal-rl\"/>" else null,
+            "<meta name=\"zero-gutter\" content=\"true\"/>",
+            "<meta name=\"zero-margin\" content=\"true\"/>",
+            "<meta name=\"orientation-lock\" content=\"portrait\"/>",
+            "<meta name=\"region-mag\" content=\"false\"/>",
+        ).joinToString("")
         val identifier = UUID.nameUUIDFromBytes("${metadata.title}|${metadata.partIndex}".toByteArray(Charsets.UTF_8))
         val modified = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
         return """<?xml version="1.0" encoding="UTF-8"?>
@@ -103,6 +115,7 @@ class EpubBuilder : EpubWriter {
                 <meta refines="#series" property="group-position">${metadata.partIndex}</meta>
                 <meta name="calibre:series" content="$escapedSeries"/>
                 <meta name="calibre:series_index" content="${metadata.partIndex}"/>
+                $kindleFixedLayout
               </metadata>
               <manifest>$manifest</manifest>
               <spine$progression>$spine</spine>
@@ -120,11 +133,15 @@ class EpubBuilder : EpubWriter {
             </html>""".trimIndent()
     }
 
+    /**
+     * Kindle fixed-layout page markup: the image at its exact pixel size inside a plain block. Percentage
+     * sizes with object-fit made the Kindle centre each page in a box taller than the screen, pushing it down.
+     */
     private fun pageXhtml(imageHref: String, width: Int, height: Int, alt: String): ByteArray =
         """<?xml version="1.0" encoding="UTF-8"?>
             <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-              <head><title>${xml(alt)}</title><meta name="viewport" content="width=$width, height=$height"/><style>html,body{margin:0;padding:0;width:100%;height:100%;}img{display:block;width:100%;height:100%;object-fit:contain;}</style></head>
-              <body epub:type="${if (alt == "cover") "cover" else "bodymatter"}"><img src="$imageHref" alt="${xml(alt)}"/></body>
+              <head><title>${xml(alt)}</title><meta name="viewport" content="width=$width, height=$height"/><style>@page{margin:0;}body{display:block;margin:0;padding:0;}</style></head>
+              <body epub:type="${if (alt == "cover") "cover" else "bodymatter"}"><div style="text-align:center;top:0.0%;"><img width="$width" height="$height" src="$imageHref" alt="${xml(alt)}"/></div></body>
             </html>""".trimIndent().toByteArray(Charsets.UTF_8)
 
     private fun pageName(index: Int) = "page-${index.toString().padStart(5, '0')}"

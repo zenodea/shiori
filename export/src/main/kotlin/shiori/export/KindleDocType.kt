@@ -44,7 +44,8 @@ object KindleDocType {
 
 
     /**
-     * Adds the Kindle fixed-layout flags (EXTH 122 "true" and 126 "<width>x<height>") that Calibre does not write,
+     * Adds the Kindle fixed-layout EXTH flags that Calibre does not write (122 fixed-layout, 123 book-type,
+     * 124 orientation-lock, 126 original-resolution, 127 zero-gutter, 128 zero-margin, 132 region magnification),
      * so the Kindle shows each page edge to edge instead of inside its reflowable-book margins.
      * Record 0 grows, so the record offsets after it are shifted and the file is rewritten through a temp copy.
      * Joint MOBI6 + KF8 files (EXTH 121) are left alone. Returns true when the flags were added.
@@ -78,7 +79,15 @@ object KindleDocType {
         }
         val types = existing.map { it.first }.toSet()
         if (KF8_BOUNDARY in types) return false
-        val additions = listOf(FIXED_LAYOUT to "true", ORIGINAL_RESOLUTION to "${width}x$height")
+        val additions = listOf(
+            FIXED_LAYOUT to "true",
+            BOOK_TYPE to "comic",
+            ORIENTATION_LOCK to "portrait",
+            ORIGINAL_RESOLUTION to "${width}x$height",
+            ZERO_GUTTER to "true",
+            ZERO_MARGIN to "true",
+            REGION_MAGNIFICATION to "false",
+        )
             .filter { it.first !in types }
             .map { it.first to it.second.toByteArray(Charsets.US_ASCII) }
         if (additions.isEmpty()) return false
@@ -171,7 +180,12 @@ object KindleDocType {
     private const val CDE_TYPE = 501
     private const val KF8_BOUNDARY = 121
     private const val FIXED_LAYOUT = 122
+    private const val BOOK_TYPE = 123
+    private const val ORIENTATION_LOCK = 124
     private const val ORIGINAL_RESOLUTION = 126
+    private const val ZERO_GUTTER = 127
+    private const val ZERO_MARGIN = 128
+    private const val REGION_MAGNIFICATION = 132
     private const val FULL_NAME_OFFSET = 84
     private val EBOK = "EBOK".toByteArray(Charsets.US_ASCII)
     private val PDOC = "PDOC".toByteArray(Charsets.US_ASCII)

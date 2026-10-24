@@ -178,15 +178,17 @@ class ExportModuleTest {
             assertEquals(3, embeddedColor.colorModel.numColorComponents)
             val firstXhtml = zip.getInputStream(zip.getEntry(pageEntries.first().name)).bufferedReader().readText()
             assertTrue(firstXhtml.contains("name=\"viewport\" content=\"width=${pages.first().width}, height=${pages.first().height}"))
-            assertTrue(firstXhtml.contains("html,body{margin:0;padding:0;width:100%;height:100%;}"))
+            assertTrue(firstXhtml.contains("<img width=\"${pages.first().width}\" height=\"${pages.first().height}\""), "pages use exact pixel sizes")
+            assertTrue(!firstXhtml.contains("object-fit") && !firstXhtml.contains("100%"), "no percentage sizing, which pushes pages down on Kindle")
             val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
                 .newDocumentBuilder()
             val body = parser.parse(ByteArrayInputStream(firstXhtml.toByteArray()))
                 .getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "body").item(0)
             val bodyElements = (0 until body.childNodes.length).map(body.childNodes::item)
                 .filter { it.nodeType == org.w3c.dom.Node.ELEMENT_NODE }
-            assertEquals(1, bodyElements.size, "each EPUB page body should contain only its image")
-            assertEquals("img", bodyElements.single().localName)
+            assertEquals(1, bodyElements.size, "each EPUB page body should contain only its image block")
+            assertEquals("div", bodyElements.single().localName)
+            assertEquals("img", (bodyElements.single() as org.w3c.dom.Element).getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "img").item(0)?.localName)
             assertTrue(body.textContent.isBlank(), "EPUB page bodies should not contain reflowable text")
             entries.filter { it.name.endsWith(".xml") || it.name.endsWith(".xhtml") }.forEach { entry ->
                 zip.getInputStream(entry).use { xml ->
