@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bundle="${1:-app/build/compose/binaries/main/app/Shiori.app}"
+expected_version="${2:-${VERSION:-1.0.0}}"
+[[ "$expected_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo 'Expected version must be X.Y.Z.' >&2; exit 1; }
+expected_build_version="$(( ${expected_version%%.*} + 1 )).${expected_version#*.}"
 plist="$bundle/Contents/Info.plist"
 [[ "$(uname -s)" == Darwin ]] || { echo 'Run this check on macOS.' >&2; exit 1; }
 [[ -f "$plist" ]] || { echo "Missing bundle: $bundle (run :app:packageDmg first)" >&2; exit 1; }
@@ -10,6 +13,12 @@ for key in CFBundleName CFBundleExecutable; do
   [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$plist")" == Shiori ]]
 done
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" == app.shiori.desktop ]]
+visible_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
+build_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
+[[ "$visible_version" == "$expected_version" ]] || { echo "Visible version: expected $expected_version, got $visible_version" >&2; exit 1; }
+[[ "$build_version" == "$expected_build_version" ]] || { echo "Build version: expected $expected_build_version, got $build_version" >&2; exit 1; }
+/usr/bin/codesign --verify --deep --strict "$bundle"
+printf 'Verified visible version %s, internal build %s, and bundle signature.\n' "$visible_version" "$build_version"
 icon="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist")"
 [[ -s "$bundle/Contents/Resources/$icon" ]]
 java="$bundle/Contents/runtime/Contents/Home/bin/java"

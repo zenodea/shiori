@@ -17,10 +17,10 @@ Browse manga, pick chapters, and export Kindle-ready books from a simple desktop
 
 | Platform | Download |
 | --- | --- |
-| macOS · Apple Silicon | [Shiori.dmg](https://github.com/zenodea/Shiori/releases/latest/download/Shiori-macOS-arm64.dmg) |
-| Linux · x86_64 | [Shiori.AppImage](https://github.com/zenodea/Shiori/releases/latest/download/Shiori-linux-x86_64.AppImage) |
+| macOS · Apple Silicon | [Shiori-X.Y.Z-macOS-arm64.dmg](https://github.com/zenodea/Shiori/releases/latest) |
+| Linux · x86_64 | [Shiori-X.Y.Z-linux-x86_64.AppImage](https://github.com/zenodea/Shiori/releases/latest) |
 
-This repository is private: downloads require repository access. Builds are uploaded as **draft releases** for review; the latest-download links work only after a release is published. Maintainers can find drafts on the [Releases page](https://github.com/zenodea/Shiori/releases).
+This repository is private: downloads require repository access. Builds are uploaded as **draft releases** for review; choose the versioned asset on the latest published release. Maintainers can find drafts on the [Releases page](https://github.com/zenodea/Shiori/releases).
 
 **Requirements**
 
@@ -43,21 +43,22 @@ This repository is private: downloads require repository access. Builds are uplo
 
 ### macOS
 
-Open the DMG and copy **Shiori.app** to Applications. The current build is **unsigned and unnotarized**. If macOS blocks it, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm the prompt. Do this only for a build you created or obtained from a source you trust; it permits this app without disabling Gatekeeper globally.
+Open the DMG and copy **Shiori.app** to Applications. The current build is **ad-hoc signed, not Developer ID signed or notarized**. If macOS blocks it, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm the prompt. Do this only for a build you created or obtained from a source you trust; it permits this app without disabling Gatekeeper globally.
 
 Use the packaged app for the native **Shiori** Dock name/icon. Development runs may still appear as Java.
 
 ### Linux
 
 ```sh
-chmod +x Shiori-linux-x86_64.AppImage
-./Shiori-linux-x86_64.AppImage
+# Replace 0.1.0 with the version you downloaded.
+chmod +x Shiori-0.1.0-linux-x86_64.AppImage
+./Shiori-0.1.0-linux-x86_64.AppImage
 ```
 
 If FUSE is unavailable, the AppImage runtime supports extraction and execution:
 
 ```sh
-./Shiori-linux-x86_64.AppImage --appimage-extract-and-run
+./Shiori-0.1.0-linux-x86_64.AppImage --appimage-extract-and-run
 ```
 
 Linux artifacts are built on Ubuntu 22.04; portability to other distributions needs testing. Linux runtime verification has not yet been performed from this macOS development environment.
@@ -89,7 +90,15 @@ Use a supported JDK such as **Amazon Corretto 21** or **Eclipse Temurin 21**. Co
 ./scripts/verify-macos-package.sh
 ```
 
-The app is in `app/build/compose/binaries/main/app/Shiori.app`; the DMG is in `app/build/compose/binaries/main/dmg/`. The default version is `1.0.0`; release builds pass `-PshioriVersion=X.Y.Z` from a `vX.Y.Z` tag.
+The app is in `app/build/compose/binaries/main/app/Shiori.app`; the DMG is in `app/build/compose/binaries/main/dmg/`. The default version is `1.0.0`; release builds pass `-PshioriVersion=X.Y.Z` from a `vX.Y.Z` tag, including `v0.1.0`.
+
+```sh
+./gradlew :app:packageDmg -PshioriVersion=0.1.0
+VERSION=0.1.0 ./scripts/verify-macos-package.sh
+hdiutil verify app/build/compose/binaries/main/dmg/Shiori-0.1.0.dmg
+```
+
+macOS jpackage requires a positive major version. Its internal version and `CFBundleVersion` use `(major + 1).minor.patch` (for example, `1.1.0`), while Finder/About's `CFBundleShortVersionString` and the DMG filename remain `0.1.0`. The app-image task patches the visible version and restores its ad-hoc signature **before** the DMG task consumes that image. Linux versions are unchanged. The release workflow also mounts the finished DMG read-only and verifies its embedded version and signature.
 
 On a Linux x86_64 build host, install `desktop-file-utils`, `squashfs-tools`, and `curl`, then use the AppImage assembly script:
 
