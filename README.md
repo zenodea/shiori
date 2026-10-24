@@ -1,84 +1,153 @@
-# Shiori
+<div align="center">
 
-A macOS/Linux desktop workbench for browsing manga sources, selecting chapters, and exporting Kindle-ready files. Built with Kotlin and Compose Desktop. No library, reading-progress tracking, or full reader.
+<img src=".github/assets/logo.png" alt="Shiori 栞 logo" width="80" />
 
-## Run from source
+<h1>Shiori</h1>
+
+<p>From manga sources to your Kindle.</p>
+
+Browse manga, pick chapters, and export Kindle-ready books from a simple desktop workbench for macOS and Linux.
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-B4436A?labelColor=3B2A30)](LICENSE)
+![Platforms: macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-B4436A?labelColor=3B2A30)
+
+</div>
+
+## Download
+
+| Platform | Download |
+| --- | --- |
+| macOS · Apple Silicon | [Shiori.dmg](https://github.com/zenodea/Shiori/releases/latest/download/Shiori-macOS-arm64.dmg) |
+| Linux · x86_64 | [Shiori.AppImage](https://github.com/zenodea/Shiori/releases/latest/download/Shiori-linux-x86_64.AppImage) |
+
+This repository is private: downloads require repository access. Builds are uploaded as **draft releases** for review; the latest-download links work only after a release is published. Maintainers can find drafts on the [Releases page](https://github.com/zenodea/Shiori/releases).
+
+**Requirements**
+
+- Internet access for the first-run source-server download, extensions, and manga sources. Java is bundled; no separate Java installation is needed for packaged apps.
+- [Calibre](https://calibre-ebook.com/download) for USB **AZW3/KF8** export. EPUB export does not require Calibre.
+- **libmtp tools** for copying to MTP Kindles: `mtp-detect`, `mtp-folders`, and `mtp-sendfile`. On macOS: `brew install libmtp`. On Ubuntu: `sudo apt install mtp-tools`. Linux USB permissions may need configuration. Mounted-storage Kindles do not need these tools.
+
+## Features
+
+- Mihon-compatible sources powered by a local Suwayomi server, with repository and extension management.
+- Browse/search, grouped source-language selection, manga details, and chapter selection.
+- Kindle device presets, optional margin cropping, and processed page previews.
+- Chapters-per-file splitting, with a conservative automatic size cap for Send to Kindle.
+- Custom book titles and optional upright vertical cover labels, with a live preview for each part.
+- EPUB for Send to Kindle; AZW3/KF8 through Calibre for USB delivery.
+- Up to two background export jobs, a queue, cancellation, and explicit **Copy to Kindle** actions.
+- Light and dark themes. No library, reading-progress tracking, or full reader.
+
+## Install notes
+
+### macOS
+
+Open the DMG and copy **Shiori.app** to Applications. The current build is **unsigned and unnotarized**. If macOS blocks it, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm the prompt. Do this only for a build you created or obtained from a source you trust; it permits this app without disabling Gatekeeper globally.
+
+Use the packaged app for the native **Shiori** Dock name/icon. Development runs may still appear as Java.
+
+### Linux
+
+```sh
+chmod +x Shiori-linux-x86_64.AppImage
+./Shiori-linux-x86_64.AppImage
+```
+
+If FUSE is unavailable, the AppImage runtime supports extraction and execution:
+
+```sh
+./Shiori-linux-x86_64.AppImage --appimage-extract-and-run
+```
+
+Linux artifacts are built on Ubuntu 22.04; portability to other distributions needs testing. Linux runtime verification has not yet been performed from this macOS development environment.
+
+## Building from source
 
 Install **JDK 21**, set `JAVA_HOME`, then:
 
 ```sh
 ./gradlew :app:run
+./gradlew build
 ```
 
-The default mode uses real sources. On first launch Shiori downloads a pinned Suwayomi-Server JAR, then starts it as a local child process. Internet access is needed for this download, repositories, source requests, and manga images. The server binds to loopback on a dynamically selected port; its web UI and system tray are disabled.
+Real sources are the default. First launch downloads a pinned Suwayomi-Server JAR and starts it as a child JVM on loopback with a dynamically selected port. Its web UI and system tray are disabled.
 
-For the self-contained demo, with no source server:
+For a self-contained demo without a source server:
 
 ```sh
 ./gradlew :app:run --args="--fake"
 # Equivalent: SHIORI_FAKE=1 ./gradlew :app:run
 ```
 
-## Sources and export
+### Native packages
 
-1. Open **Add repository**, enter a Mihon-compatible extension repository URL, and confirm trust. Install a source from its extension list.
-2. Select the source and its language, browse or search, and open a manga.
-3. Select chapters, pick a Kindle model, and set **Chapters per file**. **Crop margins** trims uniform white/black scan borders before fitting pages to the device.
-4. Choose a delivery route, output folder, and optionally **Title & cover**. The custom title applies to filenames and book metadata. Cover labels are off by default; enabling them adds upright stacked text along the cover's left edge. Edit the template (`{part}` and `{chapters}`) and inspect each part in the right-side live preview. Chapter artwork is not labelled.
-5. **Preview** shows processed sample pages; **Export** writes local files. Up to two export jobs run concurrently; others queue. The **Exports** popover shows progress, cancellation, results and folder links. Jobs are session-only, not an export history.
-
-### Delivery routes
-
-| Route | Output | Requirement |
-| --- | --- | --- |
-| Send to Kindle | Fixed-layout EPUB | No Calibre needed. Upload the saved file through Amazon's Send to Kindle service yourself. |
-| USB cable | AZW3/KF8 | Install [Calibre](https://calibre-ebook.com/download); Shiori invokes `ebook-convert`. It rechecks availability when switching to USB and before export. |
-
-Calibre lookup includes `PATH`, `/Applications/calibre.app` on macOS, common Linux installation locations, and the Calibre Flatpak. Shiori does not send email or upload files to Amazon. A Kindle cannot directly read an EPUB copied over USB.
-
-Finished AZW3 exports can be copied to a connected Kindle **only when you click Copy to Kindle**. Mounted devices use file copy; MTP devices need optional libmtp tools (`mtp-detect`, `mtp-folders`, `mtp-sendfile`). On macOS, install them with `brew install libmtp`. On Linux, install the distribution's libmtp tools package and ensure USB permissions are configured. Another MTP application may hold exclusive device access. No automatic copying or unrelated device-file deletion is performed.
-
-**Limitations:** source availability varies; individual extensions may fail or rate-limit. Send to Kindle exports target a conservative 190 MiB size cap, splitting oversized groups at chapter boundaries and warning if a single chapter remains oversized. Successful AZW3 conversion and cover/metadata checks do not establish fixed-layout geometry or fidelity on every Kindle. The basic 6-inch 1072×1448 Kindle is the project's test target; other models are not device-verified. USB connection lifecycle is under active testing.
-
-## Build native packages
-
-Use a supported **JDK 21 distribution such as Amazon Corretto or Eclipse Temurin**. Compose packaging rejects Homebrew's JDK because of known packaging problems; do not disable that vendor check. `JAVA_HOME` must point to the JDK's `Contents/Home` on macOS.
+Use a supported JDK such as **Amazon Corretto 21** or **Eclipse Temurin 21**. Compose packaging rejects Homebrew's JDK because of known packaging problems; do not disable the vendor check. On macOS, `JAVA_HOME` must point to the JDK's `Contents/Home`.
 
 ```sh
-export JAVA_HOME="/path/to/supported-jdk-21/Contents/Home"
-export PATH="$JAVA_HOME/bin:$PATH"
 ./gradlew :app:packageDmg
 ./scripts/verify-macos-package.sh
 ```
 
-Outputs:
+The app is in `app/build/compose/binaries/main/app/Shiori.app`; the DMG is in `app/build/compose/binaries/main/dmg/`. The default version is `1.0.0`; release builds pass `-PshioriVersion=X.Y.Z` from a `vX.Y.Z` tag.
 
-- App: `app/build/compose/binaries/main/app/Shiori.app`
-- DMG: `app/build/compose/binaries/main/dmg/Shiori-1.0.0.dmg`
-
-The native launcher and bundle are named **Shiori**, with bundle ID `app.shiori.desktop` and a generated ICNS icon. Use the packaged `.app` for the native Dock identity; a development `:app:run` process may still appear as Java. The verification script checks bundle identity, icon sizes, the native launcher and bundled Java **without opening a window or touching normal app data**. Visual Dock-hover verification is a separate manual check.
-
-The app includes a Java runtime: end users do not need to install Java. All JDK modules and `bin/java` are retained because Suwayomi runs as a child JVM and loads extension dependencies dynamically. `app/build.gradle.kts` explicitly disables Compose 1.12.2's internal `stripNativeCommands` flag; recheck the packaged runtime when upgrading the Compose plugin. The Suwayomi JAR itself is downloaded on first use.
-
-Icons are rendered from the same padded SVG as the window/taskbar icon:
+On a Linux x86_64 build host, use the AppImage assembly script with an installed appimagetool:
 
 ```sh
-./gradlew :app:renderAppIcons :app:generateMacIcon
+./gradlew :app:createDistributable :app:renderAppIcons
+APPIMAGETOOL=/path/to/appimagetool ./scripts/build-appimage.sh
 ```
 
-PNG/iconset/ICNS assets are generated under `app/build/native-icons/`, not manually edited.
+Alternatively, `./gradlew :app:packageDeb` builds a Debian package with the required Debian packaging tools installed. Native distributions must be built on their target OS and architecture.
 
-On a Linux build host with JDK 21 and Debian packaging tools:
+The [CI workflow](.github/workflows/ci.yml) builds/tests on Ubuntu. The [release workflow](.github/workflows/release.yml) builds macOS Apple Silicon DMGs and Linux x86_64 AppImages for `vX.Y.Z` tags, then uploads both to a **draft** GitHub Release. Publishing remains a manual maintainer action.
 
-```sh
-./gradlew :app:packageDeb
-```
+## Contributing
 
-Native distributions must be built on their target OS/architecture. The macOS package is currently an unsigned/unnotarized local development build; it is not a signed public release. Linux packaging is configured but has not been runtime-verified on a Linux host.
+Discuss larger changes before implementing them. Keep changes focused, run `./gradlew build`, and check UI changes in both themes. Follow [PROJECT_BRIEF.md](PROJECT_BRIEF.md) for scope and [design/DESIGN.md](design/DESIGN.md) for UI conventions. Use isolated data for live-source tests; do not disturb another running app instance.
 
-To open this unsigned build on another Mac, copy `Shiori.app` to Applications and try opening it once. If macOS blocks it, open **System Settings → Privacy & Security → Open Anyway**, then confirm the prompt. Do this only for a build you created or obtained from a source you trust; it permits this app without disabling Gatekeeper globally.
+## Credits
 
-## Settings, data and trust
+- [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) — the local source engine.
+- [Mihon](https://github.com/mihonapp/mihon) and the Mihon-compatible extension ecosystem — source compatibility and README inspiration.
+- [Calibre](https://calibre-ebook.com) — AZW3 conversion.
+- [libmtp](https://libmtp.sourceforge.net) — MTP device communication.
+- [Noto Serif JP](https://github.com/notofonts/noto-cjk) — the outlined 栞 glyph in the app icon.
+- [Inter](https://rsms.me/inter/) — interface typography.
+
+Full component details and bundled-license locations are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Disclaimer
+
+Shiori is not affiliated with the sources or content providers accessible through extensions and hosts no manga content. Use only sources and content you are authorized to access. It is not affiliated with Amazon or Kindle.
+
+**Extensions execute third-party code with your user privileges and are not sandboxed.** Add only repositories you trust.
+
+## License
+
+Copyright 2026 Zeno de Angeli.
+
+Licensed under the [Apache License, Version 2.0](LICENSE). Third-party components, fonts, extensions, and content retain their own licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Usage and limitations
+
+1. Add a trusted extension repository, confirm trust, and install a source.
+2. Select the source/language, browse or search, open a manga, and select chapters.
+3. Choose the Kindle model, delivery route, chapters per file, margin cropping, and output folder.
+4. Optionally open **Title & cover**. The title applies to filenames and book metadata. Cover labels start off; enabling them adds editable stacked text. Templates support `{part}` and `{chapters}`. Chapter artwork is never labelled.
+5. **Preview** shows processed sample pages; **Export** writes local files. Jobs are session-only, not a persistent export history.
+
+**Send to Kindle:** export fixed-layout EPUB, then upload the saved file through Amazon's service yourself. Shiori does not send email or upload files. A Kindle cannot read an EPUB copied directly over USB. Exports target a conservative **190 MiB cap**, splitting oversized groups at chapter boundaries and warning if a single chapter remains oversized.
+
+**USB:** export AZW3/KF8 through Calibre. Availability is rechecked when selecting USB and before export. Lookup includes `PATH`, `/Applications/calibre.app`, common Linux locations, and the Calibre Flatpak. Successful conversion and cover/metadata checks do not prove fixed-layout geometry or fidelity on every Kindle. The basic 6-inch **1072×1448 Kindle** is the project's test target; other models are not device-verified.
+
+**Copy to Kindle:** copying happens only when explicitly requested, never automatically. Shiori does not delete unrelated device files or kill processes holding a device. Where available, busy-device errors identify the macOS process holding the USB interface. See [Kindle USB / MTP troubleshooting](docs/kindle-mtp-troubleshooting.md). Hardware connection behavior remains under testing.
+
+Sources can fail or rate-limit independently of Shiori. Removing an extension or repository does not guarantee deletion of all associated server/cache records.
+
+## Settings and data
 
 | Data | macOS default | Linux default |
 | --- | --- | --- |
@@ -86,19 +155,17 @@ To open this unsigned build on another Mac, copy `Shiori.app` to Applications an
 | Server data/cache | `~/Library/Application Support/Shiori/` | `$XDG_DATA_HOME/shiori/`, or `~/.local/share/shiori/` |
 | Exports | `~/Downloads/Shiori/` | `~/Downloads/Shiori/` |
 
-Shiori remembers the selected Kindle, delivery route, chapters-per-file, crop preference and output folder. Export title/cover edits are session/selection settings, not a manga library. Suwayomi separately retains installed extensions, repositories and its source/cache data. Removing a repository or extension is not a promise to erase all related cached records.
+Settings retain Kindle selection, delivery route, chapters per file, crop preference, and output folder. Title/cover edits are session/selection settings. Suwayomi separately retains repositories, extensions, and source/cache data.
 
-**Extensions execute third-party code with your user privileges and are not sandboxed.** Add only repositories you trust, and use sources/content you are authorized to access. See [third-party notices](THIRD_PARTY_NOTICES.md).
+The native package retains all JDK modules and **`bin/java`**, because Suwayomi starts a child JVM and loads extension dependencies dynamically. `app/build.gradle.kts` disables Compose 1.12.2's internal `stripNativeCommands` flag; recheck this when upgrading Compose. Runtime licenses remain in `legal/` inside the bundled runtime. Suwayomi itself is downloaded on first use.
 
-## Verification and isolated diagnostics
+The macOS bundle ID is `app.shiori.desktop`. Its verification script checks the native launcher, bundle identity, icon sizes, and runtime without opening a window or touching normal app data. Visual Dock-hover checking remains manual. Icons are generated from the shared SVG using `:app:renderAppIcons` and `:app:generateMacIcon`, under `app/build/native-icons/`.
 
-```sh
-./gradlew build
-```
+## Isolated diagnostics
 
-Tests cover export splitting, image processing, EPUB structure, custom titles/cover labels, queue/cancellation, settings, source API parsing, UI layout/interactions and device-command behavior. Hardware/network integration is not implied by a passing unit-test run.
+Unit tests cover export splitting, image processing, EPUB structure, custom title/cover labels, job queues/cancellation, settings, source parsing, UI interactions/layout, and device-command behavior. Passing unit tests does not imply hardware/network acceptance.
 
-To exercise the installed Calibre conversion and inspect generated metadata/cover:
+Installed-Calibre metadata and cover audit:
 
 ```sh
 SHIORI_CALIBRE_AUDIT=1 \
@@ -106,7 +173,7 @@ SHIORI_EXPORT_ARTIFACTS=/tmp/shiori-calibre-audit \
 ./gradlew :export:test --tests '*ExportAppearanceTest' --rerun-tasks
 ```
 
-For deterministic offscreen demo screenshots (no visible app window):
+Deterministic offscreen demo screenshots, with no visible window:
 
 ```sh
 SHIORI_DATA_DIR="$(mktemp -d)" \
@@ -115,16 +182,11 @@ SHIORI_AUDIT_SCREENSHOTS=/tmp/shiori-screenshots/audit \
 ./gradlew :app:run
 ```
 
-Useful environment variables:
-
-- `SHIORI_DATA_DIR`: override **both** application settings and server data/cache for isolation. Use a fresh directory for tests, never the normal data directory.
-- `SHIORI_SUWAYOMI_JAR`: use a compatible existing server JAR instead of downloading it.
-- `SHIORI_FAKE=1`: demo controller; no real source requests.
-- `SHIORI_SCREENSHOTS`: offscreen output directory, then exit.
-- `SHIORI_REAL_SCREENSHOTS=1`: real-source screenshot audit. **Use only with a fresh isolated data directory:** this audit adds the Keiyoushi repository and installs MangaDex if missing. It performs network requests and executes extension code.
-
-See [PROJECT_BRIEF.md](PROJECT_BRIEF.md) for product scope and [design/DESIGN.md](design/DESIGN.md) for UI conventions.
-
-## Kindle USB troubleshooting
-
-If a USB transfer reports that the Kindle is busy, Shiori identifies the process macOS reports as owning the Kindle's USB interface when available. It does not kill system or user processes. See [Kindle USB / MTP troubleshooting](docs/kindle-mtp-troubleshooting.md) for safe recovery steps.
+| Environment variable | Effect |
+| --- | --- |
+| `SHIORI_DATA_DIR` | Override settings and server data/cache together. Use a fresh directory for isolation, never normal app data. |
+| `SHIORI_SUWAYOMI_JAR` | Reuse a compatible existing server JAR instead of downloading it. |
+| `SHIORI_FAKE=1` | Demo controller, with no real source requests. |
+| `SHIORI_SCREENSHOTS` | Render offscreen screenshots to this directory, then exit. |
+| `SHIORI_AUDIT_SCREENSHOTS` | Include additional demo dialog/loading/layout renders. |
+| `SHIORI_REAL_SCREENSHOTS=1` | Real-source screenshot audit; adds Keiyoushi and installs MangaDex if missing. Requires a fresh isolated data directory and executes extension code/network requests. |

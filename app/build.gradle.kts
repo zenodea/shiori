@@ -29,7 +29,7 @@ tasks.test {
 }
 
 tasks.processResources {
-    from(rootProject.file("THIRD_PARTY_NOTICES.md")) { into("licenses") }
+    from(listOf(rootProject.file("LICENSE"), rootProject.file("THIRD_PARTY_NOTICES.md"))) { into("licenses") }
 }
 
 val renderAppIcons = tasks.register<JavaExec>("renderAppIcons") {
