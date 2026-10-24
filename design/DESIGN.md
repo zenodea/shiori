@@ -94,6 +94,14 @@ All text pairs above pass 4.5:1 contrast at their sizes. `#FFF1F5` on `#B4436A` 
 | Avatar tile | 8 | 28 |
 | Pills, search field | 999 | 40 (search) |
 
+Interaction rules (owner feedback 2026-10-24):
+- Segmented controls use one rose thumb that slides (~200ms ease) to the selected option; labels crossfade.
+- The Kindle picker menu is as wide as the field and attached below it with no gap, sharing its border and surface.
+- Stepper: the value sits centered between − and +, which get rose hover/pressed circles and a disabled look at limits.
+- Full-pane "Loading source…" appears only when switching source. Searches and Popular/Latest keep current content and show the field spinner.
+- Preview modal has a fixed max width (~880px), never full window width. No "Right-to-left order" tag.
+- Back navigation is a compact icon button in the pane header, never a standalone row.
+
 The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Selected rows are tinted, never marked with a left border.
 
 ## 6. App icon
