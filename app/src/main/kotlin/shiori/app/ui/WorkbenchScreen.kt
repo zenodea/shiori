@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
@@ -290,11 +292,11 @@ private fun SourcesPane(
                 sourceGroups.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                     EmptyHint("No sources yet", "Install a source extension to start browsing.")
                 }
-                else -> Column(
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                else -> LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    sourceGroups.forEachIndexed { index, group ->
+                    itemsIndexed(sourceGroups, key = { _, group -> "${group.name}-${group.languages.first().id}" }) { index, group ->
                         val selectedSource = group.languages.firstOrNull { it.id == state.selectedSourceId } ?: group.defaultSource
                         SourceRow(
                             group = group,
@@ -302,7 +304,8 @@ private fun SourcesPane(
                             index = index,
                             selected = group.languages.any { it.id == state.selectedSourceId },
                             iconBytes = selectedSource.iconUrl?.let(state.remoteImages::get),
-                            onLoadIcon = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                            onLoadIcon = { url, width, height -> onEvent(WorkbenchEvent.LoadRemoteImage(url, width, height, sourceIcon = true)) },
+                            onReleaseIcon = { onEvent(WorkbenchEvent.ReleaseRemoteImage(it)) },
                             onClick = { onEvent(WorkbenchEvent.SelectSource(selectedSource.id)) },
                             onSelectLanguage = { sourceId -> onEvent(WorkbenchEvent.SelectSource(sourceId)) },
                             languagePickerInitiallyExpanded = languagePickerInitiallyExpanded,
@@ -354,8 +357,9 @@ private fun SourceRow(
     activeSource: Source,
     index: Int,
     selected: Boolean,
-    iconBytes: ByteArray?,
-    onLoadIcon: (String) -> Unit,
+    iconBytes: ImageBitmap?,
+    onLoadIcon: (String, Int, Int) -> Unit,
+    onReleaseIcon: (String) -> Unit,
     onClick: () -> Unit,
     onSelectLanguage: (String) -> Unit,
     languagePickerInitiallyExpanded: Boolean,
@@ -380,6 +384,7 @@ private fun SourceRow(
             iconUrl = activeSource.iconUrl,
             iconBytes = iconBytes,
             onLoadIcon = onLoadIcon,
+            onReleaseIcon = onReleaseIcon,
         )
         WText(
             group.name,
@@ -592,7 +597,8 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                     MangaResultCard(
                         manga = manga,
                         coverBytes = manga.coverUrl?.let(state.remoteImages::get),
-                        onLoadCover = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                        onLoadCover = { url, width, height -> onEvent(WorkbenchEvent.LoadRemoteImage(url, width, height)) },
+                        onReleaseCover = { onEvent(WorkbenchEvent.ReleaseRemoteImage(it)) },
                         onClick = { onEvent(WorkbenchEvent.OpenManga(manga.id)) },
                     )
                 }
@@ -607,7 +613,13 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
 }
 
 @Composable
-private fun MangaResultCard(manga: Manga, coverBytes: ByteArray?, onLoadCover: (String) -> Unit, onClick: () -> Unit) {
+private fun MangaResultCard(
+    manga: Manga,
+    coverBytes: ImageBitmap?,
+    onLoadCover: (String, Int, Int) -> Unit,
+    onReleaseCover: (String) -> Unit,
+    onClick: () -> Unit,
+) {
     val palette = LocalShioriPalette.current
     Surface(
         modifier = Modifier
@@ -625,7 +637,7 @@ private fun MangaResultCard(manga: Manga, coverBytes: ByteArray?, onLoadCover: (
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MangaCover(manga, coverBytes, onLoadCover, compact = true)
+            MangaCover(manga, coverBytes, onLoadCover, onReleaseCover, compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 manga.author?.takeIf(String::isNotBlank)?.let { author ->
@@ -655,7 +667,8 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
             MangaCover(
                 manga = manga,
                 bytes = manga.coverUrl?.let(state.remoteImages::get),
-                onLoad = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                onLoad = { url, width, height -> onEvent(WorkbenchEvent.LoadRemoteImage(url, width, height)) },
+                onRelease = { onEvent(WorkbenchEvent.ReleaseRemoteImage(it)) },
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {

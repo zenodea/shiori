@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -50,7 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -64,7 +65,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import shiori.core.Manga
-import org.jetbrains.skia.Image as SkiaImage
 
 @Composable
 fun WText(
@@ -302,9 +302,7 @@ fun Pill(
 }
 
 @Composable
-fun rememberRemoteImageBitmap(bytes: ByteArray?): ImageBitmap? = remember(bytes) {
-    bytes?.let { runCatching { SkiaImage.makeFromEncoded(it).toComposeImageBitmap() }.getOrNull() }
-}
+fun rememberRemoteImageBitmap(image: ImageBitmap?): ImageBitmap? = remember(image) { image }
 
 @Composable
 fun AvatarTile(
@@ -313,15 +311,21 @@ fun AvatarTile(
     selected: Boolean,
     modifier: Modifier = Modifier,
     iconUrl: String? = null,
-    iconBytes: ByteArray? = null,
-    onLoadIcon: (String) -> Unit = {},
+    iconBytes: ImageBitmap? = null,
+    onLoadIcon: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onReleaseIcon: (String) -> Unit = {},
 ) {
     val palette = LocalShioriPalette.current
     val base = palette.avatarTiles[index % palette.avatarTiles.size]
     val letterColor = palette.avatarLetters[index % palette.avatarLetters.size]
     val bitmap = rememberRemoteImageBitmap(iconBytes)
+    val targetSizePx = with(LocalDensity.current) { 28.dp.roundToPx() * 2 }
     LaunchedEffect(iconUrl) {
-        if (iconBytes == null && !iconUrl.isNullOrBlank()) onLoadIcon(iconUrl)
+        iconUrl?.takeIf(String::isNotBlank)?.let { onLoadIcon(it, targetSizePx, targetSizePx) }
+    }
+    DisposableEffect(iconUrl) {
+        val url = iconUrl?.takeIf(String::isNotBlank)
+        onDispose { url?.let(onReleaseIcon) }
     }
     Box(
         modifier = modifier
@@ -346,14 +350,21 @@ fun AvatarTile(
 @Composable
 fun MangaCover(
     manga: Manga,
-    bytes: ByteArray?,
-    onLoad: (String) -> Unit,
+    bytes: ImageBitmap?,
+    onLoad: (String, Int, Int) -> Unit,
+    onRelease: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
     val bitmap = rememberRemoteImageBitmap(bytes)
+    val targetWidthPx = with(LocalDensity.current) { (if (compact) 58.dp else 88.dp).roundToPx() * 2 }
+    val targetHeightPx = with(LocalDensity.current) { (if (compact) 80.dp else 124.dp).roundToPx() * 2 }
     LaunchedEffect(manga.coverUrl) {
-        manga.coverUrl?.takeIf(String::isNotBlank)?.let { url -> if (bytes == null) onLoad(url) }
+        manga.coverUrl?.takeIf(String::isNotBlank)?.let { onLoad(it, targetWidthPx, targetHeightPx) }
+    }
+    DisposableEffect(manga.coverUrl) {
+        val url = manga.coverUrl?.takeIf(String::isNotBlank)
+        onDispose { url?.let(onRelease) }
     }
     if (bitmap == null) {
         FakeCover(manga, modifier, compact)

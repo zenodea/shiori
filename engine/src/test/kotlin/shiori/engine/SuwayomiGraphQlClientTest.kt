@@ -82,6 +82,42 @@ class SuwayomiGraphQlClientTest {
     }
 
     @Test
+    fun coverQualityPreferenceIsLoweredOnceWhileStillAtItsDefault() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"source":{"preferences":[{"key":"thumbnailQuality_en","title":"Cover quality","currentValue":"","default":"","entries":["Original","Medium","Low"],"entryValues":["",".512.jpg",".256.jpg"]}]}}}""",
+            ),
+        )
+        server.enqueue(MockResponse().setBody("""{"data":{"updateSourcePreference":{"clientMutationId":null}}}"""))
+
+        client.initializeLowQualityCoverPreference("2499283573021220255")
+        client.initializeLowQualityCoverPreference("2499283573021220255")
+
+        val preferenceRequest = server.takeRequest().body.readUtf8()
+        assertTrue(preferenceRequest.contains("SourcePreferences"))
+        assertTrue(preferenceRequest.contains("2499283573021220255"))
+        val updateRequest = server.takeRequest().body.readUtf8()
+        assertTrue(updateRequest.contains("UpdateSourcePreference"))
+        assertTrue(updateRequest.contains("\"position\":0"))
+        assertTrue(updateRequest.contains("\"listState\":\".256.jpg\""))
+        assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun coverQualityPreferencePreservesValueCustomizedFromDefault() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":{"source":{"preferences":[{"key":"thumbnailQuality_en","title":"Cover quality","currentValue":".512.jpg","default":"","entries":["Original","Medium","Low"],"entryValues":["",".512.jpg",".256.jpg"]}]}}}""",
+            ),
+        )
+
+        client.initializeLowQualityCoverPreference("2499283573021220255")
+
+        assertTrue(server.takeRequest().body.readUtf8().contains("SourcePreferences"))
+        assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
     fun sourceBrowseOperationsPreservePaginationAndMapManga() = runBlocking {
         enqueue("sources.json")
         enqueue("search-bleach.json")
