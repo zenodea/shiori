@@ -462,7 +462,7 @@ private fun SourceLanguageSelector(
     val multiple = languages.size > 1
     val fieldShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = if (expanded && multiple) 0.dp else 10.dp, bottomEnd = if (expanded && multiple) 0.dp else 10.dp)
     val fieldText = if (selected && !expanded) palette.onAccent else palette.text
-    val fieldWidth = 64.dp // Same compact hit area for every source.
+    val fieldWidth = 56.dp // Code, chevron/check and compact padding; identical field/menu width.
     Box(
         Modifier.width(fieldWidth).height(44.dp)
             .clip(RoundedCornerShape(10.dp))
@@ -478,7 +478,7 @@ private fun SourceLanguageSelector(
             border = if (selected && !expanded) null else androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -525,12 +525,12 @@ private fun SourceLanguageSelector(
                                         this.selected = isActive
                                         contentDescription = language.displayLanguageLabel()
                                     },
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 WText(
                                     language.compactLanguageCode(),
-                                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                                    modifier = Modifier.weight(1f).padding(start = 2.dp),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.text,
                                     maxLines = 1,
@@ -750,7 +750,7 @@ private fun MangaResultCard(
         ) {
             Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     MangaCover(manga, coverBytes, onLoadCover, onReleaseCover, compact = false)
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         manga.knownAuthor()?.let { author ->
                             WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

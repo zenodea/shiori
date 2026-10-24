@@ -110,7 +110,7 @@ class BrowsingInteractionTest {
                 val firstSize = sizes.first()
                 repeat(6) { scene.render(100_000_000L + it * 100_000_000L).close() }
                 assertTrue(sizes.all { it == firstSize }, "$theme $menu first-frame size changed: $sizes")
-                assertEquals(when (menu) { "language" -> 64; "kindle" -> 296; else -> 360 }, firstSize.width)
+                assertEquals(when (menu) { "language" -> 56; "kindle" -> 296; else -> 360 }, firstSize.width)
                 assertEquals(when (menu) { "language" -> 116; "kindle" -> 360; "exports-full" -> 460; else -> 87 }, firstSize.height)
             } finally { scene.close() }
         }
