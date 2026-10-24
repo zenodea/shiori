@@ -101,6 +101,8 @@ Interaction rules (owner feedback 2026-10-24):
 - Full-pane "Loading source…" appears only when switching source. Searches and Popular/Latest keep current content and show the field spinner.
 - Preview modal has a fixed max width (~880px), never full window width. No "Right-to-left order" tag.
 - Back navigation is a compact icon button in the pane header, never a standalone row.
+- Exports run as background jobs: the progress dialog can be closed without cancelling, up to 2 run at once and the rest queue. A top-bar "Exports" button (left of settings) shows a count/progress badge and opens an attached popover listing jobs (progress, Cancel, Show in folder, dismiss). Jobs live in memory only; no export history.
+- Source avatars show the extension's real icon; the letter tile is only the placeholder/fallback.
 
 The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Selected rows are tinted, never marked with a left border.
 
