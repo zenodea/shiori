@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -46,13 +47,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
@@ -68,9 +73,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import java.math.BigDecimal
 import shiori.app.fake.FakeWorkbenchStateHolder
 import shiori.core.Chapter
@@ -792,10 +800,11 @@ private fun StepperButton(
 @Composable
 private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, initiallyExpanded: Boolean = false) {
     val palette = LocalShioriPalette.current
+    val density = LocalDensity.current
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         WText("Kindle", style = MaterialTheme.typography.labelLarge, color = palette.text)
-        Column(Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fieldShape = RoundedCornerShape(
                 topStart = 12.dp,
                 topEnd = 12.dp,
@@ -808,13 +817,29 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                 bottomEnd = 12.dp,
                 bottomStart = 12.dp,
             )
+            val fieldInteractionSource = remember { MutableInteractionSource() }
+            val fieldHovered by fieldInteractionSource.collectIsHoveredAsState()
+            val fieldPressed by fieldInteractionSource.collectIsPressedAsState()
+            LaunchedEffect(initiallyExpanded, fieldInteractionSource) {
+                if (initiallyExpanded) fieldInteractionSource.emit(HoverInteraction.Enter())
+            }
+            val fieldColor = when {
+                fieldPressed -> palette.accent.copy(alpha = 0.12f)
+                fieldHovered -> palette.raised
+                else -> palette.surface
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .clickable(role = Role.Button) { expanded = !expanded },
+                    .clip(fieldShape)
+                    .clickable(
+                        interactionSource = fieldInteractionSource,
+                        indication = null,
+                        role = Role.Button,
+                    ) { expanded = !expanded },
                 shape = fieldShape,
-                color = palette.surface,
+                color = fieldColor,
                 border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
             ) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -823,39 +848,49 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                 }
             }
             if (expanded) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().offset(y = (-1).dp).heightIn(max = 360.dp),
-                    shape = menuShape,
-                    color = palette.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
-                    shadowElevation = 8.dp,
+                Popup(
+                    alignment = Alignment.TopStart,
+                    offset = IntOffset(0, with(density) { 44.dp.roundToPx() - 1 }),
+                    onDismissRequest = { expanded = false },
+                    properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
                 ) {
-                    Column(
+                    val shadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.45f) else palette.text.copy(alpha = 0.12f)
+                    Surface(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 4.dp),
+                            .width(maxWidth)
+                            .shadow(if (palette.isDark) 28.dp else 24.dp, menuShape, ambientColor = shadowColor, spotColor = shadowColor)
+                            .heightIn(max = 360.dp),
+                        shape = menuShape,
+                        color = palette.surface,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
                     ) {
-                        KindlePresets.all.groupBy { it.family }.forEach { (family, models) ->
-                            DropdownMenuItem(
-                                text = { WText(family, style = MaterialTheme.typography.labelLarge, color = palette.textMuted) },
-                                onClick = {},
-                                enabled = false,
-                            )
-                            models.forEach { model ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 360.dp)
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 4.dp),
+                        ) {
+                            KindlePresets.all.groupBy { it.family }.forEach { (family, models) ->
                                 DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            WText(model.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text)
-                                            if (model.id == "kindle-2024") Pill("Default", background = palette.pillTint, color = palette.pillTintText)
-                                        }
-                                    },
-                                    onClick = {
-                                        onSelect(model.id)
-                                        expanded = false
-                                    },
+                                    text = { WText(family, style = MaterialTheme.typography.labelLarge, color = palette.textMuted) },
+                                    onClick = {},
+                                    enabled = false,
                                 )
+                                models.forEach { model ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                WText(model.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text)
+                                                if (model.id == "kindle-2024") Pill("Default", background = palette.pillTint, color = palette.pillTintText)
+                                            }
+                                        },
+                                        onClick = {
+                                            onSelect(model.id)
+                                            expanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
