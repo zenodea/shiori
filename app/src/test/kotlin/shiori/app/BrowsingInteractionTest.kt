@@ -51,11 +51,14 @@ class BrowsingInteractionTest {
             }
             try {
                 val before = snapshot(scene, 0)
-                click(30f)
+                click(55f)
                 val focused = snapshot(scene, 100_000_000L)
                 assertTrue((18..100).any { x -> (12..30).any { y -> before.getRGB(x, y) != focused.getRGB(x, y) } }, "Placeholder must disappear immediately on focus")
                 val surface = if (dark) 0xFF21161A.toInt() else 0xFFFFFAFB.toInt()
-                assertTrue((24..110).all { x -> (12..30).all { y -> focused.getRGB(x, y) == surface } }, "No placeholder behind caret")
+                assertTrue((46..135).all { x -> (12..30).all { y -> focused.getRGB(x, y) == surface } }, "Text starts after the icon; no placeholder behind caret")
+                val iconPixels = (14..31).flatMap { x -> (13..30).filter { y -> focused.getRGB(x, y) != surface }.map { y -> x to y } }
+                assertTrue(iconPixels.size > 30, "Magnifying glass is visible in the centered 18px slot")
+                for ((x, y) in iconPixels) assertEquals(before.getRGB(x, y), focused.getRGB(x, y), "Search icon stays visible on focus")
                 query = "Manga"
                 scene.render(200_000_000L).close()
                 key(AwtKeyEvent.VK_ENTER)

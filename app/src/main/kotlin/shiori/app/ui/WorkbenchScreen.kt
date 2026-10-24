@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -262,6 +263,11 @@ internal fun SearchPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Canvas(Modifier.size(18.dp)) {
+            val unit = size.width / 18f
+            drawCircle(palette.textMuted, radius = 5.5f * unit, center = Offset(7.5f, 7.5f) * unit, style = Stroke(1.7f * unit))
+            drawLine(palette.textMuted, Offset(11.5f, 11.5f) * unit, Offset(16f, 16f) * unit, strokeWidth = 1.7f * unit, cap = StrokeCap.Round)
+        }
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
