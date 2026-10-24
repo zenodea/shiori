@@ -38,6 +38,7 @@ class KindleCopier(
         when (device) {
             is KindleDevice.MassStorage -> copyToMassStorage(device, files, onProgress)
             is KindleDevice.Mtp -> copyToMtp(device, files, onProgress)
+            is KindleDevice.MtpHeld -> device.session.send(files, onProgress)
         }
     }
 

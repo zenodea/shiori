@@ -92,6 +92,7 @@ class KindleDeviceTransferCoordinatorTest {
             scope = scope,
             detector = detector,
             copier = KindleCopier(runner, MtpDeviceHolderDetector(HostPlatform.OTHER, runner)),
+            heldSessionFactory = { null },
             onDeviceStatus = {},
             onCopyState = { _, state ->
                 when (state?.status) {
@@ -178,6 +179,7 @@ class KindleDeviceTransferCoordinatorTest {
                 commandRunner = runner,
             ),
             copier = KindleCopier(runner, MtpDeviceHolderDetector(HostPlatform.OTHER, runner)),
+            heldSessionFactory = { null },
             onDeviceStatus = { detected.complete(it) },
             onCopyState = { _, state -> if (state?.status == KindleCopyStatus.COMPLETE) copied.complete(Unit) },
         )

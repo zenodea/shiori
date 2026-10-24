@@ -1,5 +1,11 @@
 # Kindle USB / MTP troubleshooting
 
+## Why the Kindle drops out of "Connected to computer"
+
+A Kindle Scribe (and other MTP Kindles) leaves USB mode as soon as an MTP session closes, and a session opened in the first moment after it enumerates fails and makes libmtp reset the device. Shiori therefore waits until the Kindle has been on the bus for about 3 seconds, opens one session and keeps it open, checking storage every 5 seconds. The Kindle stays on "Connected to computer" while Shiori is open. Press **Eject** in the Export pane to let it go back to normal; Shiori does not grab it again until you unplug it. Quitting Shiori also releases it.
+
+Short-lived tools that open and close a session (`mtp-detect`, `mtp-folders`, or another app polling the device) will make the Kindle leave USB mode. Run only one MTP app at a time.
+
 Shiori only checks who owns the USB interface after libmtp reports the Kindle as busy. On macOS it reads the interface's `UsbExclusiveOwner` from IOKit; it does not guess from which apps happen to be running, and it never terminates a process.
 
 ## If Shiori names a holder

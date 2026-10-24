@@ -225,6 +225,8 @@ sealed interface WorkbenchEvent {
     data object CloseExportProgress : WorkbenchEvent
     data object ToggleExportsPopover : WorkbenchEvent
     data object RefreshKindleDevice : WorkbenchEvent
+    data object EjectKindle : WorkbenchEvent
+    data object RetryKindleConnection : WorkbenchEvent
     data class CopyJobToKindle(val jobId: String) : WorkbenchEvent
     data class CancelKindleCopy(val jobId: String) : WorkbenchEvent
     data class OpenExportJobDialog(val jobId: String) : WorkbenchEvent

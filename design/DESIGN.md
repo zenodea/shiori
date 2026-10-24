@@ -140,6 +140,7 @@ Interaction rules (owner feedback 2026-10-24):
 - The Source extensions dialog has a fixed height (~600px, or the window height minus margins if smaller). While extensions load it shows skeleton rows in the list area; filters and search stay visible.
 - Search field: the placeholder disappears as soon as the field is focused, the caret starts at the left padding, a clear (×) button appears when there is text, Esc clears and Enter searches.
 - When a Kindle is plugged in over USB, the Export pane shows a small "Kindle connected · <name>" line, and finished exports get a "Copy to Kindle" button with per-file progress. Copying happens only on click.
+- MTP Kindles: Shiori opens one session about 3s after the Kindle settles on the bus and keeps it open, so the Kindle stays on "Connected to computer". The session closes only on Eject, unplug or quit; closing it makes the Kindle leave USB mode. The "Kindle connected" line has an "Eject" text button at its right end (rose; `#FFCAD4` in dark). After Eject the line reads "Kindle ejected" and Shiori does not grab the Kindle again until it is unplugged. A failed open is never retried on a timer, because libmtp resets the device; "Check again" allows one more attempt.
 
 The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Selected rows are tinted, never marked with a left border.
 

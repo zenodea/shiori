@@ -50,7 +50,7 @@ class ExportResultsUiTest {
                     events.clear()
                     click(scene, 478f, 26f)
                     val expected = when (name) {
-                        "disconnected", "busy", "missing-tools" -> WorkbenchEvent.RefreshKindleDevice
+                        "disconnected", "busy", "missing-tools" -> WorkbenchEvent.RetryKindleConnection
                         "copying" -> WorkbenchEvent.CancelKindleCopy(job.id)
                         "copied" -> null
                         else -> WorkbenchEvent.CopyJobToKindle(job.id)

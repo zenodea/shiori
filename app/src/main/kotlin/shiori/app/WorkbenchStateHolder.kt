@@ -292,6 +292,8 @@ class WorkbenchStateHolder internal constructor(
             WorkbenchEvent.RunExportInBackground, WorkbenchEvent.CloseExportProgress -> hideExportProgress()
             WorkbenchEvent.ToggleExportsPopover -> _state.update { it.copy(showExportsPopover = !it.showExportsPopover) }
             WorkbenchEvent.RefreshKindleDevice -> kindleTransferCoordinator.refresh()
+            WorkbenchEvent.EjectKindle -> kindleTransferCoordinator.eject()
+            WorkbenchEvent.RetryKindleConnection -> kindleTransferCoordinator.retryConnection()
             is WorkbenchEvent.CopyJobToKindle -> {
                 val job = exportJobManager.jobs.value.firstOrNull { it.id == event.jobId }
                 if (job != null) kindleTransferCoordinator.copy(job, _state.value.kindleDeviceStatus)

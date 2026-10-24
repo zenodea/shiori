@@ -95,7 +95,7 @@ internal fun GroupedExportPane(
                             SegmentedOption("USB cable", state.route == ExportRoute.USB, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.USB)) }, Modifier.weight(1f))
                         }
                         WText(if (state.route == ExportRoute.SEND_TO_KINDLE) "EPUB for Send to Kindle." else "AZW3 files for USB transfer.", style = smallText, color = palette.textMuted)
-                        KindleConnectionStatusLine(state.kindleDeviceStatus)
+                        KindleConnectionStatusLine(state.kindleDeviceStatus) { onEvent(WorkbenchEvent.EjectKindle) }
                         if (help != null) WText(help, style = smallText, color = palette.pillStatusText)
                     }
                     ExportSection("Pages") {

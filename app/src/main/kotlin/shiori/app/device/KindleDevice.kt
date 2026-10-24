@@ -17,6 +17,15 @@ sealed interface KindleDevice {
         val documentsFolderId: String,
         val tools: MtpCliTools,
     ) : KindleDevice
+
+    /** A Kindle whose MTP session Shiori keeps open; copies go through that session. */
+    class MtpHeld internal constructor(
+        override val name: String,
+        internal val session: HeldMtpSession,
+    ) : KindleDevice {
+        override fun equals(other: Any?): Boolean = other is MtpHeld && other.name == name && other.session === session
+        override fun hashCode(): Int = name.hashCode()
+    }
 }
 
 sealed interface KindleDeviceStatus {
@@ -90,7 +99,7 @@ class KindleDeviceDetector(
     private suspend fun busyStatus(deviceName: String): KindleDeviceStatus.Unavailable =
         KindleDeviceStatus.Unavailable(deviceBusyMessage(holderDetector.findHolder(deviceName)))
 
-    private fun findMassStorageDevice(): KindleDevice.MassStorage? {
+    internal fun findMassStorageDevice(): KindleDevice.MassStorage? {
         val roots = when (platform) {
             HostPlatform.MACOS -> listOf(volumesDirectory)
             HostPlatform.LINUX -> listOf(mediaDirectory.resolve(username), runMediaDirectory.resolve(username))

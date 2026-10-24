@@ -108,7 +108,7 @@ internal fun KindleResultStrip(job: ExportJobUiState, status: KindleDeviceStatus
         presentation.action?.let { action ->
             ExportAction(action, {
                 onEvent(when (action) {
-                    "Check again" -> WorkbenchEvent.RefreshKindleDevice
+                    "Check again" -> WorkbenchEvent.RetryKindleConnection
                     "Cancel" -> WorkbenchEvent.CancelKindleCopy(job.id)
                     else -> WorkbenchEvent.CopyJobToKindle(job.id)
                 })

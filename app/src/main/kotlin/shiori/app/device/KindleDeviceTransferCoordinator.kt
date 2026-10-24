@@ -22,13 +22,22 @@ internal class KindleDeviceTransferCoordinator(
     private val copier: KindleCopier = KindleCopier(),
     private val onDeviceStatus: (KindleDeviceStatus) -> Unit,
     private val onCopyState: (String, KindleCopyUiState?) -> Unit,
+    heldSessionFactory: ((KindleDeviceStatus) -> Unit) -> HeldMtpSession? = { onStatus ->
+        LibMtp.load()?.let { native ->
+            HeldMtpSession(native, { HeldMtpSession.amazonDeviceOnUsb() }, onStatus, massStorage = { detector.findMassStorageDevice() })
+        }
+    },
 ) {
     private val lifecycleLock = Any()
+    /** When libmtp loads in-process, one held session replaces the short-lived CLI checks. */
+    private val heldSession: HeldMtpSession? = heldSessionFactory(onDeviceStatus)?.also(HeldMtpSession::start)
     private val copyJobs = ConcurrentHashMap<String, Job>()
     private val forgottenJobs = ConcurrentHashMap.newKeySet<String>()
     private var detectionJob: Job? = null
 
+    /** Background polling; a held session watches the bus itself, so this only drives the CLI fallback. */
     fun refresh() {
+        if (heldSession != null) return
         val runner = synchronized(lifecycleLock) {
             if (copyJobs.values.any { !it.isCompleted }) return
             if (detectionJob?.isCompleted == false) return
@@ -79,6 +88,7 @@ internal class KindleDeviceTransferCoordinator(
                     detectionToDrain?.cancelAndJoin()
 
                     val device = (deviceStatus as? KindleDeviceStatus.Connected)?.device
+                        ?: heldSession?.let { throw KindleCopyException(HeldMtpSession.NOT_CONNECTED_MESSAGE) }
                         ?: withContext(Dispatchers.IO) {
                             detector.detect().also(onDeviceStatus)
                         }.let { refreshedStatus ->
@@ -133,6 +143,16 @@ internal class KindleDeviceTransferCoordinator(
         runner.start()
     }
 
+    /** "Check again": allows one more open attempt after a failure. */
+    fun retryConnection() {
+        heldSession?.retry() ?: refresh()
+    }
+
+    /** Releases the held session so the Kindle leaves "Connected to computer". */
+    fun eject() {
+        heldSession?.eject()
+    }
+
     fun cancel(jobId: String) {
         copyJobs[jobId]?.cancel()
     }
@@ -154,5 +174,6 @@ internal class KindleDeviceTransferCoordinator(
             copyJobs.values.forEach(Job::cancel)
             copyJobs.clear()
         }
+        heldSession?.close()
     }
 }

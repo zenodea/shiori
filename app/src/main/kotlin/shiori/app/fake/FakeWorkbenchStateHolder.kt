@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import shiori.app.ExportJobManager
 import shiori.app.device.KindleDevice
+import shiori.app.device.HeldMtpSession
 import shiori.app.device.KindleDeviceStatus
 import shiori.app.ui.BrowseMode
 import shiori.app.ui.ExportJobUiState
@@ -207,6 +208,8 @@ class FakeWorkbenchStateHolder(
             WorkbenchEvent.RefreshKindleDevice -> _state.update {
                 it.copy(kindleDeviceStatus = KindleDeviceStatus.Connected(KindleDevice.MassStorage("Demo Kindle", Path.of("/demo/Kindle/documents"))))
             }
+            WorkbenchEvent.RetryKindleConnection -> onEvent(WorkbenchEvent.RefreshKindleDevice)
+            WorkbenchEvent.EjectKindle -> _state.update { it.copy(kindleDeviceStatus = KindleDeviceStatus.Unavailable(HeldMtpSession.EJECTED_MESSAGE)) }
             is WorkbenchEvent.CopyJobToKindle -> startDemoKindleCopy(event.jobId)
             is WorkbenchEvent.CancelKindleCopy -> demoKindleCopyJobs[event.jobId]?.cancel()
             is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
