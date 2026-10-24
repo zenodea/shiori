@@ -28,6 +28,7 @@ import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchUiState
 import shiori.core.Chapter
 import shiori.core.ExportPlan
+import shiori.core.ExportRoute
 import shiori.core.ExportRequest
 import shiori.core.Exporter
 import shiori.core.KindlePresets
@@ -109,6 +110,15 @@ class WorkbenchStateHolder internal constructor(
         },
     )
 
+    private val calibreAvailability = CalibreAvailability(calibre::isAvailable) { status ->
+        _state.update {
+            it.copy(
+                calibreAvailable = status is CalibreStatus.Available,
+                calibreHelpText = (status as? CalibreStatus.NotInstalled)?.helpText,
+            )
+        }
+    }
+    private var exportPreflightJob: Job? = null
     private var startupJob: Job? = null
     private var requestJob: Job? = null
     private var searchJob: Job? = null
@@ -158,15 +168,7 @@ class WorkbenchStateHolder internal constructor(
                 }
             }
         }
-        scope.launch {
-            val status = withContext(Dispatchers.IO) { calibre.isAvailable() }
-            _state.update {
-                it.copy(
-                    calibreAvailable = status is CalibreStatus.Available,
-                    calibreHelpText = (status as? CalibreStatus.NotInstalled)?.helpText,
-                )
-            }
-        }
+        scope.launch { calibreAvailability.refresh() }
         startEngine()
     }
 
@@ -211,7 +213,10 @@ class WorkbenchStateHolder internal constructor(
                 updateSettings { copy(cropPageMargins = event.enabled) }
                 if (_state.value.showPreview) openPreview()
             }
-            is WorkbenchEvent.SetRoute -> updateSettings { copy(route = event.route) }
+            is WorkbenchEvent.SetRoute -> {
+                updateSettings { copy(route = event.route) }
+                if (event.route == ExportRoute.USB) scope.launch { calibreAvailability.refresh() }
+            }
             is WorkbenchEvent.SetKindleModel -> KindlePresets.all.firstOrNull { it.id == event.modelId }?.let { model ->
                 updateSettings { copy(kindleModel = model) }
                 if (_state.value.showPreview) openPreview()
@@ -711,6 +716,7 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private fun startExport() {
+        if (exportPreflightJob?.isActive == true) return
         val snapshot = _state.value
         val manga = snapshot.selectedManga ?: return
         val chapters = snapshot.chapters
@@ -731,11 +737,24 @@ class WorkbenchStateHolder internal constructor(
             kindleModel = snapshot.kindleModel,
             cropPageMargins = snapshot.cropPageMargins,
         )
-        val queuedJob = exportJobManager.enqueue(request)
-        _state.update { current ->
-            val latest = exportJobManager.jobs.value.firstOrNull { it.id == queuedJob.id } ?: queuedJob
-            current.copy(showExportProgress = true, activeExportJobId = queuedJob.id, showExportsPopover = false)
-                .withExportJob(latest)
+        exportPreflightJob = scope.launch {
+            if (!calibreAvailability.canExport(request.route)) {
+                _state.update {
+                    it.copy(
+                        showExportProgress = true,
+                        activeExportJobId = null,
+                        exportStatus = ExportUiStatus.FAILED,
+                        exportError = it.calibreHelpText ?: "USB export requires Calibre. Install it, or use Send to Kindle.",
+                    )
+                }
+                return@launch
+            }
+            val queuedJob = exportJobManager.enqueue(request)
+            _state.update { current ->
+                val latest = exportJobManager.jobs.value.firstOrNull { it.id == queuedJob.id } ?: queuedJob
+                current.copy(showExportProgress = true, activeExportJobId = queuedJob.id, showExportsPopover = false)
+                    .withExportJob(latest)
+            }
         }
     }
 
