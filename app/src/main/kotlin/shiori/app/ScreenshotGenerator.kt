@@ -1,5 +1,8 @@
 package shiori.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -228,6 +231,25 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             }
             render(browse.copy(showCloseWithExportsWarning = true), 1280, 820, File(audit, "exports-quit-warning-${theme.name.lowercase()}.png"))
             render(browse.copy(showSettings = true), 1280, 820, File(audit, "settings-${theme.name.lowercase()}.png"))
+            listOf(740, 560).forEach { paneHeight ->
+                val exportState = state(theme, showManga = true).copy(
+                    chaptersPerFile = 1,
+                    outputDirectory = "~/Documents/Manga exports/Series with a very long title/Volumes/Ready for my Kindle",
+                )
+                val paneScene = ImageComposeScene(width = 320, height = paneHeight, density = Density(1f)) {
+                    shiori.app.ui.ShioriTheme(darkTheme = theme == ThemePreference.DARK) {
+                        shiori.app.ui.GroupedExportPane(exportState, {}, Modifier.fillMaxSize().background(shiori.app.ui.LocalShioriPalette.current.bg))
+                    }
+                }
+                try {
+                    paneScene.render(0L).close()
+                    paneScene.render(500_000_000L).use { image ->
+                        image.encodeToData(EncodedImageFormat.PNG)?.use { data ->
+                            File(audit, "export-grouped-$paneHeight-${theme.name.lowercase()}.png").writeBytes(data.bytes)
+                        }
+                    }
+                } finally { paneScene.close() }
+            }
             val catalog = browse.copy(
                 showRepositoryManager = true,
                 extensions = List(140) { index -> extensions.first().copy(id = "audit-$index", name = "Source ${index + 1}", status = ExtensionStatus.AVAILABLE) },

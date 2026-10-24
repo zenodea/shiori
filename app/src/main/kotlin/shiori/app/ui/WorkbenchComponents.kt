@@ -305,6 +305,8 @@ fun SegmentedTrack(
     selectedIndex: Int,
     optionCount: Int,
     modifier: Modifier = Modifier,
+    trackColor: Color = LocalShioriPalette.current.sunken,
+    height: Dp = 48.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val palette = LocalShioriPalette.current
@@ -312,9 +314,9 @@ fun SegmentedTrack(
     BoxWithConstraints(
         modifier = modifier
             .controlShadow(palette, RoundedCornerShape(12.dp))
-            .height(48.dp)
+            .height(height)
             .clip(RoundedCornerShape(12.dp))
-            .background(palette.sunken)
+            .background(trackColor)
             .padding(4.dp),
     ) {
         val thumbWidth = (maxWidth - 2.dp * (count - 1)) / count

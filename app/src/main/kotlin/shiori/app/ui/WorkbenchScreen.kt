@@ -520,7 +520,7 @@ private fun Source.displayLanguageLabel(): String {
     return if (languageName.isBlank() || languageName.equals("und", ignoreCase = true)) code else "$languageName ($code)"
 }
 
-private fun displayOutputPath(path: String): String {
+internal fun displayOutputPath(path: String): String {
     val normalized = path.replace('\\', '/')
     val home = System.getProperty("user.home", "").replace('\\', '/').trimEnd('/')
     return when {
@@ -880,153 +880,11 @@ private fun ExportPane(
     modifier: Modifier = Modifier,
     kindlePickerInitiallyExpanded: Boolean = false,
 ) {
-    val palette = LocalShioriPalette.current
-    val selected = remember(state.chapters, state.selectedChapterIds) {
-        state.chapters.filter { it.id in state.selectedChapterIds }
-    }
-    val parts = remember(selected, state.chaptersPerFile) {
-        if (selected.isEmpty()) emptyList() else ExportPlan.planParts(selected, state.chaptersPerFile)
-    }
-    val exportScrollState = rememberScrollState()
-    Box(modifier) {
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(exportScrollState).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WText("Export", style = MaterialTheme.typography.titleMedium, color = palette.text)
-            Spacer(Modifier.weight(1f))
-            WText("${parts.size} ${if (parts.size == 1) "file" else "files"}", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-        }
-        KindleConnectionStatusLine(state.kindleDeviceStatus)
-        KindlePicker(
-            state.kindleModel,
-            onSelect = { onEvent(WorkbenchEvent.SetKindleModel(it)) },
-            initiallyExpanded = kindlePickerInitiallyExpanded,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            WText("Sending", style = MaterialTheme.typography.labelLarge, color = palette.text)
-            SegmentedTrack(
-                selectedIndex = if (state.route == ExportRoute.SEND_TO_KINDLE) 0 else 1,
-                optionCount = 2,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                SegmentedOption("Send to Kindle", state.route == ExportRoute.SEND_TO_KINDLE, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.SEND_TO_KINDLE)) }, Modifier.weight(1f))
-                SegmentedOption("USB cable", state.route == ExportRoute.USB, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.USB)) }, Modifier.weight(1f))
-            }
-            WText(
-                if (state.route == ExportRoute.SEND_TO_KINDLE) "Creates EPUB files to upload with Send to Kindle."
-                else "Makes Kindle files you copy straight onto the device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textMuted,
-                maxLines = 2,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .controlShadow(palette, RoundedCornerShape(12.dp))
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.raised)
-                .clickable { onEvent(WorkbenchEvent.SetCropPageMargins(!state.cropPageMargins)) }
-                .padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CheckControl(
-                checked = state.cropPageMargins,
-                onCheckedChange = { onEvent(WorkbenchEvent.SetCropPageMargins(it)) },
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                WText("Crop page margins", style = MaterialTheme.typography.labelLarge, color = palette.text)
-                WText("Trim uniform white or black scan borders", style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2)
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WText("Chapters per file", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = palette.text)
-            StepperButton(
-                label = "−",
-                description = "Decrease chapters per file",
-                enabled = state.chaptersPerFile > 1,
-                onClick = { onEvent(WorkbenchEvent.SetChaptersPerFile(state.chaptersPerFile - 1)) },
-            )
-            Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
-                WText(state.chaptersPerFile.toString(), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = palette.text, maxLines = 1)
-            }
-            StepperButton(
-                label = "+",
-                description = "Increase chapters per file",
-                enabled = state.chaptersPerFile < Int.MAX_VALUE,
-                onClick = { onEvent(WorkbenchEvent.SetChaptersPerFile(state.chaptersPerFile + 1)) },
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WText("Output folder", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = palette.text)
-                SecondaryButton("Choose…", { onEvent(WorkbenchEvent.ChooseOutputFolder) }, height = 44.dp)
-            }
-            SelectionContainer {
-                WText(
-                    displayOutputPath(state.outputDirectory),
-                    modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.text2,
-                )
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            WText("Files to create", style = MaterialTheme.typography.labelLarge, color = palette.text)
-            val filesScrollState = rememberScrollState()
-            InsetGroup(modifier = Modifier.fillMaxWidth().heightIn(max = 174.dp)) {
-                Box(Modifier.fillMaxWidth().heightIn(max = 174.dp)) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(filesScrollState).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (parts.isEmpty()) {
-                        WText("Select chapters to preview files.", Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                    } else {
-                        parts.forEach { part ->
-                            val estimatedMb = part.chapters.sumOf { it.pageCount ?: 20 } * 350_000L
-                            Row(
-                                modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).background(palette.raised).padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                WText("▤", style = MaterialTheme.typography.labelLarge, color = palette.accent)
-                                WText(part.label.substringBefore(" · "), style = MaterialTheme.typography.labelLarge, color = palette.text, maxLines = 1)
-                                WText(part.label.substringAfter(" · "), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
-                                Spacer(Modifier.weight(1f))
-                                WText("~${"%.1f".format(estimatedMb / (1024.0 * 1024.0))} MB", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted, maxLines = 1)
-                            }
-                        }
-                    }
-                    }
-                    VerticalOverflowFades(filesScrollState.canScrollBackward, filesScrollState.canScrollForward, palette.sunken, Modifier.fillMaxSize(), fadeSize = 16.dp)
-                }
-            }
-        }
-        if (state.route == ExportRoute.USB && !state.calibreAvailable) {
-            WText(
-                state.calibreHelpText ?: "Calibre’s ebook-convert is required for USB export. Install Calibre, or choose Send to Kindle for EPUB.",
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.pillStatus).padding(10.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.pillStatusText,
-            )
-        }
-        Spacer(Modifier.weight(1f, fill = false))
-        SecondaryButton("Preview pages", { onEvent(WorkbenchEvent.OpenPreview) }, Modifier.fillMaxWidth(), height = 46.dp)
-        PrimaryButton(
-            text = if (state.route == ExportRoute.SEND_TO_KINDLE) "Export for Send to Kindle" else "Export for USB",
-            onClick = { onEvent(WorkbenchEvent.StartExport) },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = selected.isNotEmpty() && (state.route != ExportRoute.USB || state.calibreAvailable),
-            height = 50.dp,
-        )
-            }
-            VerticalOverflowFades(exportScrollState.canScrollBackward, exportScrollState.canScrollForward, palette.bg, Modifier.fillMaxSize())
-        }
-    }
+    GroupedExportPane(state, onEvent, modifier, kindlePickerInitiallyExpanded)
 }
 
 @Composable
-private fun StepperButton(
+internal fun StepperButton(
     label: String,
     description: String,
     enabled: Boolean,
@@ -1068,12 +926,11 @@ private fun StepperButton(
 }
 
 @Composable
-private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, initiallyExpanded: Boolean = false) {
+internal fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, initiallyExpanded: Boolean = false) {
     val palette = LocalShioriPalette.current
     val density = LocalDensity.current
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        WText("Kindle", style = MaterialTheme.typography.labelLarge, color = palette.text)
+    Column {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val fieldShape = RoundedCornerShape(
                 topStart = 12.dp,
@@ -1101,7 +958,7 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(56.dp)
                     .controlShadow(palette, fieldShape)
                     .clip(fieldShape)
                     .clickable(
@@ -1114,14 +971,17 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                 border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
             ) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WText(selected.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        WText(selected.displayName, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        WText("${formatInches(selected.screenInches)}″ · ${selected.widthPx} × ${selected.heightPx}", style = MaterialTheme.typography.bodySmall, color = palette.textFaint, maxLines = 1)
+                    }
                     WText("⌄", style = MaterialTheme.typography.titleSmall, color = palette.textMuted)
                 }
             }
             if (expanded) {
                 Popup(
                     alignment = Alignment.TopStart,
-                    offset = IntOffset(0, with(density) { 44.dp.roundToPx() }),
+                    offset = IntOffset(0, with(density) { 56.dp.roundToPx() }),
                     onDismissRequest = { expanded = false },
                     properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
                 ) {
@@ -1163,12 +1023,6 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                 }
             }
         }
-        WText(
-            "${formatInches(selected.screenInches)}″ · ${selected.widthPx} × ${selected.heightPx}",
-            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            color = palette.textMuted,
-            maxLines = 1,
-        )
     }
 }
 
