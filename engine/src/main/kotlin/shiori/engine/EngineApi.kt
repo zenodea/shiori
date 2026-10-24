@@ -122,9 +122,13 @@ data class SuwayomiEngineConfig(
 
 /**
  * Select Shiori's platform application-data directory.
+ * `SHIORI_DATA_DIR` overrides the platform default for isolated runs and diagnostics.
  * macOS uses `~/Library/Application Support/Shiori`; Linux follows XDG_DATA_HOME.
  */
 fun defaultShioriAppDataDirectory(): Path {
+    System.getenv("SHIORI_DATA_DIR")?.takeIf(String::isNotBlank)?.let { override ->
+        return Path.of(override).toAbsolutePath().normalize()
+    }
     val home = Path.of(System.getProperty("user.home"))
     val osName = System.getProperty("os.name", "").lowercase()
     return if (osName.contains("mac") || osName.contains("darwin")) {

@@ -309,7 +309,7 @@ class WorkbenchStateHolder internal constructor(
         val previousId = _state.value.selectedSourceId
         val nextId = when {
             preferEnglish -> preferredSource(sources)?.id
-            previousId != null && sources.any { it.id == previousId } -> previousId
+            previousId != null && sources.any { it.id == previousId && !it.isLocalSource() } -> previousId
             else -> preferredSource(sources)?.id
         }
         val switched = previousId != nextId
@@ -333,9 +333,14 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private fun preferredSource(sources: List<Source>): Source? =
-        sources.firstOrNull { it.lang.equals("en", ignoreCase = true) && !it.name.equals("Local", ignoreCase = true) }
-            ?: sources.firstOrNull { !it.name.equals("Local", ignoreCase = true) }
-            ?: sources.firstOrNull()
+        sources.firstOrNull { it.lang.equals("en", ignoreCase = true) && !it.isLocalSource() }
+            ?: sources.firstOrNull { !it.isLocalSource() }
+
+    private fun Source.isLocalSource(): Boolean {
+        val normalizedName = name.trim().lowercase()
+        return normalizedName == "local" || normalizedName == "local source" ||
+            extensionPackageName?.endsWith(".source.local", ignoreCase = true) == true
+    }
 
     private fun selectSource(sourceId: String) {
         if (_state.value.selectedSourceId == sourceId) return

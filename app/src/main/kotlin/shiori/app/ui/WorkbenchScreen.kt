@@ -95,6 +95,7 @@ fun WorkbenchScreen(
     state: WorkbenchUiState,
     onEvent: (WorkbenchEvent) -> Unit,
     kindlePickerInitiallyExpanded: Boolean = false,
+    sourceLanguagePickerInitiallyExpanded: Boolean = false,
 ) {
     val dark = when (state.themePreference) {
         ThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -117,7 +118,7 @@ fun WorkbenchScreen(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SourcesPane(state, onEvent, Modifier.width(232.dp).fillMaxHeight())
+                        SourcesPane(state, onEvent, Modifier.width(232.dp).fillMaxHeight(), sourceLanguagePickerInitiallyExpanded)
                         MainPane(state, onEvent, Modifier.weight(1f).fillMaxHeight().widthIn(min = 520.dp))
                         ExportPane(
                             state,
@@ -131,7 +132,7 @@ fun WorkbenchScreen(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SourcesPane(state, onEvent, Modifier.fillMaxWidth().height(300.dp))
+                        SourcesPane(state, onEvent, Modifier.fillMaxWidth().height(300.dp), sourceLanguagePickerInitiallyExpanded)
                         MainPane(state, onEvent, Modifier.fillMaxWidth().height(560.dp))
                         ExportPane(
                             state,
@@ -241,9 +242,38 @@ private fun SearchPill(
     }
 }
 
+private data class SourceGroup(val name: String, val languages: List<Source>) {
+    val defaultSource: Source
+        get() = languages.firstOrNull { it.lang.equals("en", ignoreCase = true) } ?: languages.first()
+}
+
+private fun Source.isLocalSource(): Boolean {
+    val normalizedName = name.trim().lowercase()
+    return normalizedName == "local" || normalizedName == "local source" ||
+        extensionPackageName?.endsWith(".source.local", ignoreCase = true) == true
+}
+
+private fun visibleSourceGroups(sources: List<Source>): List<SourceGroup> = sources
+    .asSequence()
+    .filterNot(Source::isLocalSource)
+    .groupBy { source -> "${source.extensionPackageName.orEmpty().lowercase()}|${source.name.trim().lowercase()}" }
+    .values
+    .map { variants ->
+        val ordered = variants.sortedWith(
+            compareBy<Source>({ if (it.lang.equals("en", ignoreCase = true)) 0 else 1 }, { it.lang.lowercase() }),
+        )
+        SourceGroup(ordered.first().name, ordered)
+    }
+
 @Composable
-private fun SourcesPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun SourcesPane(
+    state: WorkbenchUiState,
+    onEvent: (WorkbenchEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    languagePickerInitiallyExpanded: Boolean = false,
+) {
     val palette = LocalShioriPalette.current
+    val sourceGroups = remember(state.sources) { visibleSourceGroups(state.sources) }
     PaneCard(modifier) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
             Row(
@@ -252,26 +282,30 @@ private fun SourcesPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Un
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 WText("Sources", style = MaterialTheme.typography.labelLarge, color = palette.text)
-                WText(state.sources.size.toString(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                WText(sourceGroups.size.toString(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
             }
             val engineReady = state.isFakeMode || state.engineState is EngineState.Ready
             when {
                 !engineReady -> EngineStartupContent(state, onEvent, Modifier.weight(1f).fillMaxWidth())
-                state.sources.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                sourceGroups.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                     EmptyHint("No sources yet", "Install a source extension to start browsing.")
                 }
                 else -> Column(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    state.sources.forEachIndexed { index, source ->
+                    sourceGroups.forEachIndexed { index, group ->
+                        val selectedSource = group.languages.firstOrNull { it.id == state.selectedSourceId } ?: group.defaultSource
                         SourceRow(
-                            source = source,
+                            group = group,
+                            activeSource = selectedSource,
                             index = index,
-                            selected = source.id == state.selectedSourceId,
-                            iconBytes = source.iconUrl?.let(state.remoteImages::get),
+                            selected = group.languages.any { it.id == state.selectedSourceId },
+                            iconBytes = selectedSource.iconUrl?.let(state.remoteImages::get),
                             onLoadIcon = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
-                            onClick = { onEvent(WorkbenchEvent.SelectSource(source.id)) },
+                            onClick = { onEvent(WorkbenchEvent.SelectSource(selectedSource.id)) },
+                            onSelectLanguage = { sourceId -> onEvent(WorkbenchEvent.SelectSource(sourceId)) },
+                            languagePickerInitiallyExpanded = languagePickerInitiallyExpanded,
                         )
                     }
                 }
@@ -316,12 +350,15 @@ private fun EngineStartupContent(state: WorkbenchUiState, onEvent: (WorkbenchEve
 
 @Composable
 private fun SourceRow(
-    source: Source,
+    group: SourceGroup,
+    activeSource: Source,
     index: Int,
     selected: Boolean,
     iconBytes: ByteArray?,
     onLoadIcon: (String) -> Unit,
     onClick: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    languagePickerInitiallyExpanded: Boolean,
 ) {
     val palette = LocalShioriPalette.current
     Row(
@@ -337,27 +374,136 @@ private fun SourceRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AvatarTile(
-            letter = source.name,
+            letter = group.name,
             index = index,
             selected = selected,
-            iconUrl = source.iconUrl,
+            iconUrl = activeSource.iconUrl,
             iconBytes = iconBytes,
             onLoadIcon = onLoadIcon,
         )
         WText(
-            source.name,
+            group.name,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
             color = if (selected) palette.onAccent else palette.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        WText(
-            source.lang.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) palette.onAccent else palette.textMuted,
-        )
+        SourceLanguageSelector(group.languages, activeSource, selected, onSelectLanguage, languagePickerInitiallyExpanded)
     }
+}
+
+@Composable
+private fun SourceLanguageSelector(
+    languages: List<Source>,
+    activeSource: Source,
+    selected: Boolean,
+    onSelectLanguage: (String) -> Unit,
+    initiallyExpanded: Boolean,
+) {
+    val palette = LocalShioriPalette.current
+    var expanded by remember(languages) { mutableStateOf(initiallyExpanded) }
+    Box {
+        Surface(
+            modifier = Modifier
+                .height(44.dp)
+                .widthIn(min = 52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { contentDescription = "Choose ${activeSource.name} language" },
+            shape = RoundedCornerShape(10.dp),
+            color = if (selected) Color.White.copy(alpha = 0.16f) else palette.raised,
+            contentColor = if (selected) palette.onAccent else palette.textMuted,
+            border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WText(activeSource.lang.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (selected) palette.onAccent else palette.textMuted, maxLines = 1)
+                WText("⌄", style = MaterialTheme.typography.labelSmall, color = if (selected) palette.onAccent else palette.textMuted)
+            }
+        }
+        if (expanded) {
+            val density = LocalDensity.current
+            val shadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.45f) else palette.text.copy(alpha = 0.12f)
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, with(density) { 44.dp.roundToPx() - 1 }),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .width(200.dp)
+                        .heightIn(max = 320.dp)
+                        .shadow(18.dp, RoundedCornerShape(12.dp), ambientColor = shadowColor, spotColor = shadowColor),
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.surface,
+                    contentColor = palette.text,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        languages.forEach { language ->
+                            val isActive = language.id == activeSource.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isActive) palette.accent else Color.Transparent)
+                                    .clickable(role = Role.Button) {
+                                        expanded = false
+                                        onSelectLanguage(language.id)
+                                    }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                WText(
+                                    language.displayLanguageLabel(),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isActive) palette.onAccent else palette.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (isActive) WText("✓", style = MaterialTheme.typography.labelMedium, color = palette.onAccent)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Source.displayLanguageLabel(): String {
+    val code = lang.uppercase()
+    if (lang.equals("all", ignoreCase = true)) return "All languages ($code)"
+    val languageName = java.util.Locale.forLanguageTag(lang.replace('_', '-')).getDisplayLanguage(java.util.Locale.ENGLISH)
+    return if (languageName.isBlank() || languageName.equals("und", ignoreCase = true)) code else "$languageName ($code)"
+}
+
+private fun abbreviateOutputPath(path: String): String {
+    val normalized = path.replace('\\', '/')
+    val home = System.getProperty("user.home", "").replace('\\', '/').trimEnd('/')
+    val displayPath = when {
+        normalized == "~" || normalized.startsWith("~/") -> normalized
+        home.isNotBlank() && normalized == home -> "~"
+        home.isNotBlank() && normalized.startsWith("$home/") -> "~/${normalized.removePrefix("$home/")}"
+        else -> normalized
+    }
+    if (displayPath == "~" || displayPath.isBlank()) return displayPath
+    val prefix = when {
+        displayPath.startsWith("~/") -> "~/"
+        displayPath.startsWith("/") -> ""
+        else -> ""
+    }
+    val suffix = displayPath.removePrefix(prefix).split('/').filter(String::isNotBlank)
+    if (suffix.size <= 1) return displayPath
+    val visibleSuffix = if (suffix.size == 2) suffix.takeLast(1) else suffix.takeLast(2)
+    return "$prefix…/${visibleSuffix.joinToString("/")}"
 }
 
 @Composable
@@ -366,7 +512,7 @@ private fun MainPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit,
         when {
             state.isLoadingSource -> LoadingBlock("Loading source…", Modifier.fillMaxSize())
             state.error != null -> ErrorContent(state.error, state.errorDetails, onEvent)
-            state.sources.isEmpty() -> EmptyContent(
+            state.sources.none { !it.isLocalSource() } -> EmptyContent(
                 title = "No sources yet",
                 body = "Add a repository and install an extension to browse manga.",
                 action = "Manage repositories",
@@ -482,7 +628,9 @@ private fun MangaResultCard(manga: Manga, coverBytes: ByteArray?, onLoadCover: (
             MangaCover(manga, coverBytes, onLoadCover, compact = true)
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                WText(manga.author ?: "Unknown author", style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
+                manga.author?.takeIf(String::isNotBlank)?.let { author ->
+                    WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
+                }
                 WText("Open manga →", style = MaterialTheme.typography.labelMedium, color = palette.accent)
             }
         }
@@ -700,7 +848,7 @@ private fun ExportPane(
             WText("Output folder", style = MaterialTheme.typography.labelLarge, color = palette.text)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 WText(
-                    state.outputDirectory,
+                    abbreviateOutputPath(state.outputDirectory),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.text2,

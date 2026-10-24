@@ -13,9 +13,13 @@ import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
 import shiori.app.ui.RepositoryItem
 import shiori.app.ui.ThemePreference
+import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
 import shiori.app.ui.WorkbenchUiState
 import shiori.engine.EngineState
+import shiori.engine.SuwayomiEngine
+import shiori.engine.SuwayomiEngineConfig
+import shiori.engine.defaultShioriAppDataDirectory
 import shiori.core.ExportPlan
 import shiori.core.KindlePresets
 import org.jetbrains.skia.EncodedImageFormat
@@ -139,27 +143,75 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
 }
 
 private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
-    val holder = WorkbenchStateHolder()
+    val engine = SuwayomiEngine(
+        SuwayomiEngineConfig(
+            appDataDirectory = defaultShioriAppDataDirectory(),
+            jarOverride = System.getenv("SHIORI_SUWAYOMI_JAR")?.takeIf(String::isNotBlank)?.let(java.nio.file.Path::of),
+        ),
+    )
+    val holder = WorkbenchStateHolder(engine = engine)
     try {
+        val engineReady = runBlocking {
+            withTimeout(120_000) { holder.state.first { it.engineState is EngineState.Ready } }
+        }
+        if (engineReady.sources.none { !it.name.equals("Local", ignoreCase = true) && !it.name.equals("Local source", ignoreCase = true) }) {
+            check(!System.getenv("SHIORI_DATA_DIR").isNullOrBlank()) {
+                "No installed sources. Set SHIORI_DATA_DIR to an isolated path before installing test extensions."
+            }
+            holder.onEvent(WorkbenchEvent.OpenRepositoryManager)
+            runBlocking {
+                withTimeout(90_000) { holder.state.first { it.repositoriesLoading } }
+                withTimeout(90_000) { holder.state.first { !it.repositoriesLoading } }
+            }
+            if (holder.state.value.repositories.none { it.name.equals("Keiyoushi", ignoreCase = true) }) {
+                holder.onEvent(WorkbenchEvent.RepositoryUrlChanged("https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"))
+                holder.onEvent(WorkbenchEvent.AddRepository)
+                check(holder.state.value.showRepositoryTrustWarning) { "The isolated source repository trust prompt was not shown" }
+                holder.onEvent(WorkbenchEvent.ConfirmAddRepository)
+                runBlocking {
+                    withTimeout(240_000) {
+                        holder.state.first { state -> !state.repositoriesLoading && state.repositories.any { it.name.equals("Keiyoushi", ignoreCase = true) } }
+                    }
+                }
+            }
+            val mangaDex = holder.state.value.extensions.firstOrNull { it.name.equals("MangaDex", ignoreCase = true) }
+                ?: error("The Keiyoushi catalog did not expose MangaDex")
+            if (mangaDex.status != ExtensionStatus.INSTALLED) {
+                holder.onEvent(WorkbenchEvent.SetExtensionStatus(mangaDex.id, ExtensionStatus.AVAILABLE))
+                runBlocking {
+                    withTimeout(300_000) {
+                        holder.state.first { state -> state.busyExtensionId == null && state.sources.any { it.name.equals("MangaDex", ignoreCase = true) && it.lang.equals("en", ignoreCase = true) } }
+                    }
+                }
+            }
+            holder.onEvent(WorkbenchEvent.CloseRepositoryManager)
+        }
         val initial = runBlocking {
-            withTimeout(240_000) {
+            withTimeout(300_000) {
                 holder.state.first { state ->
-                    state.engineState is EngineState.Ready && state.sources.isNotEmpty() && !state.isLoading && state.mangaResults.isNotEmpty()
+                    state.engineState is EngineState.Ready &&
+                        state.sources.any { it.name.equals("MangaDex", ignoreCase = true) && it.lang.equals("en", ignoreCase = true) } &&
+                        !state.isLoading && state.mangaResults.isNotEmpty()
                 }
             }
         }
-        val imageUrls = (initial.sources.mapNotNull { it.iconUrl } + initial.mangaResults.take(8).mapNotNull { it.coverUrl }).distinct()
-        imageUrls.forEach { holder.onEvent(shiori.app.ui.WorkbenchEvent.LoadRemoteImage(it)) }
+        val sourceIconUrls = initial.sources.mapNotNull { it.iconUrl }.distinct()
+        val imageUrls = (sourceIconUrls + initial.mangaResults.take(8).mapNotNull { it.coverUrl }).distinct()
+        imageUrls.forEach { holder.onEvent(WorkbenchEvent.LoadRemoteImage(it)) }
         runBlocking {
             withTimeout(90_000) {
                 holder.state.first { state -> imageUrls.all { it in state.remoteImages || it in state.failedImageUrls } }
             }
         }
         val state = holder.state.value
-        check(state.remoteImages.values.isNotEmpty()) { "No real source icons or manga covers could be loaded" }
-        listOf(ThemePreference.LIGHT to "light-real.png", ThemePreference.DARK to "dark-real.png").forEach { (theme, filename) ->
+        check(sourceIconUrls.any { it in state.remoteImages }) { "No real Suwayomi source avatars could be loaded" }
+        fun render(theme: ThemePreference, filename: String, languageMenuExpanded: Boolean = false) {
             val scene = ImageComposeScene(width = 1280, height = 820, density = Density(1f)) {
-                WorkbenchScreen(state = state.copy(themePreference = theme), onEvent = {})
+                WorkbenchScreen(
+                    state = state.copy(themePreference = theme),
+                    onEvent = {},
+                    sourceLanguagePickerInitiallyExpanded = languageMenuExpanded,
+                )
             }
             try {
                 scene.render(0L)
@@ -169,6 +221,10 @@ private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
             } finally {
                 scene.close()
             }
+        }
+        listOf(ThemePreference.LIGHT to "light-real.png", ThemePreference.DARK to "dark-real.png").forEach { (theme, filename) ->
+            render(theme, filename)
+            render(theme, filename.replace("-real.png", "-languages.png"), languageMenuExpanded = true)
         }
     } finally {
         holder.close()
