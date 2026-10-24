@@ -331,7 +331,8 @@ class ExportModuleTest {
                 assertTrue(completed.zipWithNext().all { (before, after) -> after >= before }, "progress must be monotonic")
                 val expectedChapterIds = (if (series == "Series A") chaptersA else chaptersB).map { it.id }.toSet()
                 assertEquals(expectedChapterIds, updates.mapNotNull { it.chapterId }.toSet())
-                assertTrue(updates.any { it.total == 8 && it.completed == 0 }, "null pageCount must use the resolved page total")
+                // Page lists resolve per part, so the total converges to the resolved count instead of being known up front.
+                assertEquals(8, updates.last().total, "null pageCount must converge to the resolved page total")
             }
         } finally {
             directoryA.toFile().deleteRecursively()

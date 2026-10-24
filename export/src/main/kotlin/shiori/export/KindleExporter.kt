@@ -1,6 +1,10 @@
 package shiori.export
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -39,6 +43,7 @@ class PageFetchException(
 ) : Exception(message, cause)
 
 const val MAX_CONCURRENT_PAGE_REQUESTS = 6
+private const val DEFAULT_PAGES_PER_CHAPTER = 20
 
 private object PageRequestGate {
     val semaphore = Semaphore(MAX_CONCURRENT_PAGE_REQUESTS)
@@ -79,35 +84,30 @@ class KindleExporter(
         val selected = request.chapters
         val initialGroups = ExportPlan.planParts(selected, request.chaptersPerFile).map { it.chapters }
         val initialPartCount = initialGroups.size
-        val pagesByChapter = coroutineScope {
-            selected.map { chapter ->
-                async {
+        // Page lists are resolved per part, just before that part downloads, with the next part's lists
+        // prefetched in the background. Resolving every chapter up front made large selections sit idle
+        // for minutes on slow sources before the first page was fetched.
+        val resolverJob = SupervisorJob(currentCoroutineContext()[Job])
+        val resolverScope = CoroutineScope(currentCoroutineContext() + resolverJob)
+        val pageLists = mutableMapOf<String, Deferred<List<Page>>>()
+        val resolvedCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        fun pagesFor(chapter: Chapter): Deferred<List<Page>> = synchronized(pageLists) {
+            pageLists.getOrPut(chapter.id) {
+                resolverScope.async {
                     val pages = PageRequestGate.semaphore.withPermit { pageProvider.pages(chapter) }.sortedBy(Page::index)
-                    chapter.id to pages
+                    if (pages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
+                    resolvedCounts[chapter.id] = pages.size
+                    pages
                 }
-            }.awaitAll().toMap()
+            }
         }
-        pagesByChapter.forEach { (chapterId, pages) ->
-            val chapter = selected.first { it.id == chapterId }
-            if (pages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
+        /** Resolved page counts plus an estimate for chapters not resolved yet. */
+        fun estimatedTotal(): Int {
+            val known = resolvedCounts.values
+            val average = if (known.isEmpty()) DEFAULT_PAGES_PER_CHAPTER else known.sum() / known.size
+            return selected.sumOf { chapter -> resolvedCounts[chapter.id] ?: chapter.pageCount ?: average }
         }
-        val totalPages = pagesByChapter.values.sumOf { it.size }
-        require(totalPages > 0) { "The selected chapters contain no pages" }
-        val expectedPages = totalPages
-        selected.forEach { chapter ->
-            val pageCount = pagesByChapter.getValue(chapter.id).size
-            progress(ExportProgress(
-                completed = 0,
-                total = totalPages,
-                message = "Found $pageCount pages in ${chapter.name}",
-                phase = "resolving",
-                partIndex = 1,
-                partCount = initialPartCount,
-                chapterName = chapter.name,
-                pageCount = pageCount,
-                chapterId = chapter.id,
-            ))
-        }
+        initialGroups.firstOrNull()?.forEach(::pagesFor)
         val warnings = mutableListOf<ExportWarning>()
         val writtenFiles = mutableListOf<ExportedFile>()
         // Only paths successfully moved into place by this attempt belong to this export.
@@ -121,7 +121,7 @@ class KindleExporter(
         try {
             val coverUrl = request.manga.coverUrl?.takeIf { it.isNotBlank() }
             if (coverUrl != null) {
-                progress(ExportProgress(0, totalPages, "Fetching manga cover", phase = "fetching", partIndex = 1, partCount = initialPartCount))
+                progress(ExportProgress(0, estimatedTotal(), "Fetching manga cover", phase = "fetching", partIndex = 1, partCount = initialPartCount))
                 try {
                     rawCover = fetchPageWithRetry(Page(index = -1, imageUrl = coverUrl), "Manga cover")
                 } catch (cancelled: CancellationException) {
@@ -137,10 +137,12 @@ class KindleExporter(
                 val chapterGroup = groups[groupIndex]
                 val partIndex = groupIndex + 1
                 val chaptersToFetch = chapterGroup.filterNot { rawByChapterId.containsKey(it.id) }
+                chaptersToFetch.forEach(::pagesFor)
+                groups.getOrNull(groupIndex + 1)?.forEach(::pagesFor)
                 val fetchedChapters = coroutineScope {
                     chaptersToFetch.map { chapter ->
                         async {
-                            val pages = pagesByChapter.getValue(chapter.id)
+                            val pages = pagesFor(chapter).await()
                             val fetched = coroutineScope {
                                 pages.mapIndexed { pageIndex, page ->
                                     async(Dispatchers.Default) {
@@ -153,7 +155,7 @@ class KindleExporter(
                                             completedPages++
                                             progress(ExportProgress(
                                                 completed = completedPages,
-                                                total = totalPages,
+                                                total = maxOf(estimatedTotal(), completedPages),
                                                 message = "Processed ${chapter.name}, page ${pageIndex + 1}/${pages.size}",
                                                 phase = "processing",
                                                 partIndex = partIndex,
@@ -196,7 +198,7 @@ class KindleExporter(
                     )
                     progress(ExportProgress(
                         completed = completedPages,
-                        total = maxOf(expectedPages, completedPages),
+                        total = maxOf(estimatedTotal(), completedPages),
                         message = "Building $safeBaseName.epub (estimated ${SizeCapPolicy.estimate(prepared, metadata.coverImage)} bytes)",
                         phase = "building",
                         partIndex = partIndex,
@@ -216,7 +218,7 @@ class KindleExporter(
                         // The increased part count is propagated immediately; reprocess the new first single-chapter group next.
                         progress(ExportProgress(
                             completed = completedPages,
-                            total = maxOf(expectedPages, completedPages),
+                            total = maxOf(estimatedTotal(), completedPages),
                             message = "Re-splitting oversized part at chapter boundaries",
                             phase = "building",
                             partIndex = partIndex,
@@ -234,7 +236,7 @@ class KindleExporter(
                             val reduced = prepareChapters(listOf(rawByChapterId.getValue(chapter.id)), request, nextQuality) { c, page, count ->
                                 progress(ExportProgress(
                                     completed = completedPages,
-                                    total = maxOf(expectedPages, completedPages),
+                                    total = maxOf(estimatedTotal(), completedPages),
                                     message = "Re-encoding ${c.name} at ${qualityPercent(nextQuality)}% JPEG quality",
                                     phase = "processing",
                                     partIndex = partIndex,
@@ -269,7 +271,7 @@ class KindleExporter(
                         Files.deleteIfExists(outputTemp)
                         progress(ExportProgress(
                             completed = completedPages,
-                            total = maxOf(expectedPages, completedPages),
+                            total = maxOf(estimatedTotal(), completedPages),
                             message = "Converting $safeBaseName to AZW3 with Calibre",
                             phase = "converting",
                             partIndex = partIndex,
@@ -278,7 +280,7 @@ class KindleExporter(
                         calibre.convert(tempEpub, outputTemp, request.kindleModel) { line ->
                             progress(ExportProgress(
                                 completed = completedPages,
-                                total = maxOf(expectedPages, completedPages),
+                                total = maxOf(estimatedTotal(), completedPages),
                                 message = line,
                                 phase = "converting",
                                 partIndex = partIndex,
@@ -293,8 +295,8 @@ class KindleExporter(
                     }
                     writtenFiles += ExportedFile(target, Files.size(target))
                     progress(ExportProgress(
-                        completed = minOf(expectedPages, completedPages),
-                        total = maxOf(expectedPages, completedPages),
+                        completed = completedPages,
+                        total = maxOf(estimatedTotal(), completedPages),
                         message = "Wrote ${target.fileName}",
                         phase = "complete",
                         partIndex = partIndex,
@@ -317,6 +319,8 @@ class KindleExporter(
                 runCatching { Files.deleteIfExists(path) }.exceptionOrNull()?.let(error::addSuppressed)
             }
             throw error
+        } finally {
+            resolverJob.cancel()
         }
     }
 
