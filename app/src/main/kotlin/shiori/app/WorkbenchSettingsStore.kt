@@ -22,6 +22,7 @@ internal data class WorkbenchSettings(
     val lastRoute: ExportRoute = ExportRoute.SEND_TO_KINDLE,
     val chaptersPerFile: Int = 10,
     val outputDirectory: String = defaultOutputDirectory().toString(),
+    val cropPageMargins: Boolean = true,
 )
 
 internal class WorkbenchSettingsStore(
@@ -42,6 +43,7 @@ internal class WorkbenchSettingsStore(
                 chaptersPerFile = fields.int("chaptersPerFile")?.coerceAtLeast(1) ?: 10,
                 outputDirectory = fields.string("outputDirectory")?.takeIf(String::isNotBlank)
                     ?: defaultOutputDirectory().toString(),
+                cropPageMargins = fields.bool("cropPageMargins") ?: true,
             )
         }.getOrDefault(WorkbenchSettings())
     }
@@ -52,6 +54,7 @@ internal class WorkbenchSettingsStore(
             put("lastRoute", JsonPrimitive(settings.lastRoute.name))
             put("chaptersPerFile", JsonPrimitive(settings.chaptersPerFile.coerceAtLeast(1)))
             put("outputDirectory", JsonPrimitive(settings.outputDirectory))
+            put("cropPageMargins", JsonPrimitive(settings.cropPageMargins))
         }
         runCatching {
             Files.createDirectories(path.toAbsolutePath().parent)
@@ -71,6 +74,7 @@ internal class WorkbenchSettingsStore(
 
     private fun JsonObject.string(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
     private fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.intOrNull
+    private fun JsonObject.bool(key: String): Boolean? = this[key]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
 
     companion object {
         fun settingsPath(): Path {

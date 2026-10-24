@@ -138,6 +138,7 @@ data class WorkbenchUiState(
     val showDemoStates: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val chaptersPerFile: Int = 10,
+    val cropPageMargins: Boolean = true,
     val route: ExportRoute = ExportRoute.SEND_TO_KINDLE,
     val kindleModel: KindleModel = KindlePresets.default,
     val outputDirectory: String = "~/Downloads/Shiori",
@@ -167,6 +168,7 @@ sealed interface WorkbenchEvent {
     data object ApplyRange : WorkbenchEvent
     data object ToggleSort : WorkbenchEvent
     data class SetChaptersPerFile(val value: Int) : WorkbenchEvent
+    data class SetCropPageMargins(val enabled: Boolean) : WorkbenchEvent
     data class SetRoute(val route: ExportRoute) : WorkbenchEvent
     data class SetKindleModel(val modelId: String) : WorkbenchEvent
     data object OpenRepositoryManager : WorkbenchEvent

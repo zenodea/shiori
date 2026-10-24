@@ -826,6 +826,23 @@ private fun ExportPane(
                 maxLines = 2,
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.raised)
+                .clickable { onEvent(WorkbenchEvent.SetCropPageMargins(!state.cropPageMargins)) }
+                .padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CheckControl(
+                checked = state.cropPageMargins,
+                onCheckedChange = { onEvent(WorkbenchEvent.SetCropPageMargins(it)) },
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                WText("Crop page margins", style = MaterialTheme.typography.labelLarge, color = palette.text)
+                WText("Trim uniform white or black scan borders", style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2)
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             WText("Chapters per file", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = palette.text)
             StepperButton(

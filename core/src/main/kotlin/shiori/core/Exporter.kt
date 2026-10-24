@@ -12,6 +12,7 @@ data class ExportRequest(
     val splitSpreads: Boolean = true,
     val rightToLeft: Boolean = true,
     val jpegQuality: Float = 0.85f,
+    val cropPageMargins: Boolean = true,
 )
 
 data class ExportProgress(

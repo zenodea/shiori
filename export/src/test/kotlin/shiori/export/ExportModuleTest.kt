@@ -28,7 +28,6 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
@@ -73,6 +72,58 @@ class ExportModuleTest {
         assertTrue(Color(colorImage.getRGB(100, 100)).blue > Color(colorImage.getRGB(100, 100)).red)
         val preview = ImageProcessor().previewPage(png(spread), colorModel)
         assertTrue(preview.contentEquals(colored))
+    }
+
+    @Test
+    fun `crop margins then upscale page to Kindle screen size`() {
+        val page = BufferedImage(728, 1040, BufferedImage.TYPE_INT_RGB).apply {
+            createGraphics().also { graphics ->
+                graphics.color = Color.WHITE
+                graphics.fillRect(0, 0, width, height)
+                graphics.color = Color(150, 150, 150)
+                graphics.fillRect(40, 40, width - 80, height - 80)
+                graphics.dispose()
+            }
+        }
+        val processed = ImageProcessor().process(
+            png(page),
+            grayscaleModel,
+            ImageProcessingOptions(splitSpreads = false, cropPageMargins = true),
+        ).single().let { ImageIO.read(ByteArrayInputStream(it)) }
+
+        assertTrue(processed.width <= grayscaleModel.widthPx)
+        assertTrue(processed.height <= grayscaleModel.heightPx)
+        assertTrue(processed.width == grayscaleModel.widthPx || processed.height == grayscaleModel.heightPx)
+        assertEquals(grayscaleModel.heightPx, processed.height, "this portrait scan should fill the device height")
+        assertTrue(processed.width.toDouble() / processed.height < 0.69, "the 40px scan borders should be removed before fitting")
+        assertTrue(Color(processed.getRGB(processed.width / 2, processed.height / 2)).red < 245, "the cropped scan artwork should remain visible")
+
+        val uncropped = ImageProcessor().process(
+            png(page),
+            grayscaleModel,
+            ImageProcessingOptions(splitSpreads = false, cropPageMargins = false),
+        ).single().let { ImageIO.read(ByteArrayInputStream(it)) }
+        assertTrue(uncropped.width > processed.width, "the margin toggle off state should preserve source borders")
+    }
+
+    @Test
+    fun `near-black scan borders are also cropped`() {
+        val page = BufferedImage(728, 1040, BufferedImage.TYPE_INT_RGB).apply {
+            createGraphics().also { graphics ->
+                graphics.color = Color(5, 5, 5)
+                graphics.fillRect(0, 0, width, height)
+                graphics.color = Color(170, 170, 170)
+                graphics.fillRect(40, 40, width - 80, height - 80)
+                graphics.dispose()
+            }
+        }
+        val processed = ImageProcessor().process(
+            png(page),
+            grayscaleModel,
+            ImageProcessingOptions(splitSpreads = false, cropPageMargins = true),
+        ).single().let { ImageIO.read(ByteArrayInputStream(it)) }
+        assertEquals(grayscaleModel.heightPx, processed.height)
+        assertTrue(processed.width.toDouble() / processed.height < 0.69, "near-black outer bands should be cropped")
     }
 
     @Test
@@ -127,6 +178,16 @@ class ExportModuleTest {
             assertEquals(3, embeddedColor.colorModel.numColorComponents)
             val firstXhtml = zip.getInputStream(zip.getEntry(pageEntries.first().name)).bufferedReader().readText()
             assertTrue(firstXhtml.contains("name=\"viewport\" content=\"width=${pages.first().width}, height=${pages.first().height}"))
+            assertTrue(firstXhtml.contains("html,body{margin:0;padding:0;width:100%;height:100%;}"))
+            val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                .newDocumentBuilder()
+            val body = parser.parse(ByteArrayInputStream(firstXhtml.toByteArray()))
+                .getElementsByTagNameNS("http://www.w3.org/1999/xhtml", "body").item(0)
+            val bodyElements = (0 until body.childNodes.length).map(body.childNodes::item)
+                .filter { it.nodeType == org.w3c.dom.Node.ELEMENT_NODE }
+            assertEquals(1, bodyElements.size, "each EPUB page body should contain only its image")
+            assertEquals("img", bodyElements.single().localName)
+            assertTrue(body.textContent.isBlank(), "EPUB page bodies should not contain reflowable text")
             entries.filter { it.name.endsWith(".xml") || it.name.endsWith(".xhtml") }.forEach { entry ->
                 zip.getInputStream(entry).use { xml ->
                     javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml)
@@ -181,8 +242,22 @@ class ExportModuleTest {
     }
 
     @Test
-    fun `calibre reports not installed on this machine and profiles match device families`() {
-        assertIs<CalibreStatus.NotInstalled>(CalibreConverter().isAvailable())
+    fun `calibre uses zero margins for USB output`() {
+        val args = buildCalibreArguments(
+            prefix = listOf("ebook-convert"),
+            epub = Path.of("input.epub"),
+            azw3 = Path.of("output.azw3"),
+            model = grayscaleModel,
+        )
+        listOf("--margin-top", "--margin-bottom", "--margin-left", "--margin-right").forEach { option ->
+            val index = args.indexOf(option)
+            assertTrue(index >= 0, "$option should be passed to Calibre")
+            assertEquals("0", args[index + 1], "$option should disable Calibre's page margin")
+        }
+    }
+
+    @Test
+    fun `calibre profiles match device families`() {
         assertEquals("kindle", CalibreProfiles.profileFor(KindlePresets.all.first { it.id == "kindle-original-2007" }))
         assertEquals("kindle_pw", CalibreProfiles.profileFor(KindlePresets.all.first { it.id == "paperwhite-1-2012" }))
         assertEquals("kindle_pw3", CalibreProfiles.profileFor(KindlePresets.all.first { it.id == "paperwhite-3-2015" }))

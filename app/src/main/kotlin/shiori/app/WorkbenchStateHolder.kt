@@ -90,6 +90,7 @@ class WorkbenchStateHolder internal constructor(
             route = savedSettings.lastRoute,
             chaptersPerFile = savedSettings.chaptersPerFile,
             outputDirectory = savedSettings.outputDirectory,
+            cropPageMargins = savedSettings.cropPageMargins,
         ),
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
@@ -186,6 +187,10 @@ class WorkbenchStateHolder internal constructor(
             WorkbenchEvent.ApplyRange -> applyRange()
             WorkbenchEvent.ToggleSort -> _state.update { it.copy(sortAscending = !it.sortAscending) }
             is WorkbenchEvent.SetChaptersPerFile -> updateSettings { copy(chaptersPerFile = event.value.coerceAtLeast(1)) }
+            is WorkbenchEvent.SetCropPageMargins -> {
+                updateSettings { copy(cropPageMargins = event.enabled) }
+                if (_state.value.showPreview) openPreview()
+            }
             is WorkbenchEvent.SetRoute -> updateSettings { copy(route = event.route) }
             is WorkbenchEvent.SetKindleModel -> KindlePresets.all.firstOrNull { it.id == event.modelId }?.let { model ->
                 updateSettings { copy(kindleModel = model) }
@@ -614,7 +619,10 @@ class WorkbenchStateHolder internal constructor(
                 val processed = allPages.take(PREVIEW_PAGE_LIMIT).map { page ->
                     val raw = engine.fetchPageImage(page)
                     withContext(Dispatchers.Default) {
-                        imageProcessor.previewPage(raw, model, ImageProcessingOptions(rightToLeft = true))
+                        imageProcessor.previewPage(raw, model, ImageProcessingOptions(
+                            rightToLeft = true,
+                            cropPageMargins = _state.value.cropPageMargins,
+                        ))
                     }
                 }
                 _state.update { it.copy(previewPages = processed, previewLoading = false, previewError = null) }
@@ -657,6 +665,7 @@ class WorkbenchStateHolder internal constructor(
             chaptersPerFile = snapshot.chaptersPerFile,
             outputDirectory = output,
             kindleModel = snapshot.kindleModel,
+            cropPageMargins = snapshot.cropPageMargins,
         )
         val queuedJob = exportJobManager.enqueue(request)
         _state.update { current ->
@@ -749,6 +758,7 @@ class WorkbenchStateHolder internal constructor(
                 lastRoute = updated.route,
                 chaptersPerFile = updated.chaptersPerFile,
                 outputDirectory = updated.outputDirectory,
+                cropPageMargins = updated.cropPageMargins,
             ),
         )
     }

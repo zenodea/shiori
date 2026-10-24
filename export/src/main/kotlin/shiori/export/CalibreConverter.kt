@@ -18,6 +18,18 @@ sealed interface CalibreStatus {
 
 class CalibreConversionException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
+internal fun buildCalibreArguments(prefix: List<String>, epub: Path, azw3: Path, model: KindleModel): List<String> =
+    prefix + listOf(
+        epub.toAbsolutePath().toString(),
+        azw3.toAbsolutePath().toString(),
+        "--output-profile", CalibreProfiles.profileFor(model),
+        "--no-inline-toc",
+        "--margin-top", "0",
+        "--margin-bottom", "0",
+        "--margin-left", "0",
+        "--margin-right", "0",
+    )
+
 /** Resolves Calibre and converts EPUB files to AZW3/KF8 for USB transfer. */
 class CalibreConverter {
     private data class Command(val prefix: List<String>, val displayPath: String)
@@ -42,12 +54,7 @@ class CalibreConverter {
         if (!Files.isRegularFile(epub)) throw CalibreConversionException("EPUB input does not exist: $epub")
         Files.createDirectories(azw3.toAbsolutePath().parent)
         Files.deleteIfExists(azw3)
-        val args = command.prefix + listOf(
-            epub.toAbsolutePath().toString(),
-            azw3.toAbsolutePath().toString(),
-            "--output-profile", CalibreProfiles.profileFor(model),
-            "--no-inline-toc",
-        )
+        val args = buildCalibreArguments(command.prefix, epub, azw3, model)
         var process: Process? = null
         try {
             return withContext(Dispatchers.IO) {

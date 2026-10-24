@@ -341,7 +341,12 @@ class KindleExporter(
         imageProcessor.process(
             bytes,
             request.kindleModel,
-            ImageProcessingOptions(request.splitSpreads, request.rightToLeft, quality),
+            ImageProcessingOptions(
+                splitSpreads = request.splitSpreads,
+                rightToLeft = request.rightToLeft,
+                jpegQuality = quality,
+                cropPageMargins = request.cropPageMargins,
+            ),
         ).map { jpeg ->
             val decoded = ImageIO.read(ByteArrayInputStream(jpeg))
                 ?: throw IllegalStateException("Could not decode processed JPEG")
@@ -365,7 +370,12 @@ class KindleExporter(
         val coverJpeg = imageProcessor.process(
             bytes,
             request.kindleModel,
-            ImageProcessingOptions(splitSpreads = false, rightToLeft = request.rightToLeft, jpegQuality = quality),
+            ImageProcessingOptions(
+                splitSpreads = false,
+                rightToLeft = request.rightToLeft,
+                jpegQuality = quality,
+                cropPageMargins = request.cropPageMargins,
+            ),
         ).first()
         val decoded = ImageIO.read(ByteArrayInputStream(coverJpeg))
             ?: throw IllegalStateException("Could not decode processed manga cover")

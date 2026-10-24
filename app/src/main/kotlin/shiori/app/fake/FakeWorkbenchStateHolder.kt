@@ -155,6 +155,7 @@ class FakeWorkbenchStateHolder(
             WorkbenchEvent.ApplyRange -> applyRange()
             WorkbenchEvent.ToggleSort -> _state.update { it.copy(sortAscending = !it.sortAscending) }
             is WorkbenchEvent.SetChaptersPerFile -> _state.update { it.copy(chaptersPerFile = event.value.coerceAtLeast(1)) }
+            is WorkbenchEvent.SetCropPageMargins -> _state.update { it.copy(cropPageMargins = event.enabled) }
             is WorkbenchEvent.SetRoute -> _state.update { it.copy(route = event.route) }
             is WorkbenchEvent.SetKindleModel -> KindlePresets.all.firstOrNull { it.id == event.modelId }?.let { model ->
                 _state.update { it.copy(kindleModel = model) }
@@ -465,6 +466,7 @@ class FakeWorkbenchStateHolder(
                 chaptersPerFile = snapshot.chaptersPerFile,
                 outputDirectory = output,
                 kindleModel = snapshot.kindleModel,
+                cropPageMargins = snapshot.cropPageMargins,
             ),
         )
         _state.update { current ->
