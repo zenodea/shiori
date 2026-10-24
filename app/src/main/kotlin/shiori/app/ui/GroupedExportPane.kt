@@ -67,7 +67,7 @@ internal fun GroupedExportPane(
         val helpHeight = if (help == null) 0.dp else with(density) {
             measurer.measure(help, smallText, constraints = Constraints(maxWidth = (maxWidth - 24.dp).roundToPx())).size.height.toDp() + 8.dp
         }
-        val minimumHeight = 720.dp + (pathHeight + 12.dp - 46.dp).coerceAtLeast(0.dp) + helpHeight
+        val minimumHeight = 820.dp + (pathHeight + 12.dp - 46.dp).coerceAtLeast(0.dp) + helpHeight
         val contentHeight = maxHeight.coerceAtLeast(minimumHeight)
         val paneScroll = rememberScrollState()
         Box(Modifier.fillMaxSize()) {
@@ -78,7 +78,6 @@ internal fun GroupedExportPane(
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         WText("Export", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.text)
-                        SmallAction("Title & cover", { onEvent(WorkbenchEvent.OpenExportAppearance) }, enabled = state.selectedManga != null)
                         WText("${parts.size} ${if (parts.size == 1) "file" else "files"}", style = smallText, color = palette.textMuted)
                     }
                     ExportSection("Device") {
@@ -120,6 +119,9 @@ internal fun GroupedExportPane(
                                 }
                             }
                         }
+                    }
+                    ExportSection("Book") {
+                        BookCard(state, onOpen = { onEvent(WorkbenchEvent.OpenExportAppearance) })
                     }
                     ExportSection("Save to") {
                         ExportControlCard {
@@ -196,6 +198,38 @@ private fun ExportControlCard(modifier: Modifier = Modifier.fillMaxWidth(), radi
         border = if (palette.isDark) BorderStroke(1.dp, palette.surfaceBorder) else null,
         content = content,
     )
+}
+
+/** Title and cover-label summary; opens the Title & cover editor once a manga is open. */
+@Composable
+private fun BookCard(state: WorkbenchUiState, onOpen: () -> Unit) {
+    val palette = LocalShioriPalette.current
+    val manga = state.selectedManga
+    val title = state.appearance.title.ifBlank { manga?.title.orEmpty() }
+    val cover = if (state.appearance.coverLabelEnabled) "Cover text: ${state.appearance.coverLabelTemplate}" else "Cover text: off"
+    val actionColor = if (palette.isDark) palette.pillTintText else palette.accent
+    ExportControlCard {
+        Row(
+            Modifier.fillMaxWidth().height(52.dp)
+                .clickable(enabled = manga != null, role = Role.Button, onClick = onOpen)
+                .padding(horizontal = 12.dp)
+                .semantics { contentDescription = "Edit title and cover" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                WText(
+                    if (manga == null) "Open a manga to set its title" else title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (manga == null) palette.textMuted else palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (manga != null) WText(cover, style = MaterialTheme.typography.bodySmall, color = palette.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (manga != null) WText("Edit", style = MaterialTheme.typography.labelLarge, color = actionColor)
+        }
+    }
 }
 
 @Composable
