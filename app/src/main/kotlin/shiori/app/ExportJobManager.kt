@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -29,6 +31,8 @@ internal class ExportJobManager(
 ) {
     private val semaphore = Semaphore(maxConcurrent)
     private val runners = ConcurrentHashMap<String, Job>()
+    private val requests = ConcurrentHashMap<String, ExportRequest>()
+    private val retryPreflights = ConcurrentHashMap<String, Job>()
     private val _jobs = MutableStateFlow<List<ExportJobUiState>>(emptyList())
     val jobs: StateFlow<List<ExportJobUiState>> = _jobs.asStateFlow()
 
@@ -36,13 +40,16 @@ internal class ExportJobManager(
         require(maxConcurrent > 0) { "maxConcurrent must be greater than zero" }
     }
 
-    fun enqueue(request: ExportRequest): ExportJobUiState {
+    fun enqueue(original: ExportRequest): ExportJobUiState {
+        val request = original.copy(chapters = original.chapters.toList())
         val id = UUID.randomUUID().toString()
         val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile)
         val queued = ExportJobUiState(
             id = id,
             mangaId = request.manga.id,
             mangaTitle = request.bookTitle,
+            coverUrl = request.manga.coverUrl,
+            route = request.route,
             status = ExportUiStatus.QUEUED,
             outputDirectory = request.outputDirectory.toString(),
             partIndex = 1,
@@ -50,6 +57,7 @@ internal class ExportJobManager(
             parts = parts,
             message = "Queued",
         )
+        requests[id] = request
         _jobs.update { it + queued }
         val runner = scope.launch(start = CoroutineStart.LAZY) { runExport(id, request) }
         runners[id] = runner
@@ -57,17 +65,53 @@ internal class ExportJobManager(
         return queued
     }
 
+    fun requestForRetry(jobId: String): ExportRequest? =
+        requests[jobId]?.takeIf { _jobs.value.any { job -> job.id == jobId && job.status == ExportUiStatus.FAILED } }
+
+    /** Each failed job waits independently; another export's Calibre probe cannot drop its retry. */
+    fun retryAfterPreflight(jobId: String, preflight: suspend (ExportRequest) -> String?) {
+        val request = requestForRetry(jobId) ?: return
+        val pending = retryPreflights.compute(jobId) { _, existing ->
+            existing?.takeUnless { it.isCompleted } ?: scope.launch(start = CoroutineStart.LAZY) {
+                retry(jobId, preflight(request))
+            }
+        } ?: return
+        pending.invokeOnCompletion { retryPreflights.remove(jobId, pending) }
+        pending.start()
+    }
+
+    /** Replace the failed row in place while using the existing concurrency gate and snapshot. */
+    @Synchronized
+    fun retry(jobId: String, preflightError: String? = null): Boolean {
+        val request = requestForRetry(jobId) ?: return false
+        if (preflightError != null) {
+            updateJob(jobId) { it.copy(error = preflightError) }
+            return false
+        }
+        updateJob(jobId) { it.copy(status = ExportUiStatus.QUEUED, completedPages = 0, totalPages = 0, chapterPageCounts = emptyMap(), partIndex = 1, files = emptyList(), warnings = emptyList(), error = null, message = "Queued") }
+        val runner = scope.launch(start = CoroutineStart.LAZY) { runExport(jobId, request) }
+        runners[jobId] = runner
+        runner.start()
+        return true
+    }
+
     fun cancel(jobId: String) {
         runners[jobId]?.cancel()
     }
 
+    @Synchronized
     fun dismiss(jobId: String) {
         val status = _jobs.value.firstOrNull { it.id == jobId }?.status ?: return
         if (status in ACTIVE_EXPORT_STATUSES) return
         _jobs.update { jobs -> jobs.filterNot { it.id == jobId } }
+        requests.remove(jobId)
+        retryPreflights.remove(jobId)?.cancel()
     }
 
     suspend fun cancelAllAndJoin() {
+        val pendingPreflights = retryPreflights.values.toList()
+        pendingPreflights.forEach(Job::cancel)
+        pendingPreflights.joinAll()
         val currentRunners = runners.values.toList()
         currentRunners.forEach(Job::cancel)
         currentRunners.joinAll()
@@ -113,7 +157,7 @@ internal class ExportJobManager(
                 it.copy(status = ExportUiStatus.FAILED, message = null, error = error.message ?: "The export failed.")
             }
         } finally {
-            runners.remove(jobId)
+            runners.remove(jobId, coroutineContext.job)
         }
     }
 

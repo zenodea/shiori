@@ -1,6 +1,10 @@
 package shiori.app
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.getValue
@@ -145,6 +149,34 @@ class BrowsingInteractionTest {
             scene.sendPointerEvent(PointerEventType.Release, Offset(40f, 22f))
             assertEquals(1, clicks)
         } finally { scene.close() }
+    }
+
+    @Test
+    fun `language press indication stays inside visible field while retaining full hit target`() = runBlocking {
+        val source = FakeMangaSourceEngine().sources().first()
+        for (dark in listOf(false, true)) {
+            val sizes = mutableListOf<IntSize>()
+            val scene = ImageComposeScene(width = 56, height = 160, density = Density(1f)) {
+                ShioriTheme(darkTheme = dark) {
+                    CompositionLocalProvider(LocalPopoverSizeObserver provides { _, size -> sizes += size }) {
+                        Box(Modifier.fillMaxSize().background(Color.Gray)) {
+                            SourceLanguageSelector(listOf(source, source.copy(id = "jp", lang = "ja")), source, true, {}, false)
+                        }
+                    }
+                }
+            }
+            try {
+                val before = snapshot(scene, 0)
+                scene.sendPointerEvent(PointerEventType.Press, Offset(28f, 22f))
+                repeat(5) { kotlinx.coroutines.delay(20); scene.render((it + 1) * 50_000_000L).close() }
+                val pressed = snapshot(scene, 300_000_000L)
+                for (y in (0..4) + (39..43)) for (x in 0..55) assertEquals(before.getRGB(x, y), pressed.getRGB(x, y), "Press leaked outside visible 32px field: $dark ($x,$y)")
+                assertTrue((10..45).any { x -> (10..33).any { y -> before.getRGB(x, y) != pressed.getRGB(x, y) } }, "Press feedback remains visible within the button")
+                scene.sendPointerEvent(PointerEventType.Release, Offset(28f, 22f))
+                scene.render(400_000_000L).close()
+                assertTrue(sizes.isNotEmpty(), "Language menu still opens")
+            } finally { scene.close() }
+        }
     }
 
     private fun snapshot(scene: ImageComposeScene, time: Long) = scene.render(time).use { image ->

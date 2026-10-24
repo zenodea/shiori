@@ -412,6 +412,43 @@ class ExportModuleTest {
         }
     }
 
+    @Test
+    fun `failed or cancelled multipart export removes only its own finalized files before retry`() = runBlocking {
+        for (cancel in listOf(false, true)) for (preexisting in listOf(false, true)) {
+            val directory = Files.createTempDirectory("shiori-partial-retry")
+            val selected = listOf(chapter(1.0), chapter(2.0))
+            val exportRequest = request(selected, directory).copy(chaptersPerFile = 1)
+            val firstName = FileNameFormatter.baseName(exportRequest.bookTitle, 1, listOf(selected.first()), selected) + ".epub"
+            val existing = directory.resolve(firstName)
+            val unrelated = directory.resolve("unrelated.txt")
+            Files.writeString(unrelated, "leave me alone")
+            if (preexisting) Files.writeString(existing, "earlier successful export")
+            var fail = true
+            val exporter = KindleExporter(
+                pageProvider = PageProvider { listOf(Page(0, "https://example.invalid/page")) },
+                pageFetcher = PageFetcher { png(solidImage(100, 160, Color.GRAY)) },
+                epubWriter = EpubWriter { target, metadata, _, _ ->
+                    if (fail && metadata.partIndex == 2) {
+                        if (cancel) throw kotlinx.coroutines.CancellationException("synthetic failure")
+                        else error("synthetic failure")
+                    }
+                    Files.write(target, byteArrayOf(1, 2, 3))
+                },
+            )
+            try {
+                assertEquals("synthetic failure", assertFailsWith<Exception> { exporter.export(exportRequest, {}) }.message)
+                assertEquals(if (preexisting) setOf(existing, unrelated) else setOf(unrelated), Files.list(directory).use { it.toList().toSet() })
+                if (preexisting) assertEquals("earlier successful export", Files.readString(existing))
+                fail = false
+                val result = exporter.export(exportRequest, {})
+                assertEquals(2, result.files.size)
+                assertEquals(if (preexisting) firstName.removeSuffix(".epub") + " (2).epub" else firstName, result.files.first().fileName.toString())
+                assertFalse(result.files.last().fileName.toString().contains("(2)"))
+                assertEquals("leave me alone", Files.readString(unrelated))
+            } finally { directory.toFile().deleteRecursively() }
+        }
+    }
+
     private fun request(
         chapters: List<Chapter>,
         directory: Path,

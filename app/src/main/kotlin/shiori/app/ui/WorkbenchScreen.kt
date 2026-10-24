@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.HoverInteraction
@@ -204,7 +205,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
             modifier = Modifier.widthIn(min = 220.dp, max = 460.dp).weight(1f),
         )
         Spacer(Modifier.weight(1f))
-        ExportsControl(state.exportJobs, state.kindleCopyStates, state.showExportsPopover, onEvent)
+        ExportsControl(state, onEvent)
         Surface(
             modifier = Modifier
                 .size(44.dp)
@@ -449,7 +450,7 @@ private fun SourceRow(
 }
 
 @Composable
-private fun SourceLanguageSelector(
+internal fun SourceLanguageSelector(
     languages: List<Source>,
     activeSource: Source,
     selected: Boolean,
@@ -460,18 +461,20 @@ private fun SourceLanguageSelector(
     val observeSize = LocalPopoverSizeObserver.current
     var expanded by remember(languages) { mutableStateOf(initiallyExpanded) }
     val multiple = languages.size > 1
+    val fieldInteractions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val fieldShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = if (expanded && multiple) 0.dp else 10.dp, bottomEnd = if (expanded && multiple) 0.dp else 10.dp)
     val fieldText = if (selected && !expanded) palette.onAccent else palette.text
     val fieldWidth = 56.dp // Code, chevron/check and compact padding; identical field/menu width.
     Box(
         Modifier.width(fieldWidth).height(44.dp)
             .clip(RoundedCornerShape(10.dp))
-            .then(if (multiple) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier)
+            .then(if (multiple) Modifier.clickable(interactionSource = fieldInteractions, indication = null, role = Role.Button) { expanded = !expanded } else Modifier)
             .semantics { contentDescription = "${activeSource.name} language: ${activeSource.displayLanguageLabel()}" },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().height(32.dp),
+            modifier = Modifier.fillMaxWidth().height(32.dp).clip(fieldShape)
+                .then(if (multiple) Modifier.indication(fieldInteractions, androidx.compose.material3.ripple()) else Modifier),
             shape = fieldShape,
             color = if (expanded) palette.surface else if (selected) Color.White.copy(alpha = 0.16f) else palette.raised,
             contentColor = fieldText,

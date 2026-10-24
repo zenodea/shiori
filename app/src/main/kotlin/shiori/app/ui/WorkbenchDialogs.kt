@@ -437,6 +437,10 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
 
 @Composable
 private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
+    if (state.exportStatus == ExportUiStatus.COMPLETE) {
+        ExportCompleteDialog(state, onEvent)
+        return
+    }
     val palette = LocalShioriPalette.current
     val status = state.exportStatus ?: ExportUiStatus.RUNNING
     val targetProgress = if (state.exportTotalPages <= 0) 0f else state.exportCurrentPage.toFloat() / state.exportTotalPages
@@ -500,28 +504,7 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                             SecondaryButton("Cancel export", { onEvent(WorkbenchEvent.CancelExport) }, Modifier.weight(1f))
                         }
                     }
-                    ExportUiStatus.COMPLETE -> {
-                        WText("Files written to ${state.exportOutputDirectory.ifBlank { state.outputDirectory }}", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            items(state.filesWritten) { file ->
-                                WText("•  $file", style = MaterialTheme.typography.bodySmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        state.activeExportJobId?.let { jobId ->
-                            state.exportJobs.firstOrNull { it.id == jobId }?.let { job ->
-                                KindleCopyControls(
-                                    job = job,
-                                    copyState = state.kindleCopyStates[job.id],
-                                    onCopy = { onEvent(WorkbenchEvent.CopyJobToKindle(job.id)) },
-                                    onCancel = { onEvent(WorkbenchEvent.CancelKindleCopy(job.id)) },
-                                )
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
-                            SecondaryButton("Show in folder", { onEvent(WorkbenchEvent.ShowInFolder) })
-                            PrimaryButton("Done", { onEvent(WorkbenchEvent.CloseExportProgress) })
-                        }
-                    }
+                    ExportUiStatus.COMPLETE -> Unit // Dedicated cover-header result dialog above.
                     ExportUiStatus.CANCELLED -> {
                         WText("Export was stopped. No incomplete files were kept.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                         PrimaryButton("Close", { onEvent(WorkbenchEvent.CloseExportProgress) }, Modifier.align(Alignment.End))

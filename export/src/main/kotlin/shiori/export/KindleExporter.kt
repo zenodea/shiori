@@ -110,6 +110,8 @@ class KindleExporter(
         }
         val warnings = mutableListOf<ExportWarning>()
         val writtenFiles = mutableListOf<ExportedFile>()
+        // Only paths successfully moved into place by this attempt belong to this export.
+        val finalPaths = mutableListOf<Path>()
         var completedPages = 0
         val progressLock = Any()
         val rawByChapterId = mutableMapOf<String, RawChapter>()
@@ -129,7 +131,6 @@ class KindleExporter(
                 }
             }
 
-            val finalPaths = mutableListOf<Path>()
             var groupIndex = 0
             while (groupIndex < groups.size) {
                 currentCoroutineContext().ensureActive()
@@ -261,7 +262,7 @@ class KindleExporter(
                     }
 
                     if (request.route == ExportRoute.SEND_TO_KINDLE) {
-                        Files.move(tempEpub, target)
+                        finalPaths.add(Files.move(tempEpub, target))
                         tempEpub = null
                     } else {
                         outputTemp = Files.createTempFile(request.outputDirectory, ".shiori-", ".azw3")
@@ -285,12 +286,11 @@ class KindleExporter(
                             ))
                         }
                         currentCoroutineContext().ensureActive()
-                        Files.move(outputTemp, target)
+                        finalPaths.add(Files.move(outputTemp, target))
                         outputTemp = null
                         Files.deleteIfExists(tempEpub)
                         tempEpub = null
                     }
-                    finalPaths.add(target)
                     writtenFiles += ExportedFile(target, Files.size(target))
                     progress(ExportProgress(
                         completed = minOf(expectedPages, completedPages),
@@ -303,16 +303,20 @@ class KindleExporter(
                     chapterGroup.forEach { rawByChapterId.remove(it.id) }
                     groupIndex++
                 } catch (error: Throwable) {
-                    tempEpub?.let { Files.deleteIfExists(it) }
-                    outputTemp?.let { Files.deleteIfExists(it) }
-                    // A direct final output is only created by the final move after all work succeeds.
-                    if (error is CancellationException) throw error
+                    listOfNotNull(tempEpub, outputTemp).forEach { path ->
+                        runCatching { Files.deleteIfExists(path) }.exceptionOrNull()?.let(error::addSuppressed)
+                    }
                     throw error
                 }
             }
             return ExportResult(finalPaths, warnings, writtenFiles)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+        } catch (error: Throwable) {
+            // A failed/cancelled job exposes no usable result. Roll back its finalized parts so a
+            // retry does not leave duplicate (2) files; never remove pre-existing sibling exports.
+            finalPaths.forEach { path ->
+                runCatching { Files.deleteIfExists(path) }.exceptionOrNull()?.let(error::addSuppressed)
+            }
+            throw error
         }
     }
 

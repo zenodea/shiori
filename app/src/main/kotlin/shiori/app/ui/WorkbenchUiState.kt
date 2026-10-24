@@ -62,6 +62,8 @@ data class ExportJobUiState(
     val warnings: List<String> = emptyList(),
     val message: String? = null,
     val error: String? = null,
+    val coverUrl: String? = null,
+    val route: ExportRoute = ExportRoute.SEND_TO_KINDLE,
 )
 
 data class RepositoryItem(
@@ -224,6 +226,7 @@ sealed interface WorkbenchEvent {
     data class CancelKindleCopy(val jobId: String) : WorkbenchEvent
     data class OpenExportJobDialog(val jobId: String) : WorkbenchEvent
     data class CancelExportJob(val jobId: String) : WorkbenchEvent
+    data class RetryExportJob(val jobId: String) : WorkbenchEvent
     data class DismissExportJob(val jobId: String) : WorkbenchEvent
     data class ShowExportJobInFolder(val jobId: String) : WorkbenchEvent
     data object RequestWindowClose : WorkbenchEvent

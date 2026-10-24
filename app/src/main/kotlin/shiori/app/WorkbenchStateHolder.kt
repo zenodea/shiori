@@ -299,6 +299,7 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.CancelKindleCopy -> kindleTransferCoordinator.cancel(event.jobId)
             is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
             is WorkbenchEvent.CancelExportJob -> exportJobManager.cancel(event.jobId)
+            is WorkbenchEvent.RetryExportJob -> retryExport(event.jobId)
             is WorkbenchEvent.DismissExportJob -> {
                 exportJobManager.dismiss(event.jobId)
                 kindleTransferCoordinator.forget(event.jobId)
@@ -803,6 +804,13 @@ class WorkbenchStateHolder internal constructor(
                 current.copy(showExportProgress = true, activeExportJobId = queuedJob.id, showExportsPopover = false)
                     .withExportJob(latest)
             }
+        }
+    }
+
+    private fun retryExport(jobId: String) {
+        exportJobManager.retryAfterPreflight(jobId) { request ->
+            if (calibreAvailability.canExport(request.route)) null
+            else _state.value.calibreHelpText ?: "USB export requires Calibre. Install it, then retry."
         }
     }
 

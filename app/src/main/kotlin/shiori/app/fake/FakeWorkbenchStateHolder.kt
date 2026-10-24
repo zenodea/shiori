@@ -211,6 +211,7 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.CancelKindleCopy -> demoKindleCopyJobs[event.jobId]?.cancel()
             is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
             is WorkbenchEvent.CancelExportJob -> exportJobManager.cancel(event.jobId)
+            is WorkbenchEvent.RetryExportJob -> exportJobManager.retry(event.jobId)
             is WorkbenchEvent.DismissExportJob -> {
                 exportJobManager.dismiss(event.jobId)
                 demoKindleCopyJobs.remove(event.jobId)?.cancel()

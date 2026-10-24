@@ -214,7 +214,7 @@ private fun CropSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun FolderIcon() {
+internal fun FolderIcon() {
     val palette = LocalShioriPalette.current
     Canvas(Modifier.size(18.dp)) {
         val folder = Path().apply {
