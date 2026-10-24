@@ -19,19 +19,21 @@ The `.dc.html` files are design-canvas mockups. They contain `{{…}}` template 
 
 One window with three panes side by side, wrapping to a stack on narrow windows:
 
-1. **Sources** (basis 232px): the installed sources list, an "Add repository" button, and a trust note: "Extensions run third-party code. Only add repositories you trust."
+1. **Sources** (basis 232px): the installed sources list and an "Add repository" button. No trust note (removed by the owner 2026-10-24).
 2. **Manga and chapters** (flexible, min 520px):
    - Header: cover, title, author, source, chapter count and synopsis.
    - Selection bar: "30 of 42 selected", plus "Select range… / All / None".
    - Chapter list: checkbox, number, title and page count on each row.
 3. **Export** (basis 320px), from top to bottom:
-   - Kindle model picker and its support pill.
+   - Kindle model picker. It opens below the field (never covering it), max height ~360px, scrolls. No support-tier pill (removed 2026-10-24); only a "Default" tag inside the list.
    - "Sending" toggle (Send to Kindle / USB cable) with a one-line explanation.
    - Chapters-per-file stepper.
    - List of files to be created.
    - "Preview pages" button and the main button "Export for USB" (or "Export for Send to Kindle").
 
-Above the panes there is a top bar with the app icon and name, a search pill scoped to the current source ("in Hoshi Scans"), and a settings button.
+Above the panes there is a top bar with the app icon and name, a search field, and a settings button. The search field has no source pill (removed 2026-10-24). While a search runs, a small spinner shows at its right end and the current results stay visible; the full loading state appears only when there is nothing to show yet.
+
+No "Manga details" heading (removed 2026-10-24).
 
 Outer padding is 12px, with a 12px gap between panes. In light mode the panes are floating cards. In dark mode they are panels with a hairline inset border.
 
@@ -109,7 +111,7 @@ The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Sel
 
 - Prefer "Export for Send to Kindle" and "Export for USB" over file-format names.
 - Name Kindles by model and year, for example "Paperwhite — 2021".
-- Support tiers are labeled "Tested", "Expected to work" and "Experimental".
+- Support tiers ("Tested", "Expected to work", "Experimental") are not shown in the UI (removed 2026-10-24).
 - File parts are named "Part 01 · Ch 1–10".
 
 ## 8. Notes for implementers
