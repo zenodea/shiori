@@ -462,6 +462,16 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                                 WText("•  $file", style = MaterialTheme.typography.bodySmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        state.activeExportJobId?.let { jobId ->
+                            state.exportJobs.firstOrNull { it.id == jobId }?.let { job ->
+                                KindleCopyControls(
+                                    job = job,
+                                    copyState = state.kindleCopyStates[job.id],
+                                    onCopy = { onEvent(WorkbenchEvent.CopyJobToKindle(job.id)) },
+                                    onCancel = { onEvent(WorkbenchEvent.CancelKindleCopy(job.id)) },
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
                             SecondaryButton("Show in folder", { onEvent(WorkbenchEvent.ShowInFolder) })
                             PrimaryButton("Done", { onEvent(WorkbenchEvent.CloseExportProgress) })

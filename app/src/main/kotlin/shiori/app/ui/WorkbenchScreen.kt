@@ -108,6 +108,7 @@ fun WorkbenchScreen(
         ThemePreference.DARK -> true
     }
     ShioriTheme(darkTheme = dark) {
+        PollKindleDeviceWhileFocused { onEvent(WorkbenchEvent.RefreshKindleDevice) }
         val palette = LocalShioriPalette.current
         Column(
             modifier = Modifier
@@ -180,7 +181,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
             modifier = Modifier.widthIn(min = 220.dp, max = 460.dp).weight(1f),
         )
         Spacer(Modifier.weight(1f))
-        ExportsControl(state.exportJobs, state.showExportsPopover, onEvent)
+        ExportsControl(state.exportJobs, state.kindleCopyStates, state.showExportsPopover, onEvent)
         Surface(
             modifier = Modifier
                 .size(44.dp)
@@ -882,6 +883,7 @@ private fun ExportPane(
             Spacer(Modifier.weight(1f))
             WText("${parts.size} ${if (parts.size == 1) "file" else "files"}", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
         }
+        KindleConnectionStatusLine(state.kindleDeviceStatus)
         KindlePicker(
             state.kindleModel,
             onSelect = { onEvent(WorkbenchEvent.SetKindleModel(it)) },
