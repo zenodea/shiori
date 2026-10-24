@@ -398,8 +398,8 @@ fun Pill(
 @Composable
 fun rememberRemoteImageBitmap(image: ImageBitmap?): ImageBitmap? = remember(image) { image }
 
-// Approximately 120%; 125% also clears the ~10% baked margin in the MangaDex icon.
-private const val SOURCE_ICON_SCALE = 1.25f
+// Fill the rounded tile with artwork, cropping away baked-in icon padding.
+private const val SOURCE_ICON_SCALE = 1.4f
 
 @Composable
 fun AvatarTile(

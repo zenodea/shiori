@@ -211,7 +211,7 @@ class StaggeredRevealTest {
         val image = BufferedImage(100, 100, BufferedImage.TYPE_INT_RGB)
         image.createGraphics().apply {
             color = java.awt.Color.WHITE; fillRect(0, 0, 100, 100)
-            color = java.awt.Color(20, 160, 170); fillRect(8, 8, 84, 84); dispose()
+            color = java.awt.Color(20, 160, 170); fillRect(14, 14, 72, 72); dispose()
         }
         val output = ByteArrayOutputStream()
         ImageIO.write(image, "png", output)
