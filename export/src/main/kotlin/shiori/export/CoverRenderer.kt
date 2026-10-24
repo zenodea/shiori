@@ -24,12 +24,14 @@ class CoverRenderer(private val processor: ImageProcessor = ImageProcessor()) {
         splitSpreads: Boolean = true,
         quality: Float = 0.85f,
     ): EpubImagePage {
-        val jpeg = processor.process(bytes, model, ImageProcessingOptions(
+        val processed = processor.process(bytes, model, ImageProcessingOptions(
             splitSpreads = !mangaCover && splitSpreads,
             rightToLeft = rightToLeft,
             jpegQuality = quality,
             cropPageMargins = cropPageMargins,
         )).first()
+        // Same full-screen canvas as the pages, so the label sits on the screen edge.
+        val jpeg = processor.fillScreen(processed, model, quality)
         val image = ImageIO.read(ByteArrayInputStream(jpeg)) ?: error("Could not decode cover")
         return EpubImagePage(jpeg, image.width, image.height)
     }

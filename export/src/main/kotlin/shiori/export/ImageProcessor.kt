@@ -109,6 +109,27 @@ class ImageProcessor {
 
     private fun safeCrop(uniformLines: Int): Int = (uniformLines - MARGIN_SAFETY_PIXELS).coerceAtLeast(0)
 
+    /**
+     * Centres a processed page on a canvas exactly the size of the Kindle screen. Fixed-layout Kindle books
+     * expect every page at the book's original resolution; narrower pages are otherwise laid out off-centre
+     * with a white gap at the top. Pages already at the screen size are returned unchanged.
+     */
+    fun fillScreen(jpeg: ByteArray, model: KindleModel, quality: Float): ByteArray {
+        val page = ImageIO.read(ByteArrayInputStream(jpeg)) ?: throw IllegalArgumentException("Could not decode processed page")
+        if (page.width == model.widthPx && page.height == model.heightPx) return jpeg
+        val type = if (model.color) BufferedImage.TYPE_INT_RGB else BufferedImage.TYPE_BYTE_GRAY
+        val canvas = BufferedImage(model.widthPx, model.heightPx, type)
+        val graphics = canvas.createGraphics()
+        try {
+            graphics.color = java.awt.Color.WHITE
+            graphics.fillRect(0, 0, canvas.width, canvas.height)
+            graphics.drawImage(page, (canvas.width - page.width) / 2, (canvas.height - page.height) / 2, null)
+        } finally {
+            graphics.dispose()
+        }
+        return encode(canvas, quality)
+    }
+
     internal fun encode(image: BufferedImage, quality: Float): ByteArray {
         val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull()
             ?: error("No JPEG ImageIO writer is installed")

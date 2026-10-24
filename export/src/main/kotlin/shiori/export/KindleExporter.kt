@@ -355,7 +355,8 @@ class KindleExporter(
                 jpegQuality = quality,
                 cropPageMargins = request.cropPageMargins,
             ),
-        ).map { jpeg ->
+        ).map { processed ->
+            val jpeg = imageProcessor.fillScreen(processed, request.kindleModel, quality)
             val decoded = ImageIO.read(ByteArrayInputStream(jpeg))
                 ?: throw IllegalStateException("Could not decode processed JPEG")
             EpubImagePage(jpeg, decoded.width, decoded.height)
