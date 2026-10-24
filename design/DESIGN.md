@@ -24,12 +24,14 @@ One window with three panes side by side, wrapping to a stack on narrow windows:
    - Header: cover, title, author, source, chapter count and synopsis.
    - Selection bar: "30 of 42 selected", plus "Select range… / All / None".
    - Chapter list: checkbox, number, title and page count on each row.
-3. **Export** (basis 320px), from top to bottom:
-   - Kindle model picker. It opens below the field (never covering it), max height ~360px, scrolls. No support-tier pill (removed 2026-10-24); only a "Default" tag inside the list.
-   - "Sending" toggle (Send to Kindle / USB cable) with a one-line explanation.
-   - Chapters-per-file stepper.
-   - List of files to be created.
-   - "Preview pages" button and the main button "Export for USB" (or "Export for Send to Kindle").
+3. **Export** (basis 320px). Layout "A · Grouped sections", chosen by the owner 2026-10-24 (mock: Export Pane Options canvas, board A). The pane itself has no background. Each section is a 13px/600 `text-muted` label with its control 8px below; sections are 20px apart. Controls sit on `surface` cards (radius 12, `surface-border`). From top to bottom:
+   - Header row: "Export" (17px/700) and the file count ("3 files") right-aligned in `text-muted`.
+   - **Device:** a 56px picker card with the model name (14px/600) and a second line "6″ · 1072 × 1448" (12px `text-faint`) inside it, chevron at the right. The menu opens below the card (never covering it), max height ~360px, scrolls. No support-tier pill (removed 2026-10-24); only a "Default" tag inside the list.
+   - **Delivery:** segmented control (Send to Kindle / USB cable) on a `surface` track, then a one-line 12px explanation. When a Kindle is connected over USB, the "Kindle connected · <name>" line sits under the explanation.
+   - **Pages:** one card with two 52px rows split by a divider: "Crop margins" with the subtitle "Trim plain white or black borders" and a rose on/off switch (38×22) at the right; then "Chapters per file" with the − 16 + stepper at the right.
+   - **Save to:** a 46px card with a folder icon, the full path, and a rose text button "Choose…" at the right end. A long path wraps onto a second line; it is never cut off.
+   - **Files:** the files to be created as rows (name + page count) inside an inset `surface` group (radius 16). Empty state: "Select chapters to preview files." inside the same group. This section takes the remaining height and scrolls with edge fades.
+   - Bottom: "Preview" (secondary, 50px) and "Export" (primary, 50px) side by side, equal width.
 
 Above the panes there is a top bar with the app icon and name, a search field, and a settings button. The search field has no source pill (removed 2026-10-24). While a search runs, a small spinner shows at its right end and the current results stay visible; the full loading state appears only when there is nothing to show yet.
 
@@ -110,7 +112,7 @@ Interaction rules (owner feedback 2026-10-24):
 - Kindle options are single rows named "<Family> — <year>" (e.g. "Kindle (basic) — 2024"), newest first within a family; no greyed-out family headers.
 - The manga view's back button is flat, as wide as the cover, and sits directly below it.
 - Opening a manga shows a small spinner on that manga's card only, never in the search field.
-- The output folder shows the full path on its own line; "Choose…" sits on the label row.
+- The output folder shows the full path (wrapping, never cut off) in the "Save to" card, with "Choose…" at the card's right end.
 - No fake/demo controls in the UI.
 - When a Kindle is plugged in over USB, the Export pane shows a small "Kindle connected · <name>" line, and finished exports get a "Copy to Kindle" button with per-file progress. Copying happens only on click.
 
