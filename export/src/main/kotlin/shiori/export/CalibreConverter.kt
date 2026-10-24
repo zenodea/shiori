@@ -75,6 +75,8 @@ class CalibreConverter {
                         "Calibre ebook-convert failed (exit $exitCode) for ${epub.fileName}. ${log.toString().trim().takeLast(2000)}",
                     )
                 }
+                // Without this the Kindle shows a blank cover for sideloaded books.
+                KindleDocType.markAsPersonalDocument(azw3)
                 azw3
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
