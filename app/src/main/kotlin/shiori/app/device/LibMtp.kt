@@ -22,6 +22,8 @@ internal interface LibMtp : Library {
     fun LIBMTP_Get_Storage(device: Pointer, sortBy: Int): Int
     fun LIBMTP_Get_Folder_List(device: Pointer): Pointer?
     fun LIBMTP_destroy_folder_t(folder: Pointer)
+    fun LIBMTP_Get_Files_And_Folders(device: Pointer, storage: Int, parent: Int): Pointer?
+    fun LIBMTP_destroy_file_t(file: Pointer)
     fun LIBMTP_Send_File_From_File(device: Pointer, path: String, file: LibMtpFile, callback: LibMtpProgress?, data: Pointer?): Int
     fun LIBMTP_Clear_Errorstack(device: Pointer)
 
@@ -83,11 +85,30 @@ internal class LibMtpFile : Structure() {
     @JvmField var next: Pointer? = null
 }
 
+/** A LIBMTP_file_t node read in place from a listing libmtp returns. */
+@Structure.FieldOrder("itemId", "parentId", "storageId", "filename", "filesize", "modificationDate", "filetype", "next")
+internal class LibMtpFileView(pointer: Pointer) : Structure(pointer) {
+    @JvmField var itemId: Int = 0
+    @JvmField var parentId: Int = 0
+    @JvmField var storageId: Int = 0
+    @JvmField var filename: String? = null
+    @JvmField var filesize: Long = 0
+    @JvmField var modificationDate: NativeLong = NativeLong(0)
+    @JvmField var filetype: Int = 0
+    @JvmField var next: Pointer? = null
+
+    init { read() }
+}
+
 /** int (*LIBMTP_progressfunc_t)(uint64_t sent, uint64_t total, void const * const data); non-zero cancels. */
 internal fun interface LibMtpProgress : Callback {
     fun invoke(sent: Long, total: Long, data: Pointer?): Int
 }
 
+internal const val LIBMTP_FILETYPE_FOLDER = 0
 internal const val LIBMTP_FILETYPE_UNKNOWN = 44
+/** PTP "all storages" and "root" object ids. */
+internal const val LIBMTP_ALL_STORAGE = -1
+internal const val LIBMTP_FILES_AND_FOLDERS_ROOT = -1
 internal const val LIBMTP_STORAGE_SORTBY_NOTSORTED = 0
 internal const val AMAZON_USB_VENDOR_ID = 0x1949

@@ -108,15 +108,10 @@ internal class HeldMtpSession(
             publish(KindleDeviceStatus.Unavailable(if (holder != null) deviceBusyMessage(holder) else OPEN_FAILED_MESSAGE))
             return
         }
-        val folder = findDocumentsFolder(opened)
-        if (folder == null) {
-            native.LIBMTP_Release_Device(opened)
-            suppressedUntilUnplug = true
-            publish(KindleDeviceStatus.Unavailable("Could not find the Kindle documents folder. Unplug the Kindle, plug it back in and unlock it."))
-            return
-        }
+        // Keep the session even if the folder lookup fails: releasing it would drop the Kindle out of USB mode.
         device = opened
-        documents = folder
+        documents = runCatching { findDocumentsFolder(opened) }.getOrNull()
+        log("session open; documents=${documents ?: "not found"}")
         lastHeartbeat = System.currentTimeMillis()
         publish(KindleDeviceStatus.Connected(KindleDevice.MtpHeld(modelName(opened), this)))
     }
@@ -126,14 +121,27 @@ internal class HeldMtpSession(
         return pointer.getString(0).trim().ifBlank { "Kindle" }.also { Native.free(Pointer.nativeValue(pointer)) }
     }
 
+    /** Lists the top level of every storage (the uncached way), falling back to libmtp's folder tree. */
     private fun findDocumentsFolder(open: Pointer): LibMtpFolderRef? {
-        val root = native.LIBMTP_Get_Folder_List(open) ?: return null
         var found: LibMtpFolderRef? = null
-        var node: Pointer? = root
-        while (node != null && found == null) {
-            val folder = LibMtpFolder(node)
+        var node: Pointer? = native.LIBMTP_Get_Files_And_Folders(open, LIBMTP_ALL_STORAGE, LIBMTP_FILES_AND_FOLDERS_ROOT)
+        while (node != null) {
+            val entry = LibMtpFileView(node)
+            if (found == null && entry.filetype == LIBMTP_FILETYPE_FOLDER && entry.filename.equals("documents", ignoreCase = true)) {
+                found = LibMtpFolderRef(entry.itemId, entry.storageId)
+            }
+            val next = entry.next
+            native.LIBMTP_destroy_file_t(node)
+            node = next
+        }
+        if (found != null) return found
+        native.LIBMTP_Clear_Errorstack(open)
+        val root = native.LIBMTP_Get_Folder_List(open) ?: return null
+        var folderNode: Pointer? = root
+        while (folderNode != null && found == null) {
+            val folder = LibMtpFolder(folderNode)
             if (folder.name.equals("documents", ignoreCase = true)) found = LibMtpFolderRef(folder.folderId, folder.storageId)
-            node = folder.sibling
+            folderNode = folder.sibling
         }
         native.LIBMTP_destroy_folder_t(root)
         return found
@@ -146,7 +154,19 @@ internal class HeldMtpSession(
         runCatching { native.LIBMTP_Release_Device(open) }
     }
 
+    /** Appends one line to a small diagnostic log in the temp directory. */
+    private fun log(message: String) {
+        runCatching {
+            Files.writeString(
+                Path.of(System.getProperty("java.io.tmpdir"), "shiori-kindle.log"),
+                "${java.time.LocalTime.now()} $message\n",
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND,
+            )
+        }
+    }
+
     private fun publish(status: KindleDeviceStatus) {
+        log("status: $status")
         if (status == lastStatus) return
         lastStatus = status
         onStatus(status)
@@ -181,7 +201,8 @@ internal class HeldMtpSession(
             val cancelled = AtomicBoolean(false)
             val result = onSessionThread(cancelled) {
                 val open = device ?: throw KindleCopyException(NOT_CONNECTED_MESSAGE)
-                val folder = documents ?: throw KindleCopyException(NOT_CONNECTED_MESSAGE)
+                val folder = documents ?: runCatching { findDocumentsFolder(open) }.getOrNull()?.also { documents = it }
+                    ?: throw KindleCopyException(NO_DOCUMENTS_MESSAGE)
                 val metadata = LibMtpFile().apply {
                     parentId = folder.folderId
                     storageId = folder.storageId
@@ -226,6 +247,7 @@ internal class HeldMtpSession(
         const val SESSION_LOST_MESSAGE = "The Kindle stopped responding. Unplug it, plug it back in and unlock it."
         const val OPEN_FAILED_MESSAGE = "Could not open the Kindle over USB. Unplug it, plug it back in and unlock it, or press Check again."
         const val NOT_CONNECTED_MESSAGE = "The Kindle is no longer connected. Plug it in, unlock it and retry."
+        const val NO_DOCUMENTS_MESSAGE = "Could not find the documents folder on the Kindle. Keep it unlocked and retry."
 
         /** Whether an Amazon USB device is on the bus, read without opening or probing it. */
         fun amazonDeviceOnUsb(platform: HostPlatform = HostPlatform.current()): Boolean = when (platform) {

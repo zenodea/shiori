@@ -18,6 +18,7 @@ class HeldMtpSessionTest {
         val heartbeats = AtomicInteger()
         val failOpen = AtomicBoolean(false)
         val heartbeatFails = AtomicBoolean(false)
+        val noDocuments = AtomicBoolean(false)
 
         override fun LIBMTP_Init() = Unit
         override fun LIBMTP_Detect_Raw_Devices(devices: PointerByReference, count: IntByReference): Int {
@@ -46,7 +47,10 @@ class HeldMtpSessionTest {
             heartbeats.incrementAndGet()
             return if (heartbeatFails.get()) -1 else 0
         }
+        override fun LIBMTP_Get_Files_And_Folders(device: Pointer, storage: Int, parent: Int): Pointer? = null
+        override fun LIBMTP_destroy_file_t(file: Pointer) = Unit
         override fun LIBMTP_Get_Folder_List(device: Pointer): Pointer? {
+            if (noDocuments.get()) return null
             val folder = Pointer(Native.malloc(40))
             folder.clear(40)
             folder.setInt(0, 7)
@@ -141,6 +145,23 @@ class HeldMtpSessionTest {
             held.retry()
             waitUntil { native.opens.get() == 1 }
             waitUntil { statuses.last() is KindleDeviceStatus.Connected }
+        } finally {
+            held.close()
+        }
+    }
+
+    @Test
+    fun `a missing documents folder never releases the session`() {
+        val native = FakeLibMtp().apply { noDocuments.set(true) }
+        val present = AtomicBoolean(true)
+        val statuses = CopyOnWriteArrayList<KindleDeviceStatus>()
+        val held = session(native, present, statuses)
+        held.start()
+        try {
+            waitUntil { native.opens.get() == 1 }
+            waitUntil { native.heartbeats.get() >= 3 }
+            assertEquals(0, native.releases.get(), "releasing would drop the Kindle out of USB mode")
+            assertTrue(statuses.last() is KindleDeviceStatus.Connected)
         } finally {
             held.close()
         }
