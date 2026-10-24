@@ -105,6 +105,8 @@ Interaction rules (owner feedback 2026-10-24):
 - Back navigation is a compact icon button in the pane header, never a standalone row.
 - Exports run as background jobs: the progress dialog can be closed without cancelling, up to 2 run at once and the rest queue. A top-bar "Exports" button (left of settings) shows a count/progress badge and opens an attached popover listing jobs (progress, Cancel, Show in folder, dismiss). Jobs live in memory only; no export history.
 - Source avatars show the extension's real icon; the letter tile is only the placeholder/fallback.
+  - The icon fills its tile edge to edge. It is center-cropped and scaled up (~120%) so the white padding or border baked into many extension icons is never visible, then clipped to the tile's radius. Losing a little of the icon's edge is fine.
+- Staggered reveal: when a new set of items appears, they reveal in order from top to bottom (left to right within a grid row). This covers search, Popular/Latest, a source switch, opening a manga (chapter rows) and the sources list at startup. Each item fades in and slides 8px into place over ~180ms, with a ~30ms step between items. The stagger caps after ~12 items, so the rest appear with the last one and a full reveal takes under ~550ms. Scrolling, selection changes and appending "Load more" results never replay it. With reduced motion turned on there is no reveal.
 - Hover and pressed highlights always stay inside the element's own rounded shape (clip first, then highlight).
 - Menus and popovers (Kindle picker, Exports) overlay the content with a soft shadow; opening one never moves anything else.
 - Scrollable lists and grids fade at the edge that has more content (~16–24px); never a hard cut-off.
