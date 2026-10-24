@@ -24,6 +24,7 @@ data class ExportProgress(
     val chapterName: String? = null,
     val page: Int? = null,
     val pageCount: Int? = null,
+    val chapterId: String? = null,
 )
 
 data class ExportWarning(

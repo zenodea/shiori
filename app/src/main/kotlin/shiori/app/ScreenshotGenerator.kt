@@ -8,11 +8,13 @@ import kotlinx.coroutines.withTimeout
 import shiori.app.fake.FakeMangaSourceEngine
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
+import shiori.app.ui.ExportUiStatus
 import shiori.app.ui.RepositoryItem
 import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchScreen
 import shiori.app.ui.WorkbenchUiState
 import shiori.engine.EngineState
+import shiori.core.ExportPlan
 import shiori.core.KindlePresets
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -102,6 +104,21 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             render(browse.copy(isLoading = true, isLoadingSource = true, mangaResults = emptyList()), 1280, 820, File(audit, "source-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(isLoading = true, mangaResults = emptyList()), 1280, 820, File(audit, "empty-search-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(showPreview = true), 1280, 820, File(audit, "preview-${theme.name.lowercase()}.png"))
+            render(
+                state(theme, showManga = true).copy(
+                    showExportProgress = true,
+                    exportStatus = ExportUiStatus.RUNNING,
+                    exportParts = ExportPlan.planParts(chapters, 16),
+                    exportCurrentPage = 12,
+                    exportTotalPages = 73,
+                    exportPageIndex = 12,
+                    exportPageTotal = 73,
+                    exportMessage = "Processed Chapter 3, page 12/25",
+                ),
+                1280,
+                820,
+                File(audit, "export-progress-${theme.name.lowercase()}.png"),
+            )
             render(browse.copy(showSettings = true), 1280, 820, File(audit, "settings-${theme.name.lowercase()}.png"))
             render(browse.copy(showRepositoryManager = true), 1280, 820, File(audit, "repositories-${theme.name.lowercase()}.png"))
             render(browse, 1000, 1600, File(audit, "narrow-${theme.name.lowercase()}.png"))

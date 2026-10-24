@@ -1,9 +1,13 @@
 package shiori.engine
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import shiori.core.Page
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -14,7 +18,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertFailsWith
+import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 class SuwayomiGraphQlClientTest {
     private lateinit var server: MockWebServer
@@ -132,6 +138,29 @@ class SuwayomiGraphQlClientTest {
         assertEquals(listOf(0, 1), pages.map { it.index })
         assertEquals("/api/v1/manga/129/chapter/1/page/0", pages.first().imageUrl.removePrefix(server.url("/").toString().trimEnd('/')))
         assertContentEquals(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0x01, 0x02, 0xff.toByte(), 0xd9.toByte()), image)
+    }
+
+    @Test
+    fun imageRateLimitExposesRetryAfterHeader() {
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "5"))
+
+        val error = assertFailsWith<EngineException> {
+            runBlocking { client.fetchPageImage(Page(0, server.url("/image.jpg").toString())) }
+        }
+
+        assertIs<EngineError.RateLimited>(error.error)
+        assertEquals(Duration.ofSeconds(5), error.retryAfter)
+    }
+
+    @Test
+    fun cancellingPageImageRequestCancelsItsHttpCall() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val job = async(Dispatchers.IO) {
+            client.fetchPageImage(Page(0, server.url("/slow-image.jpg").toString()))
+        }
+        assertTrue(server.takeRequest(2, TimeUnit.SECONDS) != null)
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
     }
 
     @Test

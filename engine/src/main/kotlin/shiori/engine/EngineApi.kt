@@ -45,6 +45,7 @@ sealed interface EngineError {
 class EngineException(
     val error: EngineError,
     cause: Throwable? = null,
+    val retryAfter: Duration? = null,
 ) : Exception(error.toString(), cause)
 
 /** A single page from a source operation, retaining the server's pagination signal. */

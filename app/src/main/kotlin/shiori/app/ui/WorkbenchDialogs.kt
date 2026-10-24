@@ -2,6 +2,8 @@
 
 package shiori.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +36,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -377,7 +380,8 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
 private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
     val status = state.exportStatus ?: ExportUiStatus.RUNNING
-    val progress = if (state.exportTotalPages <= 0) 0f else state.exportCurrentPage.toFloat() / state.exportTotalPages
+    val targetProgress = if (state.exportTotalPages <= 0) 0f else state.exportCurrentPage.toFloat() / state.exportTotalPages
+    val progress by animateFloatAsState(targetProgress.coerceIn(0f, 1f), animationSpec = tween(200), label = "export-progress")
     Dialog(onDismissRequest = {
         if (status != ExportUiStatus.RUNNING) onEvent(WorkbenchEvent.CloseExportProgress)
     }) {

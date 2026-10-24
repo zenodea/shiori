@@ -1,8 +1,16 @@
 package shiori.export
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import shiori.core.Chapter
 import shiori.core.ExportPlan
 import shiori.core.ExportProgress
@@ -23,6 +31,19 @@ fun interface PageFetcher {
     suspend fun fetch(page: Page): ByteArray
 }
 
+class PageFetchException(
+    message: String,
+    cause: Throwable? = null,
+    val retryAfterMillis: Long? = null,
+    val rateLimited: Boolean = false,
+) : Exception(message, cause)
+
+const val MAX_CONCURRENT_PAGE_REQUESTS = 6
+
+private object PageRequestGate {
+    val semaphore = Semaphore(MAX_CONCURRENT_PAGE_REQUESTS)
+}
+
 /** Resolves a chapter to the ordered page descriptors that the engine exposes. */
 fun interface PageProvider {
     suspend fun pages(chapter: Chapter): List<Page>
@@ -41,7 +62,7 @@ class KindleExporter(
         require(sendToKindleMaxBytes > 0) { "sendToKindleMaxBytes must be positive" }
     }
 
-    private data class RawPage(val page: Page, val bytes: ByteArray)
+    private data class RawPage(val page: Page, val bytes: ByteArray, val processedPages: List<EpubImagePage>)
     private data class RawChapter(val chapter: Chapter, val pages: List<RawPage>)
 
     override suspend fun export(request: ExportRequest, progress: (ExportProgress) -> Unit): ExportResult {
@@ -58,10 +79,39 @@ class KindleExporter(
         val selected = request.chapters
         val initialGroups = ExportPlan.planParts(selected, request.chaptersPerFile).map { it.chapters }
         val initialPartCount = initialGroups.size
-        val expectedPages = selected.sumOf { it.pageCount ?: 0 }.takeIf { it > 0 } ?: selected.size
+        val pagesByChapter = coroutineScope {
+            selected.map { chapter ->
+                async {
+                    val pages = PageRequestGate.semaphore.withPermit { pageProvider.pages(chapter) }.sortedBy(Page::index)
+                    chapter.id to pages
+                }
+            }.awaitAll().toMap()
+        }
+        pagesByChapter.forEach { (chapterId, pages) ->
+            val chapter = selected.first { it.id == chapterId }
+            if (pages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
+        }
+        val totalPages = pagesByChapter.values.sumOf { it.size }
+        require(totalPages > 0) { "The selected chapters contain no pages" }
+        val expectedPages = totalPages
+        selected.forEach { chapter ->
+            val pageCount = pagesByChapter.getValue(chapter.id).size
+            progress(ExportProgress(
+                completed = 0,
+                total = totalPages,
+                message = "Found $pageCount pages in ${chapter.name}",
+                phase = "resolving",
+                partIndex = 1,
+                partCount = initialPartCount,
+                chapterName = chapter.name,
+                pageCount = pageCount,
+                chapterId = chapter.id,
+            ))
+        }
         val warnings = mutableListOf<ExportWarning>()
         val writtenFiles = mutableListOf<ExportedFile>()
         var completedPages = 0
+        val progressLock = Any()
         val rawByChapterId = mutableMapOf<String, RawChapter>()
         val groups = initialGroups.toMutableList()
         var rawCover: ByteArray? = null
@@ -69,9 +119,9 @@ class KindleExporter(
         try {
             val coverUrl = request.manga.coverUrl?.takeIf { it.isNotBlank() }
             if (coverUrl != null) {
-                progress(ExportProgress(0, expectedPages, "Fetching manga cover", phase = "fetching", partIndex = 1, partCount = initialPartCount))
+                progress(ExportProgress(0, totalPages, "Fetching manga cover", phase = "fetching", partIndex = 1, partCount = initialPartCount))
                 try {
-                    rawCover = pageFetcher.fetch(Page(index = -1, imageUrl = coverUrl))
+                    rawCover = fetchPageWithRetry(Page(index = -1, imageUrl = coverUrl), "Manga cover")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -85,56 +135,52 @@ class KindleExporter(
                 currentCoroutineContext().ensureActive()
                 val chapterGroup = groups[groupIndex]
                 val partIndex = groupIndex + 1
-                chapterGroup.filterNot { rawByChapterId.containsKey(it.id) }.forEach { chapter ->
-                    currentCoroutineContext().ensureActive()
-                    progress(ExportProgress(
-                        completed = completedPages,
-                        total = maxOf(expectedPages, completedPages),
-                        message = "Fetching ${chapter.name}",
-                        phase = "fetching",
-                        partIndex = partIndex,
-                        partCount = groups.size,
-                        chapterName = chapter.name,
-                    ))
-                    val pages = pageProvider.pages(chapter).sortedBy { it.index }
-                    if (pages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
-                    val fetched = pages.mapIndexed { pageIndex, page ->
-                        currentCoroutineContext().ensureActive()
-                        val bytes = pageFetcher.fetch(page)
-                        completedPages++
-                        progress(ExportProgress(
-                            completed = completedPages,
-                            total = maxOf(expectedPages, completedPages),
-                            message = "Fetched ${chapter.name}, page ${pageIndex + 1}/${pages.size}",
-                            phase = "fetching",
-                            partIndex = partIndex,
-                            partCount = groups.size,
-                            chapterName = chapter.name,
-                            page = pageIndex + 1,
-                            pageCount = pages.size,
-                        ))
-                        RawPage(page, bytes)
-                    }
-                    rawByChapterId[chapter.id] = RawChapter(chapter, fetched)
+                val chaptersToFetch = chapterGroup.filterNot { rawByChapterId.containsKey(it.id) }
+                val fetchedChapters = coroutineScope {
+                    chaptersToFetch.map { chapter ->
+                        async {
+                            val pages = pagesByChapter.getValue(chapter.id)
+                            val fetched = coroutineScope {
+                                pages.mapIndexed { pageIndex, page ->
+                                    async(Dispatchers.Default) {
+                                        currentCoroutineContext().ensureActive()
+                                        val bytes = fetchPageWithRetry(page, "${chapter.name}, page ${pageIndex + 1}")
+                                        val processed = withContext(Dispatchers.Default) {
+                                            processPage(bytes, request, request.jpegQuality.coerceIn(0.60f, 1.0f))
+                                        }
+                                        synchronized(progressLock) {
+                                            completedPages++
+                                            progress(ExportProgress(
+                                                completed = completedPages,
+                                                total = totalPages,
+                                                message = "Processed ${chapter.name}, page ${pageIndex + 1}/${pages.size}",
+                                                phase = "processing",
+                                                partIndex = partIndex,
+                                                partCount = groups.size,
+                                                chapterName = chapter.name,
+                                                page = pageIndex + 1,
+                                                pageCount = pages.size,
+                                                chapterId = chapter.id,
+                                            ))
+                                        }
+                                        RawPage(page, bytes, processed)
+                                    }
+                                }.awaitAll()
+                            }
+                            chapter.id to RawChapter(chapter, fetched)
+                        }
+                    }.awaitAll()
                 }
+                rawByChapterId.putAll(fetchedChapters.toMap())
                 val quality = request.jpegQuality.coerceIn(0.60f, 1.0f)
                 var attemptQuality = quality
                 var tempEpub: Path? = null
                 var target: Path? = null
                 var outputTemp: Path? = null
                 try {
-                    val prepared = prepareChapters(chapterGroup.map { rawByChapterId.getValue(it.id) }, request, attemptQuality) { chapter, page, count ->
-                        progress(ExportProgress(
-                            completed = completedPages,
-                            total = maxOf(expectedPages, completedPages),
-                            message = "Processing ${chapter.name}, page $page/$count",
-                            phase = "processing",
-                            partIndex = partIndex,
-                            partCount = groups.size,
-                            chapterName = chapter.name,
-                            page = page,
-                            pageCount = count,
-                        ))
+                    val rawChapters = chapterGroup.map { rawByChapterId.getValue(it.id) }
+                    val prepared = rawChapters.map { rawChapter ->
+                        EpubChapter(rawChapter.chapter, rawChapter.pages.flatMap(RawPage::processedPages))
                     }
                     val safeBaseName = FileNameFormatter.baseName(request.manga.title, partIndex, chapterGroup, selected)
                     val extension = if (request.route == ExportRoute.USB) "azw3" else "epub"
@@ -195,6 +241,7 @@ class KindleExporter(
                                     chapterName = c.name,
                                     page = page,
                                     pageCount = count,
+                                    chapterId = c.id,
                                 ))
                             }
                             metadata = metadata.copy(coverImage = rawCover?.let { prepareCover(it, request, nextQuality) })
@@ -269,24 +316,49 @@ class KindleExporter(
         }
     }
 
+    private suspend fun fetchPageWithRetry(page: Page, description: String): ByteArray {
+        var lastError: Exception? = null
+        for (attempt in 0..MAX_PAGE_FETCH_RETRIES) {
+            currentCoroutineContext().ensureActive()
+            try {
+                return PageRequestGate.semaphore.withPermit { pageFetcher.fetch(page) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                lastError = error
+                if (attempt == MAX_PAGE_FETCH_RETRIES) break
+                val fetchError = error as? PageFetchException
+                val baseDelayMillis = if (fetchError?.rateLimited == true) RATE_LIMIT_BACKOFF_MS else FETCH_BACKOFF_MS
+                val delayMillis = fetchError?.retryAfterMillis ?: (baseDelayMillis * (1L shl attempt))
+                delay(delayMillis.coerceAtLeast(0L))
+            }
+        }
+        val reason = lastError?.message?.takeIf(String::isNotBlank) ?: "unknown network error"
+        throw IllegalStateException("$description failed after ${MAX_PAGE_FETCH_RETRIES + 1} attempts: $reason", lastError)
+    }
+
+    private fun processPage(bytes: ByteArray, request: ExportRequest, quality: Float): List<EpubImagePage> =
+        imageProcessor.process(
+            bytes,
+            request.kindleModel,
+            ImageProcessingOptions(request.splitSpreads, request.rightToLeft, quality),
+        ).map { jpeg ->
+            val decoded = ImageIO.read(ByteArrayInputStream(jpeg))
+                ?: throw IllegalStateException("Could not decode processed JPEG")
+            EpubImagePage(jpeg, decoded.width, decoded.height)
+        }
+
     private fun prepareChapters(
         chapters: List<RawChapter>,
         request: ExportRequest,
         quality: Float,
         onPage: (Chapter, Int, Int) -> Unit,
-    ): List<EpubChapter> {
-        val options = ImageProcessingOptions(request.splitSpreads, request.rightToLeft, quality)
-        return chapters.map { rawChapter ->
-            val pages = rawChapter.pages.flatMapIndexed { index, rawPage ->
-                onPage(rawChapter.chapter, index + 1, rawChapter.pages.size)
-                imageProcessor.process(rawPage.bytes, request.kindleModel, options).map { jpeg ->
-                    val decoded = ImageIO.read(ByteArrayInputStream(jpeg))
-                        ?: throw IllegalStateException("Could not decode processed JPEG for ${rawChapter.chapter.name}")
-                    EpubImagePage(jpeg, decoded.width, decoded.height)
-                }
-            }
-            EpubChapter(rawChapter.chapter, pages)
+    ): List<EpubChapter> = chapters.map { rawChapter ->
+        val pages = rawChapter.pages.flatMapIndexed { index, rawPage ->
+            onPage(rawChapter.chapter, index + 1, rawChapter.pages.size)
+            processPage(rawPage.bytes, request, quality)
         }
+        EpubChapter(rawChapter.chapter, pages)
     }
 
     private fun prepareCover(bytes: ByteArray, request: ExportRequest, quality: Float): EpubImagePage {
@@ -359,3 +431,6 @@ object SizeCapPolicy {
 
 // Send to Kindle's commonly recalled ~200 MB limit is not verified; target 190 MiB for headroom.
 const val SEND_TO_KINDLE_MAX_BYTES: Long = 190L * 1024L * 1024L
+private const val MAX_PAGE_FETCH_RETRIES = 3
+private const val FETCH_BACKOFF_MS = 250L
+private const val RATE_LIMIT_BACKOFF_MS = 1_000L

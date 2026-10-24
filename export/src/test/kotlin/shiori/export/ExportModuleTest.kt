@@ -1,6 +1,14 @@
 package shiori.export
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import shiori.core.Chapter
 import shiori.core.ExportRequest
 import shiori.core.ExportRoute
@@ -23,6 +31,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
+import java.util.Collections
+import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.atomic.AtomicInteger
 
 class ExportModuleTest {
     private val grayscaleModel = KindlePresets.default
@@ -180,12 +192,163 @@ class ExportModuleTest {
         assertEquals("tablet", CalibreProfiles.profileFor(colorModel))
     }
 
-    private fun request(chapters: List<Chapter>, directory: Path) = ExportRequest(
-        manga = Manga("manga", "source", "Series", author = "Author", url = "https://example.invalid/series"),
+    @Test
+    fun `null page counts resolve totals with monotonic progress and preserve parallel output order`() = runBlocking {
+        val chaptersA = listOf(chapter(1.0), chapter(2.0))
+        val chaptersB = listOf(chapter(3.0), chapter(4.0))
+        val allChapters = chaptersA + chaptersB
+        val pagesByChapter = allChapters.associate { chapter ->
+            chapter.id to (3 downTo 0).map { index -> Page(index, "https://example.invalid/${chapter.id}/$index.jpg") }
+        }
+        val activeRequests = AtomicInteger()
+        val maximumRequests = AtomicInteger()
+        val outputLevels = Collections.synchronizedMap(mutableMapOf<String, List<Int>>())
+        val fetcher = PageFetcher { page ->
+            val active = activeRequests.incrementAndGet()
+            maximumRequests.updateAndGet { maxOf(it, active) }
+            try {
+                delay(ThreadLocalRandom.current().nextLong(5L, 60L))
+                val pageIndex = page.imageUrl.substringAfterLast('/').substringBefore('.').toInt()
+                val level = listOf(30, 90, 150, 210)[pageIndex]
+                png(solidImage(180, 260, Color(level, level, level)))
+            } finally {
+                activeRequests.decrementAndGet()
+            }
+        }
+        val exporter = { series: String ->
+            KindleExporter(
+                pageProvider = PageProvider { chapter -> pagesByChapter.getValue(chapter.id) },
+                pageFetcher = fetcher,
+                imageProcessor = ImageProcessor(),
+                epubWriter = EpubWriter { target, metadata, chapters, _ ->
+                    outputLevels[metadata.series] = chapters.flatMap { it.pages }.map { page ->
+                        val image = ImageIO.read(ByteArrayInputStream(page.bytes))
+                        Color(image.getRGB(image.width / 2, image.height / 2)).red
+                    }
+                    Files.write(target, byteArrayOf(1, 2, 3))
+                },
+            )
+        }
+        val progressA = Collections.synchronizedList(mutableListOf<shiori.core.ExportProgress>())
+        val progressB = Collections.synchronizedList(mutableListOf<shiori.core.ExportProgress>())
+        val directoryA = Files.createTempDirectory("shiori-parallel-a")
+        val directoryB = Files.createTempDirectory("shiori-parallel-b")
+        try {
+            coroutineScope {
+                val first = async { exporter("Series A").export(request(chaptersA, directoryA, "Series A", colorModel)) { progressA += it } }
+                val second = async { exporter("Series B").export(request(chaptersB, directoryB, "Series B", colorModel)) { progressB += it } }
+                first.await()
+                second.await()
+            }
+            assertTrue(maximumRequests.get() > 1, "page requests should overlap")
+            assertTrue(maximumRequests.get() <= MAX_CONCURRENT_PAGE_REQUESTS, "shared page request gate should cap both jobs")
+            val expectedLevels = listOf(30, 90, 150, 210, 30, 90, 150, 210)
+            listOf("Series A" to progressA, "Series B" to progressB).forEach { (series, updates) ->
+                assertEquals(expectedLevels.size, outputLevels.getValue(series).size)
+                outputLevels.getValue(series).zip(expectedLevels).forEach { (actual, expected) ->
+                    assertTrue(kotlin.math.abs(actual - expected) < 25, "$series page order changed: $actual vs $expected")
+                }
+                val processed = updates.filter { it.phase == "processing" }
+                assertEquals((1..8).toList(), processed.map { it.completed })
+                assertTrue(processed.dropLast(1).all { it.completed < it.total })
+                assertEquals(8, processed.last().total)
+                val completed = updates.map { it.completed }
+                assertTrue(completed.zipWithNext().all { (before, after) -> after >= before }, "progress must be monotonic")
+                val expectedChapterIds = (if (series == "Series A") chaptersA else chaptersB).map { it.id }.toSet()
+                assertEquals(expectedChapterIds, updates.mapNotNull { it.chapterId }.toSet())
+                assertTrue(updates.any { it.total == 8 && it.completed == 0 }, "null pageCount must use the resolved page total")
+            }
+        } finally {
+            directoryA.toFile().deleteRecursively()
+            directoryB.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `rate limited page fetch respects Retry After before retrying`() = runBlocking {
+        val directory = Files.createTempDirectory("shiori-retry-after")
+        val attempts = AtomicInteger()
+        val exporter = KindleExporter(
+            pageProvider = PageProvider { listOf(Page(0, "https://example.invalid/rate-limited.jpg")) },
+            pageFetcher = PageFetcher { page ->
+                if (attempts.incrementAndGet() == 1) throw PageFetchException("HTTP 429", retryAfterMillis = 80, rateLimited = true)
+                png(solidImage(180, 260, Color.WHITE))
+            },
+            epubWriter = EpubWriter { target, _, _, _ -> Files.write(target, byteArrayOf(1)) },
+        )
+        try {
+            val startedAt = System.nanoTime()
+            exporter.export(request(listOf(chapter(1.0)), directory), {})
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            assertEquals(2, attempts.get())
+            assertTrue(elapsedMs >= 60, "Retry-After delay should be observed; elapsed ${elapsedMs}ms")
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `cancelling export cancels all in flight page fetches`() = runBlocking {
+        val directory = Files.createTempDirectory("shiori-cancel-test")
+        val started = CompletableDeferred<Unit>()
+        val active = AtomicInteger()
+        val cancelled = AtomicInteger()
+        val exporter = KindleExporter(
+            pageProvider = PageProvider { chapter -> (0 until 12).map { Page(it, "https://example.invalid/${chapter.id}/$it.jpg") } },
+            pageFetcher = PageFetcher {
+                active.incrementAndGet()
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    active.decrementAndGet()
+                    cancelled.incrementAndGet()
+                }
+            },
+            epubWriter = EpubWriter { target, _, _, _ -> Files.write(target, byteArrayOf(1)) },
+        )
+        try {
+            val job = launch { exporter.export(request(listOf(chapter(1.0)), directory), {}) }
+            withTimeout(5_000) { started.await() }
+            job.cancelAndJoin()
+            assertEquals(0, active.get())
+            assertTrue(cancelled.get() > 0)
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `page fetch retries with backoff and surfaces a clear final error`() = runBlocking {
+        val directory = Files.createTempDirectory("shiori-retry-test")
+        val attempts = AtomicInteger()
+        try {
+            val exporter = KindleExporter(
+                pageProvider = PageProvider { listOf(Page(0, "https://example.invalid/fail.jpg")) },
+                pageFetcher = PageFetcher { attempts.incrementAndGet(); throw IllegalStateException("connection reset") },
+                epubWriter = EpubWriter { target, _, _, _ -> Files.write(target, byteArrayOf(1)) },
+            )
+            val error = assertFailsWith<IllegalStateException> { exporter.export(request(listOf(chapter(1.0)), directory), {}) }
+            assertEquals(4, attempts.get(), "one initial request plus three retries")
+            assertTrue(error.message.orEmpty().contains("Chapter 1, page 1 failed after 4 attempts"))
+            assertTrue(error.message.orEmpty().contains("connection reset"))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    private fun request(
+        chapters: List<Chapter>,
+        directory: Path,
+        title: String = "Series",
+        model: shiori.core.KindleModel = grayscaleModel,
+    ) = ExportRequest(
+        manga = Manga("manga-${title.lowercase().replace(' ', '-')}", "source", title, author = "Author", url = "https://example.invalid/series"),
         chapters = chapters,
         route = ExportRoute.SEND_TO_KINDLE,
         chaptersPerFile = 10,
         outputDirectory = directory,
+        kindleModel = model,
     )
 
     private fun chapter(number: Double, pageCount: Int? = null): Chapter = Chapter(

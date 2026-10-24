@@ -3,6 +3,7 @@ package shiori.engine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -19,14 +20,20 @@ import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Page
 import shiori.core.Source
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 /** A supported fetch mode exposed by Suwayomi's FetchSourceManga mutation. */
@@ -209,22 +216,44 @@ internal class SuwayomiGraphQlClient(
         return pages.mapIndexed { index, path -> Page(index = index, imageUrl = resolveUrl(path)) }
     }
 
-    suspend fun fetchPageImage(page: Page): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun fetchPageImage(page: Page): ByteArray {
         val request = Request.Builder().url(resolveUrl(page.imageUrl)).get().build()
-        try {
-            httpClient.newCall(request).execute().use { response ->
-                if (response.code == 429) throw EngineException(EngineError.RateLimited)
-                if (!response.isSuccessful) {
-                    throw EngineException(imageHttpError(response.code))
+        return httpClient.newCall(request).awaitPageBytes()
+    }
+
+    private suspend fun Call.awaitPageBytes(): ByteArray = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (!continuation.isCancelled) {
+                    continuation.resumeWith(Result.failure(EngineException(EngineError.NetworkUnavailable, e)))
                 }
-                response.body?.bytes()
-                    ?: throw EngineException(EngineError.Other("Suwayomi returned an empty page image"))
             }
-        } catch (exception: EngineException) {
-            throw exception
-        } catch (exception: IOException) {
-            throw EngineException(EngineError.NetworkUnavailable, exception)
-        }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = try {
+                    Result.success(response.use {
+                        if (it.code == 429) {
+                            throw EngineException(EngineError.RateLimited, retryAfter = parseRetryAfter(it.header("Retry-After")))
+                        }
+                        if (!it.isSuccessful) throw EngineException(imageHttpError(it.code))
+                        it.body?.bytes() ?: throw EngineException(EngineError.Other("Suwayomi returned an empty page image"))
+                    })
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+                if (!continuation.isCancelled) continuation.resumeWith(result)
+            }
+        })
+    }
+
+    private fun parseRetryAfter(value: String?): Duration? {
+        val header = value?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        header.toLongOrNull()?.let { seconds -> return Duration.ofSeconds(seconds.coerceAtLeast(0)) }
+        val retryAt = runCatching { ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant() }.getOrNull()
+            ?: return null
+        val wait = Duration.between(Instant.now(), retryAt)
+        return if (wait.isNegative) Duration.ZERO else wait
     }
 
     private suspend inline fun <reified T : Any> execute(query: String, variables: JsonObject): T =

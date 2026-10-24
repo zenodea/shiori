@@ -43,6 +43,7 @@ import shiori.export.CalibreStatus
 import shiori.export.ImageProcessingOptions
 import shiori.export.ImageProcessor
 import shiori.export.KindleExporter
+import shiori.export.PageFetchException
 import shiori.export.PageFetcher
 import shiori.export.PageProvider
 import java.awt.Desktop
@@ -66,7 +67,18 @@ class WorkbenchStateHolder internal constructor(
     private val savedSettings = settingsStore.load()
     private val exporter: Exporter = KindleExporter(
         pageProvider = PageProvider { chapter -> engine.pages(chapter.id) },
-        pageFetcher = PageFetcher { page -> engine.fetchPageImage(page) },
+        pageFetcher = PageFetcher { page ->
+            try {
+                engine.fetchPageImage(page)
+            } catch (error: EngineException) {
+                throw PageFetchException(
+                    message = error.displayMessage(),
+                    cause = error,
+                    retryAfterMillis = error.retryAfter?.toMillis(),
+                    rateLimited = error.error == EngineError.RateLimited,
+                )
+            }
+        },
         imageProcessor = imageProcessor,
         calibre = calibre,
     )
@@ -553,8 +565,14 @@ class WorkbenchStateHolder internal constructor(
         previewJob = scope.launch {
             try {
                 val model = _state.value.kindleModel
-                val pages = engine.pages(chapter.id).sortedBy(Page::index).take(PREVIEW_PAGE_LIMIT)
-                val processed = pages.map { page ->
+                val allPages = engine.pages(chapter.id).sortedBy(Page::index)
+                if (allPages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
+                _state.update { current ->
+                    current.copy(chapters = current.chapters.map { item ->
+                        if (item.id == chapter.id && item.pageCount != allPages.size) item.copy(pageCount = allPages.size) else item
+                    })
+                }
+                val processed = allPages.take(PREVIEW_PAGE_LIMIT).map { page ->
                     val raw = engine.fetchPageImage(page)
                     withContext(Dispatchers.Default) {
                         imageProcessor.previewPage(raw, model, ImageProcessingOptions(rightToLeft = true))
@@ -625,10 +643,15 @@ class WorkbenchStateHolder internal constructor(
                 ) { progress ->
                     _state.update { current ->
                         current.copy(
+                            chapters = if (progress.chapterId != null && progress.pageCount != null) {
+                                current.chapters.map { chapter ->
+                                    if (chapter.id == progress.chapterId && chapter.pageCount != progress.pageCount) chapter.copy(pageCount = progress.pageCount) else chapter
+                                }
+                            } else current.chapters,
                             exportMessage = progress.message,
                             exportPartIndex = (progress.partIndex?.minus(1) ?: current.exportPartIndex).coerceAtLeast(0),
-                            exportPageIndex = progress.page ?: progress.completed,
-                            exportPageTotal = progress.pageCount ?: progress.total,
+                            exportPageIndex = progress.completed,
+                            exportPageTotal = progress.total,
                             exportCurrentPage = progress.completed,
                             exportTotalPages = progress.total,
                         )
