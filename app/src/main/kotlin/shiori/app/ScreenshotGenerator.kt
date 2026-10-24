@@ -8,6 +8,8 @@ import kotlinx.coroutines.withTimeout
 import shiori.app.fake.FakeMangaSourceEngine
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
+import shiori.app.ui.ExportJobFile
+import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
 import shiori.app.ui.RepositoryItem
 import shiori.app.ui.ThemePreference
@@ -119,6 +121,15 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
                 820,
                 File(audit, "export-progress-${theme.name.lowercase()}.png"),
             )
+            val sampleParts = ExportPlan.planParts(chapters.take(6), 2)
+            val sampleJobs = listOf(
+                ExportJobUiState("running", manga.id, manga.title, ExportUiStatus.RUNNING, "~/Documents/Shiori Exports", partIndex = 2, partCount = sampleParts.size, completedPages = 12, totalPages = 73, parts = sampleParts, message = "Processing Chapter 3, page 12/25"),
+                ExportJobUiState("queued", "moonlit-platform", "Moonlit Platform", ExportUiStatus.QUEUED, "~/Documents/Shiori Exports", partCount = 2, parts = sampleParts, message = "Waiting for an export slot"),
+                ExportJobUiState("complete", "glass-garden", "The Glass Garden", ExportUiStatus.COMPLETE, "~/Documents/Shiori Exports", files = listOf(ExportJobFile("Part 01.epub", 8L * 1024 * 1024), ExportJobFile("Part 02.epub", 11L * 1024 * 1024))),
+                ExportJobUiState("failed", "winter-post", "Winter Post", ExportUiStatus.FAILED, "~/Documents/Shiori Exports", error = "The source stopped responding."),
+            )
+            render(browse.copy(exportJobs = sampleJobs, showExportsPopover = true), 1280, 820, File(audit, "exports-popover-${theme.name.lowercase()}.png"))
+            render(browse.copy(showCloseWithExportsWarning = true), 1280, 820, File(audit, "exports-quit-warning-${theme.name.lowercase()}.png"))
             render(browse.copy(showSettings = true), 1280, 820, File(audit, "settings-${theme.name.lowercase()}.png"))
             render(browse.copy(showRepositoryManager = true), 1280, 820, File(audit, "repositories-${theme.name.lowercase()}.png"))
             render(browse, 1000, 1600, File(audit, "narrow-${theme.name.lowercase()}.png"))

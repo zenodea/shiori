@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import shiori.app.ui.BrowseMode
+import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
@@ -92,19 +93,41 @@ class WorkbenchStateHolder internal constructor(
         ),
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
+    private val exportJobManager = ExportJobManager(scope, exporter)
 
     private var startupJob: Job? = null
     private var requestJob: Job? = null
     private var searchJob: Job? = null
     private var managerJob: Job? = null
     private var previewJob: Job? = null
-    private var exportJob: Job? = null
+    private var closeAfterExportsJob: Job? = null
     private val imageJobs = ConcurrentHashMap<String, Job>()
     private val imageCache = object : LinkedHashMap<String, ByteArray>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > MAX_CACHED_IMAGES
     }
 
     init {
+        scope.launch {
+            exportJobManager.jobs.collect { jobs ->
+                _state.update { current ->
+                    val visibleCounts = jobs.asSequence()
+                        .filter { it.mangaId == current.selectedManga?.id }
+                        .flatMap { it.chapterPageCounts.entries.asSequence() }
+                        .associate { it.key to it.value }
+                    val withCounts = current.copy(
+                        exportJobs = jobs,
+                        chapters = current.chapters.map { chapter ->
+                            visibleCounts[chapter.id]?.let { count -> if (chapter.pageCount != count) chapter.copy(pageCount = count) else chapter }
+                                ?: chapter
+                        },
+                    )
+                    current.activeExportJobId?.let { id -> jobs.firstOrNull { it.id == id } }
+                        ?.takeIf { current.showExportProgress }
+                        ?.let { withCounts.withExportJob(it) }
+                        ?: withCounts
+                }
+            }
+        }
         scope.launch {
             engine.state.collect { engineState ->
                 _state.update { current ->
@@ -194,11 +217,20 @@ class WorkbenchStateHolder internal constructor(
             }
             WorkbenchEvent.ChooseOutputFolder -> chooseOutputFolder()
             WorkbenchEvent.StartExport -> startExport()
-            WorkbenchEvent.CancelExport -> exportJob?.cancel()
-            WorkbenchEvent.CloseExportProgress -> {
-                if (_state.value.exportStatus != ExportUiStatus.RUNNING) _state.update { it.copy(showExportProgress = false) }
+            WorkbenchEvent.CancelExport -> _state.value.activeExportJobId?.let(exportJobManager::cancel)
+            WorkbenchEvent.RunExportInBackground, WorkbenchEvent.CloseExportProgress -> hideExportProgress()
+            WorkbenchEvent.ToggleExportsPopover -> _state.update { it.copy(showExportsPopover = !it.showExportsPopover) }
+            is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
+            is WorkbenchEvent.CancelExportJob -> exportJobManager.cancel(event.jobId)
+            is WorkbenchEvent.DismissExportJob -> {
+                exportJobManager.dismiss(event.jobId)
+                if (_state.value.activeExportJobId == event.jobId) hideExportProgress()
             }
-            WorkbenchEvent.ShowInFolder -> showOutputFolder()
+            is WorkbenchEvent.ShowExportJobInFolder -> showOutputFolder(event.jobId)
+            WorkbenchEvent.RequestWindowClose -> requestWindowClose()
+            WorkbenchEvent.KeepExportsRunning -> _state.update { it.copy(showCloseWithExportsWarning = false) }
+            WorkbenchEvent.CancelExportsAndQuit -> cancelExportsAndQuit()
+            WorkbenchEvent.ShowInFolder -> showOutputFolder(_state.value.activeExportJobId)
             WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true, showDemoStates = false) }
             WorkbenchEvent.CloseSettings -> _state.update { it.copy(showSettings = false) }
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
@@ -218,7 +250,9 @@ class WorkbenchStateHolder internal constructor(
         searchJob?.cancel()
         managerJob?.cancel()
         previewJob?.cancel()
-        exportJob?.cancel()
+        exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
+            .forEach { exportJobManager.cancel(it.id) }
+        closeAfterExportsJob?.cancel()
         imageJobs.values.forEach(Job::cancel)
         imageJobs.clear()
         scope.cancel()
@@ -611,71 +645,53 @@ class WorkbenchStateHolder internal constructor(
             _state.update { it.copy(showExportProgress = true, exportStatus = ExportUiStatus.FAILED, exportError = "Choose a valid output folder.") }
             return
         }
-        val parts = ExportPlan.planParts(chapters, snapshot.chaptersPerFile)
-        _state.update {
-            it.copy(
-                showExportProgress = true,
-                exportStatus = ExportUiStatus.RUNNING,
-                exportError = null,
-                exportWarnings = emptyList(),
-                exportMessage = "Preparing export…",
-                exportParts = parts,
-                exportPartIndex = 0,
-                exportPageIndex = 0,
-                exportPageTotal = 0,
-                exportCurrentPage = 0,
-                exportTotalPages = 0,
-                filesWritten = emptyList(),
-            )
-        }
-        exportJob?.cancel()
-        exportJob = scope.launch {
-            try {
-                val result = exporter.export(
-                    ExportRequest(
-                        manga = manga,
-                        chapters = chapters,
-                        route = snapshot.route,
-                        chaptersPerFile = snapshot.chaptersPerFile,
-                        outputDirectory = output,
-                        kindleModel = snapshot.kindleModel,
-                    ),
-                ) { progress ->
-                    _state.update { current ->
-                        current.copy(
-                            chapters = if (progress.chapterId != null && progress.pageCount != null) {
-                                current.chapters.map { chapter ->
-                                    if (chapter.id == progress.chapterId && chapter.pageCount != progress.pageCount) chapter.copy(pageCount = progress.pageCount) else chapter
-                                }
-                            } else current.chapters,
-                            exportMessage = progress.message,
-                            exportPartIndex = (progress.partIndex?.minus(1) ?: current.exportPartIndex).coerceAtLeast(0),
-                            exportPageIndex = progress.completed,
-                            exportPageTotal = progress.total,
-                            exportCurrentPage = progress.completed,
-                            exportTotalPages = progress.total,
-                        )
-                    }
-                }
-                val written = result.writtenFiles.map { file -> "${file.path.fileName} · ${formatSize(file.sizeBytes)}" }
-                _state.update {
-                    it.copy(
-                        exportStatus = ExportUiStatus.COMPLETE,
-                        exportMessage = "Export complete",
-                        exportWarnings = result.warnings.map { warning -> warning.message },
-                        filesWritten = written,
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                _state.update { it.copy(exportStatus = ExportUiStatus.CANCELLED, exportMessage = "Export cancelled", exportError = null) }
-            } catch (error: Throwable) {
-                _state.update { it.copy(exportStatus = ExportUiStatus.FAILED, exportError = error.displayMessage(), exportMessage = null) }
-            }
+        val request = ExportRequest(
+            manga = manga,
+            chapters = chapters,
+            route = snapshot.route,
+            chaptersPerFile = snapshot.chaptersPerFile,
+            outputDirectory = output,
+            kindleModel = snapshot.kindleModel,
+        )
+        val queuedJob = exportJobManager.enqueue(request)
+        _state.update { current ->
+            val latest = exportJobManager.jobs.value.firstOrNull { it.id == queuedJob.id } ?: queuedJob
+            current.copy(showExportProgress = true, activeExportJobId = queuedJob.id, showExportsPopover = false)
+                .withExportJob(latest)
         }
     }
 
-    private fun showOutputFolder() {
-        val directory = runCatching { Path.of(_state.value.outputDirectory).toAbsolutePath().normalize() }.getOrNull() ?: return
+    private fun hideExportProgress() {
+        _state.update { it.copy(showExportProgress = false, activeExportJobId = null) }
+    }
+
+    private fun openExportJob(jobId: String) {
+        val job = exportJobManager.jobs.value.firstOrNull { it.id == jobId } ?: return
+        _state.update { current ->
+            current.copy(showExportProgress = true, activeExportJobId = jobId, showExportsPopover = false)
+                .withExportJob(job)
+        }
+    }
+
+    private fun requestWindowClose() {
+        val hasActiveJobs = exportJobManager.jobs.value.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
+        if (hasActiveJobs) _state.update { it.copy(showCloseWithExportsWarning = true) }
+        else _state.update { it.copy(closeWindowRequested = true) }
+    }
+
+    private fun cancelExportsAndQuit() {
+        if (closeAfterExportsJob?.isActive == true) return
+        _state.update { it.copy(showCloseWithExportsWarning = false) }
+        closeAfterExportsJob = scope.launch {
+            exportJobManager.cancelAllAndJoin()
+            _state.update { it.copy(closeWindowRequested = true) }
+        }
+    }
+
+    private fun showOutputFolder(jobId: String? = null) {
+        val selectedPath = jobId?.let { id -> exportJobManager.jobs.value.firstOrNull { it.id == id }?.outputDirectory }
+            ?: _state.value.outputDirectory
+        val directory = runCatching { Path.of(selectedPath).toAbsolutePath().normalize() }.getOrNull() ?: return
         runCatching { Files.createDirectories(directory) }
         runCatching {
             if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(directory.toFile())
@@ -685,6 +701,22 @@ class WorkbenchStateHolder internal constructor(
             }
         }.onFailure { error -> _state.update { it.copy(exportError = "Could not open folder: ${error.message}") } }
     }
+
+    private fun WorkbenchUiState.withExportJob(job: ExportJobUiState): WorkbenchUiState = copy(
+        exportStatus = job.status,
+        exportTitle = job.mangaTitle,
+        exportParts = job.parts,
+        exportPartIndex = (job.partIndex - 1).coerceAtLeast(0),
+        exportPageIndex = job.completedPages,
+        exportPageTotal = job.totalPages,
+        exportCurrentPage = job.completedPages,
+        exportTotalPages = job.totalPages,
+        exportMessage = job.message,
+        exportError = job.error,
+        exportWarnings = job.warnings,
+        filesWritten = job.files.map { "${it.name} · ${formatSize(it.sizeBytes)}" },
+        exportOutputDirectory = job.outputDirectory,
+    )
 
     private fun setBrowseError(error: Throwable) {
         val engineError = (error as? EngineException)?.error

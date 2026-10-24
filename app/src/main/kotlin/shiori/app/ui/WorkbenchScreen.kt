@@ -170,6 +170,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
             modifier = Modifier.widthIn(min = 220.dp, max = 460.dp).weight(1f),
         )
         Spacer(Modifier.weight(1f))
+        ExportsControl(state.exportJobs, state.showExportsPopover, onEvent)
         Surface(
             modifier = Modifier
                 .size(44.dp)

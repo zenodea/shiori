@@ -33,11 +33,32 @@ enum class ExtensionStatus {
 }
 
 enum class ExportUiStatus {
+    QUEUED,
     RUNNING,
     COMPLETE,
     CANCELLED,
     FAILED,
 }
+
+data class ExportJobFile(val name: String, val sizeBytes: Long)
+
+data class ExportJobUiState(
+    val id: String,
+    val mangaId: String,
+    val mangaTitle: String,
+    val status: ExportUiStatus,
+    val outputDirectory: String,
+    val chapterPageCounts: Map<String, Int> = emptyMap(),
+    val partIndex: Int = 1,
+    val partCount: Int = 1,
+    val completedPages: Int = 0,
+    val totalPages: Int = 0,
+    val parts: List<FilePart> = emptyList(),
+    val files: List<ExportJobFile> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val message: String? = null,
+    val error: String? = null,
+)
 
 data class RepositoryItem(
     val id: String,
@@ -94,8 +115,15 @@ data class WorkbenchUiState(
     val previewPages: List<ByteArray> = emptyList(),
     val previewLoading: Boolean = false,
     val previewError: String? = null,
+    val exportJobs: List<ExportJobUiState> = emptyList(),
+    val activeExportJobId: String? = null,
+    val showExportsPopover: Boolean = false,
+    val showCloseWithExportsWarning: Boolean = false,
+    val closeWindowRequested: Boolean = false,
+    val exportOutputDirectory: String = "",
     val showExportProgress: Boolean = false,
     val exportStatus: ExportUiStatus? = null,
+    val exportTitle: String? = null,
     val exportParts: List<FilePart> = emptyList(),
     val exportPartIndex: Int = 0,
     val exportPageIndex: Int = 0,
@@ -157,7 +185,16 @@ sealed interface WorkbenchEvent {
     data object ChooseOutputFolder : WorkbenchEvent
     data object StartExport : WorkbenchEvent
     data object CancelExport : WorkbenchEvent
+    data object RunExportInBackground : WorkbenchEvent
     data object CloseExportProgress : WorkbenchEvent
+    data object ToggleExportsPopover : WorkbenchEvent
+    data class OpenExportJobDialog(val jobId: String) : WorkbenchEvent
+    data class CancelExportJob(val jobId: String) : WorkbenchEvent
+    data class DismissExportJob(val jobId: String) : WorkbenchEvent
+    data class ShowExportJobInFolder(val jobId: String) : WorkbenchEvent
+    data object RequestWindowClose : WorkbenchEvent
+    data object KeepExportsRunning : WorkbenchEvent
+    data object CancelExportsAndQuit : WorkbenchEvent
     data object ShowInFolder : WorkbenchEvent
     data object OpenSettings : WorkbenchEvent
     data object CloseSettings : WorkbenchEvent

@@ -11,6 +11,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import shiori.app.fake.FakeWorkbenchStateHolder
+import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
 import shiori.app.ui.registerInterFonts
 import java.awt.Dimension
@@ -28,6 +29,7 @@ fun main(args: Array<String>) {
     }
     val fakeMode = args.contains("--fake") || System.getenv("SHIORI_FAKE") == "1"
     application {
+        val exitApp: () -> Unit = { exitApplication() }
         val stateHolder: WorkbenchController = remember {
             if (fakeMode) FakeWorkbenchStateHolder() else WorkbenchStateHolder()
         }
@@ -36,11 +38,14 @@ fun main(args: Array<String>) {
             onDispose { stateHolder.close() }
         }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = { stateHolder.onEvent(WorkbenchEvent.RequestWindowClose) },
             title = "Shiori",
             resizable = true,
             state = rememberWindowState(size = DpSize(1280.dp, 820.dp)),
         ) {
+            LaunchedEffect(state.closeWindowRequested) {
+                if (state.closeWindowRequested) exitApp()
+            }
             LaunchedEffect(Unit) {
                 EventQueue.invokeLater {
                     AwtWindow.getWindows().filterIsInstance<Frame>().lastOrNull()?.minimumSize = Dimension(960, 640)

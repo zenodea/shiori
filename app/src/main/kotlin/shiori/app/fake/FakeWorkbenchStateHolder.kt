@@ -1,6 +1,5 @@
 package shiori.app.fake
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -10,9 +9,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import shiori.app.ExportJobManager
 import shiori.app.ui.BrowseMode
+import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
 import shiori.app.ui.ExtensionItem
 import shiori.app.ui.ExtensionStatus
@@ -22,11 +24,17 @@ import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchUiState
 import shiori.core.Chapter
 import shiori.core.ExportPlan
+import shiori.core.ExportProgress
+import shiori.core.ExportRequest
+import shiori.core.ExportResult
+import shiori.core.ExportedFile
+import shiori.core.Exporter
 import shiori.core.ExportRoute
 import shiori.core.KindlePresets
 import shiori.core.Manga
 import shiori.core.Source
 import shiori.engine.EngineState
+import java.nio.file.Path
 import java.util.UUID
 import kotlin.random.Random
 
@@ -34,6 +42,39 @@ class FakeWorkbenchStateHolder(
     private val engine: FakeMangaSourceEngine = FakeMangaSourceEngine(),
 ) : shiori.app.WorkbenchController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val demoExporter = object : Exporter {
+        override suspend fun export(request: ExportRequest, progress: (ExportProgress) -> Unit): ExportResult {
+            val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile)
+            val pagesPerPart = 12
+            val totalPages = parts.size * pagesPerPart
+            var completed = 0
+            parts.forEachIndexed { partIndex, part ->
+                val chapter = part.chapters.firstOrNull()
+                repeat(pagesPerPart) { pageIndex ->
+                    delay(90)
+                    completed++
+                    progress(ExportProgress(
+                        completed = completed,
+                        total = totalPages,
+                        message = "Processing ${chapter?.name ?: part.label}, page ${pageIndex + 1}/$pagesPerPart",
+                        phase = "processing",
+                        partIndex = partIndex + 1,
+                        partCount = parts.size,
+                        chapterName = chapter?.name,
+                        page = pageIndex + 1,
+                        pageCount = pagesPerPart,
+                        chapterId = chapter?.id,
+                    ))
+                }
+            }
+            val extension = if (request.route == ExportRoute.SEND_TO_KINDLE) "epub" else "azw3"
+            val written = parts.mapIndexed { index, part ->
+                ExportedFile(request.outputDirectory.resolve("${request.manga.title} — Part ${(index + 1).toString().padStart(2, '0')}.$extension"), 8L * 1024 * 1024)
+            }
+            return ExportResult(written.map(ExportedFile::path), writtenFiles = written)
+        }
+    }
+    private val exportJobManager = ExportJobManager(scope, demoExporter)
     private val initialSources = engine.sources()
     private val initialRepositories = initialSources.map { source ->
         RepositoryItem(
@@ -66,9 +107,20 @@ class FakeWorkbenchStateHolder(
 
     private var requestJob: Job? = null
     private var searchJob: Job? = null
-    private var exportJob: Job? = null
+    private var closeAfterExportsJob: Job? = null
 
     init {
+        scope.launch {
+            exportJobManager.jobs.collect { jobs ->
+                _state.update { current ->
+                    val updated = current.copy(exportJobs = jobs)
+                    current.activeExportJobId?.let { id -> jobs.firstOrNull { it.id == id } }
+                        ?.takeIf { current.showExportProgress }
+                        ?.let { updated.withExportJob(it) }
+                        ?: updated
+                }
+            }
+        }
         onEvent(WorkbenchEvent.Refresh)
     }
 
@@ -129,9 +181,29 @@ class FakeWorkbenchStateHolder(
             }
             WorkbenchEvent.ChooseOutputFolder -> _state.update { it.copy(outputDirectory = "~/Documents/Shiori Exports") }
             WorkbenchEvent.StartExport -> startExport()
-            WorkbenchEvent.CancelExport -> cancelExport()
-            WorkbenchEvent.CloseExportProgress -> _state.update { it.copy(showExportProgress = false) }
-            WorkbenchEvent.ShowInFolder -> _state.update { it.copy(showExportProgress = false) }
+            WorkbenchEvent.CancelExport -> _state.value.activeExportJobId?.let(exportJobManager::cancel)
+            WorkbenchEvent.RunExportInBackground, WorkbenchEvent.CloseExportProgress -> hideExportProgress()
+            WorkbenchEvent.ToggleExportsPopover -> _state.update { it.copy(showExportsPopover = !it.showExportsPopover) }
+            is WorkbenchEvent.OpenExportJobDialog -> openExportJob(event.jobId)
+            is WorkbenchEvent.CancelExportJob -> exportJobManager.cancel(event.jobId)
+            is WorkbenchEvent.DismissExportJob -> {
+                exportJobManager.dismiss(event.jobId)
+                if (_state.value.activeExportJobId == event.jobId) hideExportProgress()
+            }
+            is WorkbenchEvent.ShowExportJobInFolder -> Unit
+            WorkbenchEvent.RequestWindowClose -> {
+                val active = exportJobManager.jobs.value.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
+                _state.update { it.copy(showCloseWithExportsWarning = active, closeWindowRequested = !active) }
+            }
+            WorkbenchEvent.KeepExportsRunning -> _state.update { it.copy(showCloseWithExportsWarning = false) }
+            WorkbenchEvent.CancelExportsAndQuit -> {
+                _state.update { it.copy(showCloseWithExportsWarning = false) }
+                closeAfterExportsJob = scope.launch {
+                    exportJobManager.cancelAllAndJoin()
+                    _state.update { it.copy(closeWindowRequested = true) }
+                }
+            }
+            WorkbenchEvent.ShowInFolder -> Unit
             WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true, showDemoStates = false) }
             WorkbenchEvent.CloseSettings -> _state.update { it.copy(showSettings = false) }
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
@@ -150,7 +222,9 @@ class FakeWorkbenchStateHolder(
     override fun close() {
         requestJob?.cancel()
         searchJob?.cancel()
-        exportJob?.cancel()
+        exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
+            .forEach { exportJobManager.cancel(it.id) }
+        closeAfterExportsJob?.cancel()
         scope.cancel()
     }
 
@@ -380,60 +454,59 @@ class FakeWorkbenchStateHolder(
         val snapshot = _state.value
         if (snapshot.route == ExportRoute.USB && !snapshot.calibreAvailable) return
         val selected = snapshot.chapters.filter { it.id in snapshot.selectedChapterIds }
+        val manga = snapshot.selectedManga ?: return
         if (selected.isEmpty()) return
-        val parts = ExportPlan.planParts(selected, snapshot.chaptersPerFile)
-        val pagesPerPart = 12
-        val totalPages = (parts.size * pagesPerPart).coerceAtLeast(1)
-        exportJob?.cancel()
-        _state.update {
-            it.copy(
-                showExportProgress = true,
-                exportStatus = ExportUiStatus.RUNNING,
-                exportParts = parts,
-                exportPartIndex = 0,
-                exportPageIndex = 0,
-                exportPageTotal = pagesPerPart,
-                exportCurrentPage = 0,
-                exportTotalPages = totalPages,
-                filesWritten = emptyList(),
-            )
-        }
-        exportJob = scope.launch {
-            try {
-                parts.forEachIndexed { partIndex, _ ->
-                    repeat(pagesPerPart) { pageOffset ->
-                        delay(90)
-                        _state.update {
-                            it.copy(
-                                exportPartIndex = partIndex,
-                                exportPageIndex = pageOffset + 1,
-                                exportCurrentPage = partIndex * pagesPerPart + pageOffset + 1,
-                            )
-                        }
-                    }
-                }
-                val suffix = if (snapshot.route == ExportRoute.SEND_TO_KINDLE) "epub" else "azw3"
-                val files = parts.map { part ->
-                    "${snapshot.selectedManga?.title ?: "Manga"} — ${part.label}.$suffix"
-                }
-                _state.update {
-                    it.copy(exportStatus = ExportUiStatus.COMPLETE, filesWritten = files, exportCurrentPage = totalPages)
-                }
-            } catch (_: CancellationException) {
-                throw CancellationException("Fake export cancelled")
-            }
+        val output = runCatching { Path.of(snapshot.outputDirectory).toAbsolutePath().normalize() }.getOrNull() ?: return
+        val queued = exportJobManager.enqueue(
+            ExportRequest(
+                manga = manga,
+                chapters = selected,
+                route = snapshot.route,
+                chaptersPerFile = snapshot.chaptersPerFile,
+                outputDirectory = output,
+                kindleModel = snapshot.kindleModel,
+            ),
+        )
+        _state.update { current ->
+            val latest = exportJobManager.jobs.value.firstOrNull { it.id == queued.id } ?: queued
+            current.copy(showExportProgress = true, activeExportJobId = queued.id, showExportsPopover = false)
+                .withExportJob(latest)
         }
     }
 
-    private fun cancelExport() {
-        exportJob?.cancel()
-        _state.update { it.copy(exportStatus = ExportUiStatus.CANCELLED) }
+    private fun hideExportProgress() {
+        _state.update { it.copy(showExportProgress = false, activeExportJobId = null) }
     }
+
+    private fun openExportJob(jobId: String) {
+        val job = exportJobManager.jobs.value.firstOrNull { it.id == jobId } ?: return
+        _state.update { current ->
+            current.copy(showExportProgress = true, activeExportJobId = jobId, showExportsPopover = false)
+                .withExportJob(job)
+        }
+    }
+
+    private fun WorkbenchUiState.withExportJob(job: ExportJobUiState): WorkbenchUiState = copy(
+        exportStatus = job.status,
+        exportTitle = job.mangaTitle,
+        exportParts = job.parts,
+        exportPartIndex = (job.partIndex - 1).coerceAtLeast(0),
+        exportPageIndex = job.completedPages,
+        exportPageTotal = job.totalPages,
+        exportCurrentPage = job.completedPages,
+        exportTotalPages = job.totalPages,
+        exportMessage = job.message,
+        exportError = job.error,
+        exportWarnings = job.warnings,
+        filesWritten = job.files.map { "${it.name} · ${it.sizeBytes / (1024 * 1024)} MB" },
+        exportOutputDirectory = job.outputDirectory,
+    )
 
     private fun resetDemo() {
         requestJob?.cancel()
         searchJob?.cancel()
-        exportJob?.cancel()
+        exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
+            .forEach { exportJobManager.cancel(it.id) }
         _state.value = WorkbenchUiState(
             repositories = initialRepositories,
             extensions = initialExtensions,

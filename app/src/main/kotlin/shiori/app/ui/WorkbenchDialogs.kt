@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,7 @@ fun WorkbenchDialogs(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit)
     if (state.showRangeDialog) RangeSelectionDialog(state, onEvent)
     if (state.showPreview) PreviewDialog(state, onEvent)
     if (state.showExportProgress) ExportProgressDialog(state, onEvent)
+    if (state.showCloseWithExportsWarning) RunningExportsQuitDialog(onEvent)
     if (state.showSettings) SettingsDialog(state, onEvent)
     if (state.showDemoStates) DemoStatesDialog(onEvent)
 }
@@ -382,22 +384,36 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
     val status = state.exportStatus ?: ExportUiStatus.RUNNING
     val targetProgress = if (state.exportTotalPages <= 0) 0f else state.exportCurrentPage.toFloat() / state.exportTotalPages
     val progress by animateFloatAsState(targetProgress.coerceIn(0f, 1f), animationSpec = tween(200), label = "export-progress")
-    Dialog(onDismissRequest = {
-        if (status != ExportUiStatus.RUNNING) onEvent(WorkbenchEvent.CloseExportProgress)
-    }) {
+    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.RunExportInBackground) }) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 420.dp, max = 560.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                WText(
-                    when (status) {
-                        ExportUiStatus.RUNNING -> "Exporting manga…"
-                        ExportUiStatus.COMPLETE -> "Export complete"
-                        ExportUiStatus.CANCELLED -> "Export cancelled"
-                        ExportUiStatus.FAILED -> "Export failed"
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = palette.text,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    WText(
+                        when (status) {
+                            ExportUiStatus.QUEUED -> "Export queued"
+                            ExportUiStatus.RUNNING -> "Exporting ${state.exportTitle ?: "manga"}…"
+                            ExportUiStatus.COMPLETE -> "Export complete"
+                            ExportUiStatus.CANCELLED -> "Export cancelled"
+                            ExportUiStatus.FAILED -> "Export failed"
+                        },
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.text,
+                    )
+                    SmallAction(
+                        "×",
+                        { onEvent(WorkbenchEvent.RunExportInBackground) },
+                        modifier = Modifier.semantics { contentDescription = "Run export in background" },
+                    )
+                }
                 when (status) {
+                    ExportUiStatus.QUEUED -> {
+                        WText("This export is queued and will start when a slot opens.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SecondaryButton("Run in background", { onEvent(WorkbenchEvent.RunExportInBackground) }, Modifier.weight(1f))
+                            SecondaryButton("Cancel export", { onEvent(WorkbenchEvent.CancelExport) }, Modifier.weight(1f))
+                        }
+                    }
                     ExportUiStatus.RUNNING -> {
                         WText(
                             "Part ${state.exportPartIndex + 1} of ${state.exportParts.size} · page ${state.exportPageIndex} of ${state.exportPageTotal}",
@@ -405,8 +421,9 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                             color = palette.textMuted,
                         )
                         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(palette.sunken)) {
-                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(8.dp).clip(CircleShape).background(palette.accent))
+                            Box(Modifier.fillMaxWidth(progress).height(8.dp).clip(CircleShape).background(palette.accent))
                         }
+                        WText(state.exportMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             state.exportParts.forEachIndexed { index, part ->
                                 val partStatus = when {
@@ -420,10 +437,13 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                                 }
                             }
                         }
-                        SecondaryButton("Cancel export", { onEvent(WorkbenchEvent.CancelExport) }, Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SecondaryButton("Run in background", { onEvent(WorkbenchEvent.RunExportInBackground) }, Modifier.weight(1f))
+                            SecondaryButton("Cancel export", { onEvent(WorkbenchEvent.CancelExport) }, Modifier.weight(1f))
+                        }
                     }
                     ExportUiStatus.COMPLETE -> {
-                        WText("Files written to ${state.outputDirectory}", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+                        WText("Files written to ${state.exportOutputDirectory.ifBlank { state.outputDirectory }}", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             state.filesWritten.forEach { file ->
                                 WText("•  $file", style = MaterialTheme.typography.bodySmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -442,6 +462,23 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                         WText(state.exportError ?: "The export could not be completed.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                         PrimaryButton("Close", { onEvent(WorkbenchEvent.CloseExportProgress) }, Modifier.align(Alignment.End))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunningExportsQuitDialog(onEvent: (WorkbenchEvent) -> Unit) {
+    val palette = LocalShioriPalette.current
+    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.KeepExportsRunning) }) {
+        Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
+            Column(Modifier.widthIn(min = 380.dp, max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                WText("Exports are running", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                WText("If you quit now, the active exports will be cancelled. Keep Shiori open to let them finish.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
+                    SecondaryButton("Keep running", { onEvent(WorkbenchEvent.KeepExportsRunning) })
+                    PrimaryButton("Cancel jobs and quit", { onEvent(WorkbenchEvent.CancelExportsAndQuit) })
                 }
             }
         }
