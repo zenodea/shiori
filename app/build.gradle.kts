@@ -28,6 +28,9 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "shiori.app.MainKt"
+        if (System.getProperty("os.name").contains("Mac", ignoreCase = true)) {
+            jvmArgs += "-Xdock:name=Shiori"
+        }
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Deb)

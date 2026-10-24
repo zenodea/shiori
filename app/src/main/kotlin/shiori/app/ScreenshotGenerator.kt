@@ -69,6 +69,8 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         repositories = repositories,
         extensions = extensions,
         themePreference = theme,
+        engineState = EngineState.Ready("fake://local"),
+        isFakeMode = true,
         kindleModel = KindlePresets.default,
     )
 
@@ -78,12 +80,14 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
         height: Int,
         target: File,
         kindlePickerInitiallyExpanded: Boolean = false,
+        sourceLanguagePickerInitiallyExpanded: Boolean = false,
     ) {
         val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
             WorkbenchScreen(
                 state = state,
                 onEvent = {},
                 kindlePickerInitiallyExpanded = kindlePickerInitiallyExpanded,
+                sourceLanguagePickerInitiallyExpanded = sourceLanguagePickerInitiallyExpanded,
             )
         }
         try {
@@ -105,8 +109,10 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             File(outputDirectory, "kindle-dropdown-${theme.name.lowercase()}.png"),
             kindlePickerInitiallyExpanded = true,
         )
+        render(browse, 1280, 820, File(outputDirectory, "source-language-menu-${theme.name.lowercase()}.png"), sourceLanguagePickerInitiallyExpanded = true)
+        render(state(theme, showManga = true).copy(chaptersPerFile = 1), 1280, 820, File(outputDirectory, "detail-${theme.name.lowercase()}.png"))
         auditDirectory?.let { audit ->
-            render(browse.copy(isLoading = true), 1280, 820, File(audit, "browse-loading-${theme.name.lowercase()}.png"))
+            render(browse.copy(isLoading = true, loadingMangaId = mangaResults.firstOrNull()?.id), 1280, 820, File(audit, "browse-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(isLoading = true, isLoadingSource = true, mangaResults = emptyList()), 1280, 820, File(audit, "source-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(isLoading = true, mangaResults = emptyList()), 1280, 820, File(audit, "empty-search-loading-${theme.name.lowercase()}.png"))
             render(browse.copy(showPreview = true), 1280, 820, File(audit, "preview-${theme.name.lowercase()}.png"))
@@ -186,6 +192,30 @@ private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
             }
             holder.onEvent(WorkbenchEvent.CloseRepositoryManager)
         }
+        if (System.getenv("SHIORI_AUDIT_INSTALL_MANGAFOX") == "1") {
+            holder.onEvent(WorkbenchEvent.OpenRepositoryManager)
+            runBlocking {
+                withTimeout(90_000) { holder.state.first { it.repositoriesLoading } }
+                withTimeout(90_000) { holder.state.first { !it.repositoriesLoading } }
+            }
+            val mangaFox = holder.state.value.extensions.firstOrNull { it.name.contains("MangaFox", ignoreCase = true) }
+                ?: error("The Keiyoushi catalog did not expose MangaFox")
+            if (mangaFox.status != ExtensionStatus.INSTALLED) {
+                holder.onEvent(WorkbenchEvent.SetExtensionStatus(mangaFox.id, mangaFox.status))
+                runBlocking {
+                    withTimeout(300_000) {
+                        holder.state.first { state -> state.busyExtensionId == null && state.sources.any { it.name.contains("MangaFox", ignoreCase = true) } }
+                    }
+                }
+            }
+            holder.onEvent(WorkbenchEvent.CloseRepositoryManager)
+        }
+        val mangaDexEnglishSource = holder.state.value.sources.firstOrNull {
+            it.name.equals("MangaDex", ignoreCase = true) && it.lang.equals("en", ignoreCase = true)
+        } ?: error("MangaDex English source is missing after isolated setup")
+        if (holder.state.value.selectedSourceId != mangaDexEnglishSource.id) {
+            holder.onEvent(WorkbenchEvent.SelectSource(mangaDexEnglishSource.id))
+        }
         val initial = runBlocking {
             withTimeout(300_000) {
                 holder.state.first { state ->
@@ -193,6 +223,18 @@ private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
                         state.sources.any { it.name.equals("MangaDex", ignoreCase = true) && it.lang.equals("en", ignoreCase = true) } &&
                         !state.isLoading && state.mangaResults.isNotEmpty()
                 }
+            }
+        }
+        if (System.getenv("SHIORI_AUDIT_INSTALL_MANGAFOX") == "1") {
+            val visibleGroups = initial.sources
+                .filterNot { source ->
+                    source.name.equals("Local", ignoreCase = true) || source.name.equals("Local source", ignoreCase = true) ||
+                        source.extensionPackageName?.endsWith(".source.local", ignoreCase = true) == true
+                }
+                .groupBy { "${it.extensionPackageName.orEmpty().lowercase()}|${it.name.trim().lowercase()}" }
+            val displayedNames = visibleGroups.values.map { variants -> variants.first().name }.toSet()
+            check(displayedNames.size == 2 && displayedNames.any { it.equals("MangaDex", ignoreCase = true) } && displayedNames.any { it.equals("MangaFox", ignoreCase = true) }) {
+                "Expected exactly MangaDex and MangaFox source rows, got: ${displayedNames.sorted()}"
             }
         }
         val sourceIconUrls = initial.sources.mapNotNull { it.iconUrl }.distinct()
@@ -205,12 +247,19 @@ private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
         }
         val state = holder.state.value
         check(sourceIconUrls.any { it in state.remoteImages }) { "No real Suwayomi source avatars could be loaded" }
-        fun render(theme: ThemePreference, filename: String, languageMenuExpanded: Boolean = false) {
+        fun render(
+            renderState: WorkbenchUiState,
+            theme: ThemePreference,
+            filename: String,
+            languageMenuExpanded: Boolean = false,
+            kindlePickerExpanded: Boolean = false,
+        ) {
             val scene = ImageComposeScene(width = 1280, height = 820, density = Density(1f)) {
                 WorkbenchScreen(
-                    state = state.copy(themePreference = theme),
+                    state = renderState.copy(themePreference = theme),
                     onEvent = {},
                     sourceLanguagePickerInitiallyExpanded = languageMenuExpanded,
+                    kindlePickerInitiallyExpanded = kindlePickerExpanded,
                 )
             }
             try {
@@ -222,9 +271,32 @@ private fun renderRealWorkbenchScreenshots(outputDirectory: File) {
                 scene.close()
             }
         }
+        val browseState = holder.state.value
         listOf(ThemePreference.LIGHT to "light-real.png", ThemePreference.DARK to "dark-real.png").forEach { (theme, filename) ->
-            render(theme, filename)
-            render(theme, filename.replace("-real.png", "-languages.png"), languageMenuExpanded = true)
+            render(browseState, theme, filename)
+            render(browseState, theme, filename.replace("-real.png", "-languages.png"), languageMenuExpanded = true)
+            render(browseState, theme, filename.replace("-real.png", "-kindle.png"), kindlePickerExpanded = true)
+            val loadingCardState = browseState.copy(isLoading = true, loadingMangaId = browseState.mangaResults.firstOrNull()?.id)
+            render(loadingCardState, theme, filename.replace("-real.png", "-loading-card.png"))
+        }
+        val manga = browseState.mangaResults.firstOrNull { it.sourceId == browseState.selectedSourceId }
+            ?: error("The selected English source has no manga to open")
+        holder.onEvent(WorkbenchEvent.OpenManga(manga.id))
+        val detailState = runBlocking {
+            withTimeout(120_000) {
+                holder.state.first { it.selectedManga?.id == manga.id && !it.isLoading }
+            }
+        }
+        detailState.selectedManga?.coverUrl?.let { url ->
+            if (url !in detailState.remoteImages) holder.onEvent(WorkbenchEvent.LoadRemoteImage(url))
+            runBlocking { withTimeout(90_000) { holder.state.first { url in it.remoteImages || url in it.failedImageUrls } } }
+        }
+        val detailWithFiles = holder.state.value.copy(
+            selectedChapterIds = holder.state.value.chapters.map { it.id }.toSet(),
+            chaptersPerFile = 1,
+        )
+        listOf(ThemePreference.LIGHT to "light-detail.png", ThemePreference.DARK to "dark-detail.png").forEach { (theme, filename) ->
+            render(detailWithFiles, theme, filename)
         }
     } finally {
         holder.close()

@@ -7,6 +7,16 @@ import kotlin.test.assertTrue
 
 class WorkbenchSettingsStoreTest {
     @Test
+    fun `isolated app data directory keeps settings within the test data root`() {
+        val dataDirectory = Files.createTempDirectory("shiori-isolated-settings")
+        try {
+            assertTrue(WorkbenchSettingsStore.settingsPath(dataDirectory.toString()) == dataDirectory.resolve("settings.json"))
+        } finally {
+            dataDirectory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `crop page margins preference persists and defaults on for older settings`() {
         val directory = Files.createTempDirectory("shiori-settings-test")
         try {

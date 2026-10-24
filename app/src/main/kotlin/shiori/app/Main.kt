@@ -15,20 +15,25 @@ import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
 import shiori.app.ui.registerInterFonts
 import java.awt.Dimension
-import java.io.File
 import java.awt.EventQueue
 import java.awt.Frame
+import java.awt.Taskbar
+import java.awt.image.BufferedImage
+import java.io.File
 import java.awt.Window as AwtWindow
 
 fun main(args: Array<String>) {
+    System.setProperty("apple.awt.application.name", "Shiori")
     val resourceLoader = Thread.currentThread().contextClassLoader ?: object {}.javaClass.classLoader
     registerInterFonts(resourceLoader)
+    val appIcon = renderShioriAppIcon()
     System.getenv("SHIORI_SCREENSHOTS")?.let { outputDirectory ->
         renderWorkbenchScreenshots(File(outputDirectory))
         kotlin.system.exitProcess(0)
     }
     val fakeMode = args.contains("--fake") || System.getenv("SHIORI_FAKE") == "1"
     application {
+        installTaskbarIcon(appIcon.taskbarImage)
         val exitApp: () -> Unit = { exitApplication() }
         val stateHolder: WorkbenchController = remember {
             if (fakeMode) FakeWorkbenchStateHolder() else WorkbenchStateHolder()
@@ -40,6 +45,7 @@ fun main(args: Array<String>) {
         Window(
             onCloseRequest = { stateHolder.onEvent(WorkbenchEvent.RequestWindowClose) },
             title = "Shiori",
+            icon = appIcon.painter,
             resizable = true,
             state = rememberWindowState(size = DpSize(1280.dp, 820.dp)),
         ) {
@@ -53,5 +59,12 @@ fun main(args: Array<String>) {
             }
             WorkbenchScreen(state = state, onEvent = stateHolder::onEvent)
         }
+    }
+}
+
+private fun installTaskbarIcon(icon: BufferedImage) {
+    runCatching {
+        val taskbar = Taskbar.getTaskbar()
+        if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) taskbar.iconImage = icon
     }
 }

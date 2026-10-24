@@ -77,7 +77,10 @@ internal class WorkbenchSettingsStore(
     private fun JsonObject.bool(key: String): Boolean? = this[key]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
 
     companion object {
-        fun settingsPath(): Path {
+        fun settingsPath(dataDirectoryOverride: String? = System.getenv("SHIORI_DATA_DIR")): Path {
+            dataDirectoryOverride?.takeIf(String::isNotBlank)?.let { override ->
+                return Path.of(override).resolve("settings.json").toAbsolutePath().normalize()
+            }
             val home = Path.of(System.getProperty("user.home"))
             val os = System.getProperty("os.name", "").lowercase()
             val directory = if (os.contains("mac") || os.contains("darwin")) {

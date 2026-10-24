@@ -138,7 +138,7 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.LoadRemoteImage -> Unit
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
-                _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet()) }
+                _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet(), loadingMangaId = null, isLoading = false) }
                 if (_state.value.mangaResults.isEmpty()) loadBrowse(page = 0)
             }
             is WorkbenchEvent.ToggleChapter -> _state.update { current ->
@@ -161,7 +161,7 @@ class FakeWorkbenchStateHolder(
                 _state.update { it.copy(kindleModel = model) }
             }
             WorkbenchEvent.OpenRepositoryManager -> _state.update {
-                it.copy(showRepositoryManager = true, showSettings = false, showDemoStates = false)
+                it.copy(showRepositoryManager = true, showSettings = false)
             }
             WorkbenchEvent.CloseRepositoryManager -> _state.update { it.copy(showRepositoryManager = false) }
             is WorkbenchEvent.RepositoryUrlChanged -> _state.update { it.copy(repositoryUrlDraft = event.value) }
@@ -205,18 +205,11 @@ class FakeWorkbenchStateHolder(
                 }
             }
             WorkbenchEvent.ShowInFolder -> Unit
-            WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true, showDemoStates = false) }
+            WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true) }
             WorkbenchEvent.CloseSettings -> _state.update { it.copy(showSettings = false) }
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
-            is WorkbenchEvent.SetCalibreAvailable -> _state.update { it.copy(calibreAvailable = event.available) }
-            WorkbenchEvent.OpenDemoStates -> _state.update { it.copy(showSettings = false, showDemoStates = true) }
-            WorkbenchEvent.CloseDemoStates -> _state.update { it.copy(showDemoStates = false) }
-            is WorkbenchEvent.SimulateError -> _state.update {
-                it.copy(error = event.error, isLoading = false, isLoadingSource = false, selectedManga = null, showDemoStates = false, showSettings = false)
-            }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
-            WorkbenchEvent.ResetDemo -> resetDemo()
         }
     }
 
@@ -271,6 +264,7 @@ class FakeWorkbenchStateHolder(
                 selectedManga = null,
                 chapters = emptyList(),
                 selectedChapterIds = emptySet(),
+                loadingMangaId = null,
                 mangaResults = emptyList(),
                 resultPage = 0,
                 browseMode = BrowseMode.POPULAR,
@@ -284,7 +278,7 @@ class FakeWorkbenchStateHolder(
 
     private fun updateSearch(query: String) {
         requestJob?.cancel()
-        _state.update { it.copy(searchQuery = query, selectedManga = null, isLoading = true, isLoadingSource = false, error = null) }
+        _state.update { it.copy(searchQuery = query, selectedManga = null, loadingMangaId = null, isLoading = true, isLoadingSource = false, error = null) }
         searchJob?.cancel()
         searchJob = scope.launch {
             delay(250)
@@ -301,7 +295,7 @@ class FakeWorkbenchStateHolder(
             return
         }
         _state.update {
-            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, selectedManga = if (append) it.selectedManga else null)
+            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, selectedManga = if (append) it.selectedManga else null, loadingMangaId = null)
         }
         requestJob = scope.launch {
             fakeLatency()
@@ -328,7 +322,7 @@ class FakeWorkbenchStateHolder(
     private fun openManga(mangaId: String) {
         requestJob?.cancel()
         requestJob = scope.launch {
-            _state.update { it.copy(isLoading = true, isLoadingSource = false, error = null, selectedManga = null, chapters = emptyList()) }
+            _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, selectedManga = null, chapters = emptyList()) }
             fakeLatency()
             val manga = engine.details(mangaId)
             val chapters = engine.chapters(mangaId)
@@ -337,6 +331,7 @@ class FakeWorkbenchStateHolder(
                     selectedManga = manga,
                     chapters = chapters,
                     selectedChapterIds = chapters.take(30).map(Chapter::id).toSet(),
+                    loadingMangaId = null,
                     isLoading = false,
                     isLoadingSource = false,
                     error = null,
@@ -503,20 +498,6 @@ class FakeWorkbenchStateHolder(
         filesWritten = job.files.map { "${it.name} · ${it.sizeBytes / (1024 * 1024)} MB" },
         exportOutputDirectory = job.outputDirectory,
     )
-
-    private fun resetDemo() {
-        requestJob?.cancel()
-        searchJob?.cancel()
-        exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
-            .forEach { exportJobManager.cancel(it.id) }
-        _state.value = WorkbenchUiState(
-            repositories = initialRepositories,
-            extensions = initialExtensions,
-            engineState = EngineState.Ready("fake://local"),
-            isFakeMode = true,
-        )
-        refreshSourcesAndOpenSample()
-    }
 
     private suspend fun fakeLatency() {
         delay(Random.nextLong(300, 801))

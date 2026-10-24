@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,7 +68,6 @@ fun WorkbenchDialogs(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit)
     if (state.showExportProgress) ExportProgressDialog(state, onEvent)
     if (state.showCloseWithExportsWarning) RunningExportsQuitDialog(onEvent)
     if (state.showSettings) SettingsDialog(state, onEvent)
-    if (state.showDemoStates) DemoStatesDialog(onEvent)
 }
 
 @Composable
@@ -90,7 +90,9 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                     SmallAction("Close", { onEvent(WorkbenchEvent.CloseRepositoryManager) })
                 }
                 TextDivider()
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val repositoryScrollState = rememberScrollState()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(repositoryScrollState), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WText("Repositories", style = MaterialTheme.typography.titleSmall, color = palette.text)
                     if (state.repositories.isEmpty()) {
                         EmptyHint("No repositories", "Add a Mihon-compatible repository URL below.")
@@ -205,6 +207,8 @@ private fun RepositoryManagerDialog(state: WorkbenchUiState, onEvent: (Workbench
                     if (extensions.size > 100) {
                         WText("Showing the first 100 matches. Search to narrow the list.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     }
+                    }
+                    VerticalOverflowFades(repositoryScrollState.canScrollBackward, repositoryScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
                 }
                 if (state.isFakeMode) {
                     Surface(shape = RoundedCornerShape(12.dp), color = palette.pillStatus) {
@@ -351,8 +355,15 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
                         }
                     }
                 }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)) {
-                    items(pageCount) { index ->
+                val previewListState = rememberLazyListState()
+                Box(Modifier.fillMaxWidth().height(80.dp)) {
+                    LazyRow(
+                        state = previewListState,
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp),
+                    ) {
+                        items(pageCount) { index ->
                         val isSelected = index == state.previewPageIndex
                         Box(
                             modifier = Modifier
@@ -366,7 +377,9 @@ private fun PreviewDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> 
                         ) {
                             WText("${index + 1}", style = MaterialTheme.typography.labelMedium, color = if (isSelected) palette.accent else palette.textMuted)
                         }
+                        }
                     }
+                    HorizontalOverflowFades(previewListState.canScrollBackward, previewListState.canScrollForward, palette.surface, Modifier.fillMaxSize(), fadeSize = 18.dp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("‹ Previous", { onEvent(WorkbenchEvent.MovePreviewPage(-1)) }, enabled = state.previewPageIndex > 0)
@@ -512,40 +525,7 @@ private fun SettingsDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) ->
                     }
                 }
                 TextDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) {
-                        onEvent(WorkbenchEvent.SetCalibreAvailable(!state.calibreAvailable))
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CheckControl(state.calibreAvailable, { onEvent(WorkbenchEvent.SetCalibreAvailable(it)) })
-                    Column {
-                        WText("Calibre installed (demo)", style = MaterialTheme.typography.labelLarge, color = palette.text)
-                        WText("Makes the USB export path available.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                    }
-                }
-                TextDivider()
                 SecondaryButton("Manage repositories", { onEvent(WorkbenchEvent.OpenRepositoryManager) }, Modifier.fillMaxWidth())
-                SecondaryButton("Preview loading and error states", { onEvent(WorkbenchEvent.OpenDemoStates) }, Modifier.fillMaxWidth())
-                PrimaryButton("Reset fake demo", { onEvent(WorkbenchEvent.ResetDemo) }, Modifier.fillMaxWidth(), height = 46.dp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DemoStatesDialog(onEvent: (WorkbenchEvent) -> Unit) {
-    val palette = LocalShioriPalette.current
-    Dialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseDemoStates) }) {
-        Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
-            Column(Modifier.widthIn(min = 380.dp, max = 460.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                WText("Preview app states", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                WText("Choose an error state in the center pane. Retry returns to the current source.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
-                SecondaryButton("Show fetch failed", { onEvent(WorkbenchEvent.SimulateError(WorkbenchError.FETCH_FAILED)) }, Modifier.fillMaxWidth())
-                SecondaryButton("Show rate limited", { onEvent(WorkbenchEvent.SimulateError(WorkbenchError.RATE_LIMITED)) }, Modifier.fillMaxWidth())
-                SecondaryButton("Show extension failed to load", { onEvent(WorkbenchEvent.SimulateError(WorkbenchError.EXTENSION_FAILED)) }, Modifier.fillMaxWidth())
-                SecondaryButton("Show loading state", { onEvent(WorkbenchEvent.Refresh) }, Modifier.fillMaxWidth())
-                SecondaryButton("Back", { onEvent(WorkbenchEvent.CloseDemoStates) }, Modifier.align(Alignment.End))
             }
         }
     }

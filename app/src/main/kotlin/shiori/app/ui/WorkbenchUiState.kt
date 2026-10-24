@@ -92,6 +92,7 @@ data class WorkbenchUiState(
     val selectedChapterIds: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val isLoadingSource: Boolean = false,
+    val loadingMangaId: String? = null,
     val error: WorkbenchError? = null,
     val errorDetails: String? = null,
     val engineState: EngineState = EngineState.Stopped,
@@ -135,7 +136,6 @@ data class WorkbenchUiState(
     val exportWarnings: List<String> = emptyList(),
     val filesWritten: List<String> = emptyList(),
     val showSettings: Boolean = false,
-    val showDemoStates: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val chaptersPerFile: Int = 10,
     val cropPageMargins: Boolean = true,
@@ -201,11 +201,6 @@ sealed interface WorkbenchEvent {
     data object OpenSettings : WorkbenchEvent
     data object CloseSettings : WorkbenchEvent
     data class SetThemePreference(val preference: ThemePreference) : WorkbenchEvent
-    data class SetCalibreAvailable(val available: Boolean) : WorkbenchEvent
-    data object OpenDemoStates : WorkbenchEvent
-    data object CloseDemoStates : WorkbenchEvent
-    data class SimulateError(val error: WorkbenchError) : WorkbenchEvent
     data object Retry : WorkbenchEvent
     data object ToggleSynopsis : WorkbenchEvent
-    data object ResetDemo : WorkbenchEvent
 }

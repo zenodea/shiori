@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -86,6 +87,60 @@ fun WText(
 }
 
 @Composable
+fun VerticalOverflowFades(
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean,
+    background: Color,
+    modifier: Modifier = Modifier,
+    fadeSize: Dp = 20.dp,
+) {
+    if (!canScrollBackward && !canScrollForward) return
+    Box(modifier) {
+        if (canScrollBackward) {
+            Spacer(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(fadeSize).background(
+                    Brush.verticalGradient(listOf(background, background.copy(alpha = 0f))),
+                ),
+            )
+        }
+        if (canScrollForward) {
+            Spacer(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(fadeSize).background(
+                    Brush.verticalGradient(listOf(background.copy(alpha = 0f), background)),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun HorizontalOverflowFades(
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean,
+    background: Color,
+    modifier: Modifier = Modifier,
+    fadeSize: Dp = 20.dp,
+) {
+    if (!canScrollBackward && !canScrollForward) return
+    Box(modifier) {
+        if (canScrollBackward) {
+            Spacer(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().width(fadeSize).background(
+                    Brush.horizontalGradient(listOf(background, background.copy(alpha = 0f))),
+                ),
+            )
+        }
+        if (canScrollForward) {
+            Spacer(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(fadeSize).background(
+                    Brush.horizontalGradient(listOf(background.copy(alpha = 0f), background)),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
 fun PaneCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -93,7 +148,9 @@ fun PaneCard(
     val palette = LocalShioriPalette.current
     val shape = RoundedCornerShape(20.dp)
     val panelModifier = if (palette.isDark) {
-        Modifier.border(1.dp, palette.surfaceBorder, shape)
+        Modifier
+            .shadow(5.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.3f))
+            .border(1.dp, palette.surfaceBorder, shape)
     } else {
         Modifier.shadow(8.dp, shape = shape, ambientColor = Color(0x0F3B2A30), spotColor = Color(0x0F3B2A30))
     }
@@ -117,18 +174,20 @@ fun PrimaryButton(
     height: Dp = 50.dp,
 ) {
     val palette = LocalShioriPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    val shadowTint = palette.accent.copy(alpha = if (palette.isDark) 0.25f else 0.16f)
     Button(
         onClick = onClick,
-        modifier = modifier.height(height),
+        modifier = modifier.shadow(if (palette.isDark) 8.dp else 5.dp, shape, ambientColor = shadowTint, spotColor = shadowTint).height(height),
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = palette.accent,
             contentColor = palette.onAccent,
             disabledContainerColor = palette.accent.copy(alpha = 0.34f),
             disabledContentColor = palette.onAccent.copy(alpha = 0.72f),
         ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = if (palette.isDark) 8.dp else 3.dp),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
     ) {
         WText(text, style = MaterialTheme.typography.labelLarge, color = palette.onAccent, maxLines = 1)
     }
@@ -143,11 +202,13 @@ fun SecondaryButton(
     enabled: Boolean = true,
 ) {
     val palette = LocalShioriPalette.current
+    val shape = RoundedCornerShape(14.dp)
+    val shadowTint = palette.accent.copy(alpha = if (palette.isDark) 0.17f else 0.1f)
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.height(height),
+        modifier = modifier.shadow(if (palette.isDark) 5.dp else 3.dp, shape, ambientColor = shadowTint, spotColor = shadowTint).height(height),
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = shape,
         border = BorderStroke(1.dp, palette.controlBorder),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = palette.surface,
@@ -232,6 +293,7 @@ fun SegmentedTrack(
     val count = optionCount.coerceAtLeast(1)
     BoxWithConstraints(
         modifier = modifier
+            .shadow(4.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.24f else 0.08f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.3f else 0.12f))
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(palette.sunken)
@@ -268,6 +330,7 @@ fun ActionTrack(
     val palette = LocalShioriPalette.current
     Row(
         modifier = modifier
+            .shadow(4.dp, RoundedCornerShape(12.dp), ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.24f else 0.08f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.3f else 0.12f))
             .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(palette.sunken)

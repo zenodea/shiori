@@ -32,11 +32,14 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -128,18 +131,22 @@ fun WorkbenchScreen(
                         )
                     }
                 } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        SourcesPane(state, onEvent, Modifier.fillMaxWidth().height(300.dp), sourceLanguagePickerInitiallyExpanded)
-                        MainPane(state, onEvent, Modifier.fillMaxWidth().height(560.dp))
-                        ExportPane(
-                            state,
-                            onEvent,
-                            Modifier.fillMaxWidth().height(600.dp),
-                            kindlePickerInitiallyExpanded,
-                        )
+                    val workbenchScrollState = rememberScrollState()
+                    Box(Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().verticalScroll(workbenchScrollState),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SourcesPane(state, onEvent, Modifier.fillMaxWidth().height(300.dp), sourceLanguagePickerInitiallyExpanded)
+                            MainPane(state, onEvent, Modifier.fillMaxWidth().height(560.dp))
+                            ExportPane(
+                                state,
+                                onEvent,
+                                Modifier.fillMaxWidth().height(600.dp),
+                                kindlePickerInitiallyExpanded,
+                            )
+                        }
+                        VerticalOverflowFades(workbenchScrollState.canScrollBackward, workbenchScrollState.canScrollForward, palette.bg, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -165,7 +172,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
         Spacer(Modifier.weight(1f))
         SearchPill(
             query = state.searchQuery,
-            isLoading = state.isLoading && !state.isLoadingSource,
+            isLoading = state.isLoading && !state.isLoadingSource && state.loadingMangaId == null,
             onQueryChange = { onEvent(WorkbenchEvent.SearchChanged(it)) },
             onSubmit = { onEvent(WorkbenchEvent.SubmitSearch) },
             modifier = Modifier.widthIn(min = 220.dp, max = 460.dp).weight(1f),
@@ -197,12 +204,15 @@ private fun SearchPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalShioriPalette.current
+    val searchShape = RoundedCornerShape(999.dp)
+    val searchShadow = palette.accent.copy(alpha = if (palette.isDark) 0.2f else 0.1f)
     Row(
         modifier = modifier
+            .shadow(if (palette.isDark) 5.dp else 3.dp, searchShape, ambientColor = searchShadow, spotColor = searchShadow)
             .height(44.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(searchShape)
             .background(palette.surface)
-            .border(1.dp, palette.surfaceBorder, RoundedCornerShape(999.dp))
+            .border(1.dp, palette.surfaceBorder, searchShape)
             .padding(start = 14.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -290,23 +300,29 @@ private fun SourcesPane(
                 sourceGroups.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                     EmptyHint("No sources yet", "Install a source extension to start browsing.")
                 }
-                else -> Column(
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    sourceGroups.forEachIndexed { index, group ->
-                        val selectedSource = group.languages.firstOrNull { it.id == state.selectedSourceId } ?: group.defaultSource
-                        SourceRow(
-                            group = group,
-                            activeSource = selectedSource,
-                            index = index,
-                            selected = group.languages.any { it.id == state.selectedSourceId },
-                            iconBytes = selectedSource.iconUrl?.let(state.remoteImages::get),
-                            onLoadIcon = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
-                            onClick = { onEvent(WorkbenchEvent.SelectSource(selectedSource.id)) },
-                            onSelectLanguage = { sourceId -> onEvent(WorkbenchEvent.SelectSource(sourceId)) },
-                            languagePickerInitiallyExpanded = languagePickerInitiallyExpanded,
-                        )
+                else -> {
+                    val sourceScrollState = rememberScrollState()
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().verticalScroll(sourceScrollState),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            sourceGroups.forEachIndexed { index, group ->
+                                val selectedSource = group.languages.firstOrNull { it.id == state.selectedSourceId } ?: group.defaultSource
+                                SourceRow(
+                                    group = group,
+                                    activeSource = selectedSource,
+                                    index = index,
+                                    selected = group.languages.any { it.id == state.selectedSourceId },
+                                    iconBytes = selectedSource.iconUrl?.let(state.remoteImages::get),
+                                    onLoadIcon = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                                    onClick = { onEvent(WorkbenchEvent.SelectSource(selectedSource.id)) },
+                                    onSelectLanguage = { sourceId -> onEvent(WorkbenchEvent.SelectSource(sourceId)) },
+                                    languagePickerInitiallyExpanded = languagePickerInitiallyExpanded && group.languages.any { it.id == state.selectedSourceId },
+                                )
+                            }
+                        }
+                        VerticalOverflowFades(sourceScrollState.canScrollBackward, sourceScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -444,7 +460,9 @@ private fun SourceLanguageSelector(
                     contentColor = palette.text,
                     border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
                 ) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val languageScrollState = rememberScrollState()
+                    Box(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(languageScrollState).padding(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         languages.forEach { language ->
                             val isActive = language.id == activeSource.id
                             Row(
@@ -471,6 +489,8 @@ private fun SourceLanguageSelector(
                                 if (isActive) WText("✓", style = MaterialTheme.typography.labelMedium, color = palette.onAccent)
                             }
                         }
+                        }
+                        VerticalOverflowFades(languageScrollState.canScrollBackward, languageScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize(), fadeSize = 18.dp)
                     }
                 }
             }
@@ -485,25 +505,15 @@ private fun Source.displayLanguageLabel(): String {
     return if (languageName.isBlank() || languageName.equals("und", ignoreCase = true)) code else "$languageName ($code)"
 }
 
-private fun abbreviateOutputPath(path: String): String {
+private fun displayOutputPath(path: String): String {
     val normalized = path.replace('\\', '/')
     val home = System.getProperty("user.home", "").replace('\\', '/').trimEnd('/')
-    val displayPath = when {
+    return when {
         normalized == "~" || normalized.startsWith("~/") -> normalized
         home.isNotBlank() && normalized == home -> "~"
         home.isNotBlank() && normalized.startsWith("$home/") -> "~/${normalized.removePrefix("$home/")}"
         else -> normalized
     }
-    if (displayPath == "~" || displayPath.isBlank()) return displayPath
-    val prefix = when {
-        displayPath.startsWith("~/") -> "~/"
-        displayPath.startsWith("/") -> ""
-        else -> ""
-    }
-    val suffix = displayPath.removePrefix(prefix).split('/').filter(String::isNotBlank)
-    if (suffix.size <= 1) return displayPath
-    val visibleSuffix = if (suffix.size == 2) suffix.takeLast(1) else suffix.takeLast(2)
-    return "$prefix…/${visibleSuffix.joinToString("/")}"
 }
 
 @Composable
@@ -572,6 +582,7 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
         }
         TextDivider()
         when {
+            state.mangaResults.isEmpty() && state.isLoading -> LoadingBlock("Loading manga…", Modifier.weight(1f))
             state.mangaResults.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 EmptyHint(
                     title = if (state.searchQuery.isBlank()) "No manga found" else "No results",
@@ -581,25 +592,33 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
                     SecondaryButton("Clear search", { onEvent(WorkbenchEvent.SearchChanged("")) }, Modifier.align(Alignment.CenterHorizontally))
                 }
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 200.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(state.mangaResults, key = Manga::id) { manga ->
-                    MangaResultCard(
-                        manga = manga,
-                        coverBytes = manga.coverUrl?.let(state.remoteImages::get),
-                        onLoadCover = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
-                        onClick = { onEvent(WorkbenchEvent.OpenManga(manga.id)) },
-                    )
-                }
-                if (state.canLoadMore) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        SecondaryButton("Load more", { onEvent(WorkbenchEvent.LoadMore) }, Modifier.fillMaxWidth())
+            else -> {
+                val gridState = rememberLazyGridState()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Adaptive(minSize = 200.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(state.mangaResults, key = Manga::id) { manga ->
+                            MangaResultCard(
+                                manga = manga,
+                                coverBytes = manga.coverUrl?.let(state.remoteImages::get),
+                                onLoadCover = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                                isLoading = state.loadingMangaId == manga.id,
+                                onClick = { onEvent(WorkbenchEvent.OpenManga(manga.id)) },
+                            )
+                        }
+                        if (state.canLoadMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                SecondaryButton("Load more", { onEvent(WorkbenchEvent.LoadMore) }, Modifier.fillMaxWidth())
+                            }
+                        }
                     }
+                    VerticalOverflowFades(gridState.canScrollBackward, gridState.canScrollForward, palette.surface, Modifier.fillMaxSize())
                 }
             }
         }
@@ -607,34 +626,52 @@ private fun BrowsePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Uni
 }
 
 @Composable
-private fun MangaResultCard(manga: Manga, coverBytes: ByteArray?, onLoadCover: (String) -> Unit, onClick: () -> Unit) {
+private fun MangaResultCard(manga: Manga, coverBytes: ByteArray?, onLoadCover: (String) -> Unit, isLoading: Boolean, onClick: () -> Unit) {
     val palette = LocalShioriPalette.current
-    Surface(
+    val cardShape = RoundedCornerShape(14.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(3.dp, cardShape, ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.2f else 0.07f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.26f else 0.1f))
+            .clip(cardShape)
             .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = palette.raised,
-        contentColor = palette.text,
-        border = androidx.compose.foundation.BorderStroke(1.dp, palette.divider),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = cardShape,
+            color = palette.raised,
+            contentColor = palette.text,
+            border = androidx.compose.foundation.BorderStroke(1.dp, palette.divider),
         ) {
-            MangaCover(manga, coverBytes, onLoadCover, compact = true)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                manga.author?.takeIf(String::isNotBlank)?.let { author ->
-                    WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
+            Row(
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MangaCover(manga, coverBytes, onLoadCover, compact = true)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    manga.knownAuthor()?.let { author ->
+                        WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1)
+                    }
+                    WText("Open manga →", style = MaterialTheme.typography.labelMedium, color = palette.accent)
                 }
-                WText("Open manga →", style = MaterialTheme.typography.labelMedium, color = palette.accent)
             }
         }
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(16.dp),
+                color = palette.accent,
+                trackColor = palette.divider,
+                strokeWidth = 2.dp,
+            )
+        }
     }
+}
+
+private fun Manga.knownAuthor(): String? = author?.trim()?.takeIf {
+    it.isNotEmpty() && !it.equals("unknown author", ignoreCase = true) && !it.equals("unknown", ignoreCase = true)
 }
 
 @Composable
@@ -652,37 +689,28 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            MangaCover(
-                manga = manga,
-                bytes = manga.coverUrl?.let(state.remoteImages::get),
-                onLoad = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
-            )
+            Column(Modifier.width(88.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MangaCover(
+                    manga = manga,
+                    bytes = manga.coverUrl?.let(state.remoteImages::get),
+                    onLoad = { onEvent(WorkbenchEvent.LoadRemoteImage(it)) },
+                )
+                FlatBackButton { onEvent(WorkbenchEvent.BackToBrowse) }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.raised)
-                            .border(1.dp, palette.controlBorder, RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button) { onEvent(WorkbenchEvent.BackToBrowse) }
-                            .semantics { contentDescription = "Back to manga list" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        WText("‹", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                    }
-                    WText(
-                        manga.title,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                WText(
+                    manga.title,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = palette.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WText(manga.author ?: "Unknown author", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
-                    WText("·", color = palette.textMuted)
+                    manga.knownAuthor()?.let { author ->
+                        WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        WText("·", color = palette.textMuted)
+                    }
                     WText(sourceName, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     WText("·", color = palette.textMuted)
                     WText("${state.chapters.size} chapters", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
@@ -730,17 +758,50 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
                 height = 44.dp,
             )
         }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(orderedChapters, key = Chapter::id) { chapter ->
-                ChapterRow(chapter, chapter.id in state.selectedChapterIds) {
-                    onEvent(WorkbenchEvent.ToggleChapter(chapter.id))
+        val chapterListState = rememberLazyListState()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = chapterListState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(orderedChapters, key = Chapter::id) { chapter ->
+                    ChapterRow(chapter, chapter.id in state.selectedChapterIds) {
+                        onEvent(WorkbenchEvent.ToggleChapter(chapter.id))
+                    }
                 }
             }
+            VerticalOverflowFades(chapterListState.canScrollBackward, chapterListState.canScrollForward, palette.surface, Modifier.fillMaxSize())
         }
+    }
+}
+
+@Composable
+private fun FlatBackButton(onClick: () -> Unit) {
+    val palette = LocalShioriPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val fill = when {
+        pressed -> palette.accent.copy(alpha = 0.14f)
+        hovered -> palette.raised
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(fill)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Back to manga list" },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WText("‹", style = MaterialTheme.typography.titleMedium, color = palette.text2)
+        WText("Back", style = MaterialTheme.typography.labelMedium, color = palette.text2)
     }
 }
 
@@ -794,10 +855,13 @@ private fun ExportPane(
     val parts = remember(selected, state.chaptersPerFile) {
         if (selected.isEmpty()) emptyList() else ExportPlan.planParts(selected, state.chaptersPerFile)
     }
-    Column(
-        modifier = modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    val exportScrollState = rememberScrollState()
+    PaneCard(modifier) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(exportScrollState).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WText("Export", style = MaterialTheme.typography.titleMedium, color = palette.text)
             Spacer(Modifier.weight(1f))
@@ -862,25 +926,25 @@ private fun ExportPane(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            WText("Output folder", style = MaterialTheme.typography.labelLarge, color = palette.text)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WText("Output folder", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = palette.text)
+                SecondaryButton("Choose…", { onEvent(WorkbenchEvent.ChooseOutputFolder) }, height = 44.dp)
+            }
+            SelectionContainer {
                 WText(
-                    abbreviateOutputPath(state.outputDirectory),
-                    modifier = Modifier.weight(1f),
+                    displayOutputPath(state.outputDirectory),
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.text2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                SecondaryButton("Choose…", { onEvent(WorkbenchEvent.ChooseOutputFolder) }, height = 44.dp)
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             WText("Files to create", style = MaterialTheme.typography.labelLarge, color = palette.text)
-            InsetGroup(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 174.dp).verticalScroll(rememberScrollState()),
-            ) {
-                Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val filesScrollState = rememberScrollState()
+            InsetGroup(modifier = Modifier.fillMaxWidth().heightIn(max = 174.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(max = 174.dp)) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(filesScrollState).padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (parts.isEmpty()) {
                         WText("Select chapters to preview files.", Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     } else {
@@ -899,6 +963,8 @@ private fun ExportPane(
                             }
                         }
                     }
+                    }
+                    VerticalOverflowFades(filesScrollState.canScrollBackward, filesScrollState.canScrollForward, palette.sunken, Modifier.fillMaxSize(), fadeSize = 16.dp)
                 }
             }
         }
@@ -919,6 +985,9 @@ private fun ExportPane(
             enabled = selected.isNotEmpty() && (state.route != ExportRoute.USB || state.calibreAvailable),
             height = 50.dp,
         )
+            }
+            VerticalOverflowFades(exportScrollState.canScrollBackward, exportScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -998,6 +1067,7 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
+                    .shadow(4.dp, fieldShape, ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.24f else 0.08f), spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.3f else 0.12f))
                     .clip(fieldShape)
                     .clickable(
                         interactionSource = fieldInteractionSource,
@@ -1016,7 +1086,7 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
             if (expanded) {
                 Popup(
                     alignment = Alignment.TopStart,
-                    offset = IntOffset(0, with(density) { 44.dp.roundToPx() - 1 }),
+                    offset = IntOffset(0, with(density) { 44.dp.roundToPx() }),
                     onDismissRequest = { expanded = false },
                     properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
                 ) {
@@ -1030,34 +1100,29 @@ private fun KindlePicker(selected: KindleModel, onSelect: (String) -> Unit, init
                         color = palette.surface,
                         border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 360.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 4.dp),
-                        ) {
-                            KindlePresets.all.groupBy { it.family }.forEach { (family, models) ->
-                                DropdownMenuItem(
-                                    text = { WText(family, style = MaterialTheme.typography.labelLarge, color = palette.textMuted) },
-                                    onClick = {},
-                                    enabled = false,
-                                )
-                                models.forEach { model ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                WText(model.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text)
-                                                if (model.id == "kindle-2024") Pill("Default", background = palette.pillTint, color = palette.pillTintText)
-                                            }
-                                        },
-                                        onClick = {
-                                            onSelect(model.id)
-                                            expanded = false
-                                        },
-                                    )
+                        val kindleScrollState = rememberScrollState()
+                        Box(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().verticalScroll(kindleScrollState).padding(vertical = 4.dp),
+                            ) {
+                                KindlePresets.all.groupBy { it.family }.forEach { (_, models) ->
+                                    models.sortedByDescending(KindleModel::year).forEach { model ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    WText(model.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.text)
+                                                    if (model.id == "kindle-2024") Pill("Default", background = palette.pillTint, color = palette.pillTintText)
+                                                }
+                                            },
+                                            onClick = {
+                                                onSelect(model.id)
+                                                expanded = false
+                                            },
+                                        )
+                                    }
                                 }
                             }
+                            VerticalOverflowFades(kindleScrollState.canScrollBackward, kindleScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize())
                         }
                     }
                 }

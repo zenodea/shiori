@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -101,19 +102,23 @@ internal fun ExportsControl(
                     contentColor = palette.text,
                     border = androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    val jobsScrollState = rememberScrollState()
+                    Box(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(jobsScrollState).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                             WText("Exports", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = palette.text)
                             WText("${jobs.size} jobs", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                         }
                         if (jobs.isEmpty()) {
                             WText("No exports this session.", modifier = Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
-                        } else {
-                            jobs.forEach { job -> ExportJobRow(job, onEvent) }
+                            } else {
+                                jobs.forEach { job -> ExportJobRow(job, onEvent) }
+                            }
                         }
+                        VerticalOverflowFades(jobsScrollState.canScrollBackward, jobsScrollState.canScrollForward, palette.surface, Modifier.fillMaxSize(), fadeSize = 18.dp)
                     }
                 }
             }

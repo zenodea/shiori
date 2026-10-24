@@ -161,7 +161,7 @@ class WorkbenchStateHolder internal constructor(
                 loadBrowse(page = 0)
             }
             is WorkbenchEvent.SetBrowseMode -> {
-                _state.update { it.copy(browseMode = event.mode, selectedManga = null, resultPage = 0) }
+                _state.update { it.copy(browseMode = event.mode, selectedManga = null, loadingMangaId = null, resultPage = 0) }
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> if (!_state.value.isLoading) {
@@ -170,7 +170,7 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.LoadRemoteImage -> loadRemoteImage(event.imageUrl)
             is WorkbenchEvent.OpenManga -> openManga(event.mangaId)
             WorkbenchEvent.BackToBrowse -> {
-                _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet()) }
+                _state.update { it.copy(selectedManga = null, chapters = emptyList(), selectedChapterIds = emptySet(), loadingMangaId = null, isLoading = false) }
                 if (_state.value.mangaResults.isEmpty()) loadBrowse(page = 0)
             }
             is WorkbenchEvent.ToggleChapter -> _state.update { current ->
@@ -197,7 +197,7 @@ class WorkbenchStateHolder internal constructor(
                 if (_state.value.showPreview) openPreview()
             }
             WorkbenchEvent.OpenRepositoryManager -> {
-                _state.update { it.copy(showRepositoryManager = true, showSettings = false, showDemoStates = false, repositoryOperationError = null) }
+                _state.update { it.copy(showRepositoryManager = true, showSettings = false, repositoryOperationError = null) }
                 refreshManagerData()
             }
             WorkbenchEvent.CloseRepositoryManager -> _state.update { it.copy(showRepositoryManager = false, showRepositoryTrustWarning = false) }
@@ -236,16 +236,11 @@ class WorkbenchStateHolder internal constructor(
             WorkbenchEvent.KeepExportsRunning -> _state.update { it.copy(showCloseWithExportsWarning = false) }
             WorkbenchEvent.CancelExportsAndQuit -> cancelExportsAndQuit()
             WorkbenchEvent.ShowInFolder -> showOutputFolder(_state.value.activeExportJobId)
-            WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true, showDemoStates = false) }
+            WorkbenchEvent.OpenSettings -> _state.update { it.copy(showSettings = true) }
             WorkbenchEvent.CloseSettings -> _state.update { it.copy(showSettings = false) }
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
-            is WorkbenchEvent.SetCalibreAvailable -> Unit
-            WorkbenchEvent.OpenDemoStates -> Unit
-            WorkbenchEvent.CloseDemoStates -> Unit
-            is WorkbenchEvent.SimulateError -> Unit
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
-            WorkbenchEvent.ResetDemo -> refreshOrRetry()
         }
     }
 
@@ -357,6 +352,7 @@ class WorkbenchStateHolder internal constructor(
                 selectedManga = null,
                 chapters = emptyList(),
                 selectedChapterIds = emptySet(),
+                loadingMangaId = null,
                 mangaResults = emptyList(),
                 resultPage = 0,
                 browseMode = BrowseMode.POPULAR,
@@ -371,7 +367,7 @@ class WorkbenchStateHolder internal constructor(
 
     private fun updateSearch(query: String) {
         searchJob?.cancel()
-        _state.update { it.copy(searchQuery = query, selectedManga = null, isLoading = true, isLoadingSource = false, error = null, errorDetails = null) }
+        _state.update { it.copy(searchQuery = query, selectedManga = null, loadingMangaId = null, isLoading = true, isLoadingSource = false, error = null, errorDetails = null) }
         searchJob = scope.launch {
             delay(300)
             loadBrowse(page = 0)
@@ -399,7 +395,7 @@ class WorkbenchStateHolder internal constructor(
             return
         }
         _state.update {
-            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, errorDetails = null, selectedManga = if (append) it.selectedManga else null)
+            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, errorDetails = null, selectedManga = if (append) it.selectedManga else null, loadingMangaId = null)
         }
         val apiPage = page + 1
         val result = when {
@@ -464,7 +460,7 @@ class WorkbenchStateHolder internal constructor(
     private fun openManga(mangaId: String) {
         requestJob?.cancel()
         requestJob = scope.launch {
-            _state.update { it.copy(isLoading = true, isLoadingSource = false, error = null, errorDetails = null, selectedManga = null, chapters = emptyList()) }
+            _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, errorDetails = null, selectedManga = null, chapters = emptyList()) }
             try {
                 val manga = engine.details(mangaId)
                 val chapters = engine.chapters(mangaId)
@@ -473,6 +469,7 @@ class WorkbenchStateHolder internal constructor(
                         selectedManga = manga,
                         chapters = chapters,
                         selectedChapterIds = emptySet(),
+                        loadingMangaId = null,
                         isLoading = false,
                         isLoadingSource = false,
                         error = null,
@@ -743,6 +740,7 @@ class WorkbenchStateHolder internal constructor(
             it.copy(
                 isLoading = false,
                 isLoadingSource = false,
+                loadingMangaId = null,
                 error = mapped,
                 errorDetails = error.displayMessage(),
             )
