@@ -46,14 +46,13 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
             .sortedWith(compareBy<Chapter> { it.number }.thenBy { it.uploadDate })
     }
     val parts = remember(selected, state.chaptersPerFile) { ExportPlan.planParts(selected, state.chaptersPerFile) }
-    var previewIndex by remember { mutableStateOf(0) }
-    val index = previewIndex.coerceIn(0, (parts.size - 1).coerceAtLeast(0))
-    val part = parts.getOrNull(index)
+    // The preview always shows the first file of this export.
+    val part = parts.firstOrNull()
     val chapterId = part?.chapters?.firstOrNull()?.id.orEmpty()
     LaunchedEffect(manga.id, chapterId) { onEvent(WorkbenchEvent.LoadExportCover(chapterId)) }
     val editorScroll = rememberScrollState()
     val appearance = state.appearance
-    val label = appearance.labelFor(index + 1, part?.chapters.orEmpty())
+    val label = appearance.labelFor(1, part?.chapters.orEmpty())
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     var renderError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(state.coverPreviewSource, state.kindleModel, state.cropPageMargins, label) {
@@ -86,6 +85,22 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                             onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(title = sanitizeExportText(it, ExportAppearance.MAX_TITLE_LENGTH))))
                         }
                         WText("Used for filenames and the book title on Kindle. Part numbers are added automatically.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                WText("Start numbering at", style = MaterialTheme.typography.labelLarge)
+                                WText("For a series you export in batches, e.g. continue from Part 06.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            }
+                            val first = appearance.firstPartNumber
+                            StepperButton("−", "Start numbering one lower", first > 1) {
+                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(firstPartNumber = first - 1)))
+                            }
+                            Box(Modifier.widthIn(min = 64.dp), contentAlignment = Alignment.Center) {
+                                WText("Part ${first.toString().padStart(2, '0')}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
+                            }
+                            StepperButton("+", "Start numbering one higher", first < ExportAppearance.MAX_FIRST_PART_NUMBER) {
+                                onEvent(WorkbenchEvent.SetExportAppearance(appearance.copy(firstPartNumber = first + 1)))
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = appearance.coverLabelEnabled,
@@ -105,10 +120,10 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                             })
                             WText("Upright letters, stacked down the left edge. The label is drawn into the cover only, not the manga pages.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                         }
-                        WText("${appearance.resolvedTitle(manga.title)} — Part ${(index + 1).toString().padStart(2, '0')}", style = MaterialTheme.typography.labelLarge)
+                        WText("${appearance.resolvedTitle(manga.title)} — Part ${appearance.partNumber(1).toString().padStart(2, '0')}", style = MaterialTheme.typography.labelLarge)
                         if (part != null) {
                             val ext = if (state.route == ExportRoute.USB) "azw3" else "epub"
-                            WText("${FileNameFormatter.baseName(appearance.resolvedTitle(manga.title), part.index, part.chapters, selected)}.$ext", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                            WText("${FileNameFormatter.baseName(appearance.resolvedTitle(manga.title), appearance.partNumber(part.index), part.chapters, selected)}.$ext", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                         }
                         WText("Applies to new exports of this manga only. Queued exports keep their original settings.", style = MaterialTheme.typography.bodySmall, color = palette.textFaint)
                     }
@@ -127,11 +142,6 @@ internal fun ExportAppearanceDialog(state: WorkbenchUiState, onEvent: (Workbench
                                 bitmap != null -> Image(bitmap, "Processed cover with ${label ?: "no label"}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                                 else -> CircularProgressIndicator(Modifier.size(28.dp), color = palette.accent)
                             }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SmallAction("‹", { previewIndex = index - 1 }, enabled = index > 0, modifier = Modifier.semantics { contentDescription = "Previous cover part" })
-                            WText("Part ${index + 1} / ${parts.size.coerceAtLeast(1)}", style = MaterialTheme.typography.bodySmall)
-                            SmallAction("›", { previewIndex = index + 1 }, enabled = index < parts.lastIndex, modifier = Modifier.semantics { contentDescription = "Next cover part" })
                         }
                         state.coverPreviewSource?.notice?.let { WText(it, style = MaterialTheme.typography.bodySmall, color = palette.textMuted) }
                         if (state.coverPreviewError != null || renderError != null) SmallAction("Retry cover", { onEvent(WorkbenchEvent.LoadExportCover(chapterId, force = true)) })

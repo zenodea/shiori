@@ -52,7 +52,7 @@ class FakeWorkbenchStateHolder(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val demoExporter = object : Exporter {
         override suspend fun export(request: ExportRequest, progress: (ExportProgress) -> Unit): ExportResult {
-            val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile)
+            val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile, request.appearance.firstPartNumber)
             val pagesPerPart = 12
             val totalPages = parts.size * pagesPerPart
             var completed = 0

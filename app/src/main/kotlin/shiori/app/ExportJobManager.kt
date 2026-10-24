@@ -43,7 +43,7 @@ internal class ExportJobManager(
     fun enqueue(original: ExportRequest): ExportJobUiState {
         val request = original.copy(chapters = original.chapters.toList())
         val id = UUID.randomUUID().toString()
-        val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile)
+        val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile, request.appearance.firstPartNumber)
         val queued = ExportJobUiState(
             id = id,
             mangaId = request.manga.id,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -476,26 +477,37 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
                         }
                     }
                     ExportUiStatus.RUNNING -> {
-                        WText(
-                            "Part ${state.exportPartIndex + 1} of ${state.exportParts.size} · page ${state.exportPageIndex} of ${state.exportPageTotal}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                            color = palette.textMuted,
-                        )
-                        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(palette.sunken)) {
-                            Box(Modifier.fillMaxWidth(progress).height(8.dp).clip(CircleShape).background(palette.accent))
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            WText(
+                                if (state.exportPageTotal > 0) "Part ${state.exportPartIndex + 1} of ${state.exportParts.size} · page ${state.exportPageIndex} of ${state.exportPageTotal}"
+                                else "Part ${state.exportPartIndex + 1} of ${state.exportParts.size} · preparing pages…",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textMuted,
+                            )
+                            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(palette.sunken)) {
+                                Box(Modifier.fillMaxWidth(progress).height(8.dp).clip(CircleShape).background(palette.accent))
+                            }
+                            WText(state.exportMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        WText(state.exportMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).background(palette.sunken),
+                            contentPadding = PaddingValues(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             items(state.exportParts.size) { index ->
                                 val part = state.exportParts[index]
+                                val working = index == state.exportPartIndex
                                 val partStatus = when {
                                     index < state.exportPartIndex -> "Ready"
-                                    index == state.exportPartIndex -> "Working…"
+                                    working -> "Working…"
                                     else -> "Waiting"
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    WText(part.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = palette.text)
-                                    WText(partStatus, style = MaterialTheme.typography.bodySmall, color = if (index == state.exportPartIndex) palette.accent else palette.textMuted)
+                                Row(
+                                    Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(palette.raised).padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    WText(part.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    WText(partStatus, style = MaterialTheme.typography.bodySmall, color = if (working) (if (palette.isDark) palette.pillTintText else palette.accent) else palette.textMuted)
                                 }
                             }
                         }

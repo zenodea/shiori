@@ -24,7 +24,7 @@ import kotlin.test.*
 
 @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
 class ExportAppearanceUiTest {
-    @Test fun `toggle typing and part navigation update right preview in both themes`() = runBlocking {
+    @Test fun `toggle typing and start numbering update right preview in both themes`() = runBlocking {
         val engine = FakeMangaSourceEngine()
         val manga = engine.details("lanterns")
         val chapters = engine.chapters(manga.id).take(2)
@@ -54,28 +54,28 @@ class ExportAppearanceUiTest {
                 settle()
                 assertFalse(state.appearance.coverLabelEnabled)
                 val off = snapshot()
-                click(266f, 354f)
+                click(266f, 414f)
                 assertTrue(state.appearance.coverLabelEnabled)
                 assertEquals("Part {part}", state.appearance.coverLabelTemplate)
                 settle()
                 val on = snapshot()
                 assertTrue((240..570).any { y -> (745..780).any { x -> off.getRGB(x, y) != on.getRGB(x, y) } }, "Enabling changes right-side artwork")
-                click(920f, 610f)
+                click(662f, 356f)
+                assertEquals(2, state.appearance.firstPartNumber)
                 settle()
-                assertEquals(chapters[1].id, events.filterIsInstance<WorkbenchEvent.LoadExportCover>().last().chapterId)
                 val second = snapshot()
-                assertTrue((450..570).any { y -> (745..780).any { x -> second.getRGB(x, y) != on.getRGB(x, y) } }, "Next part changes printed number")
+                assertTrue((240..570).any { y -> (745..780).any { x -> second.getRGB(x, y) != on.getRGB(x, y) } }, "Start numbering changes the printed number")
                 click(350f, 254f)
                 scene.sendKeyEvent(KeyEvent(key = Key.X, type = KeyEventType.Unknown, codePoint = 'X'.code,
                     nativeEvent = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, 'X')))
                 assertEquals("X", state.appearance.title)
                 scene.render(++frame * 20_000_000L).close()
-                click(350f, 414f)
+                click(350f, 474f)
                 scene.sendKeyEvent(KeyEvent(key = Key.Y, type = KeyEventType.Unknown, codePoint = 'Y'.code,
                     nativeEvent = AwtKeyEvent(Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, 'Y')))
                 assertTrue(state.appearance.coverLabelTemplate.contains('Y'))
                 scene.render(++frame * 20_000_000L).close()
-                click(266f, 354f)
+                click(266f, 414f)
                 assertFalse(state.appearance.coverLabelEnabled)
                 assertTrue(state.appearance.coverLabelTemplate.contains('Y'), "Turning off retains the draft")
                 click(1010f, 154f)

@@ -50,7 +50,9 @@ internal fun GroupedExportPane(
         state.chapters.filter { it.id in state.selectedChapterIds }
             .sortedWith(compareBy<Chapter> { it.number }.thenBy { it.uploadDate })
     }
-    val parts = remember(selected, state.chaptersPerFile) { ExportPlan.planParts(selected, state.chaptersPerFile) }
+    val parts = remember(selected, state.chaptersPerFile, state.appearance.firstPartNumber) {
+        ExportPlan.planParts(selected, state.chaptersPerFile, state.appearance.firstPartNumber)
+    }
     val path = displayOutputPath(state.outputDirectory)
     val missingCalibre = state.route == ExportRoute.USB && !state.calibreAvailable
     val help = if (missingCalibre) state.calibreHelpText ?: "USB export requires Calibre. Install it, or use Send to Kindle." else null

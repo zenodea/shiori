@@ -9,7 +9,8 @@ data class FilePart(
 )
 
 object ExportPlan {
-    fun planParts(chapters: List<Chapter>, chaptersPerFile: Int): List<FilePart> {
+    /** [firstPartNumber] only changes the "Part NN" shown in labels; [FilePart.index] stays 1, 2, 3… */
+    fun planParts(chapters: List<Chapter>, chaptersPerFile: Int, firstPartNumber: Int = 1): List<FilePart> {
         require(chaptersPerFile > 0) { "chaptersPerFile must be greater than zero" }
 
         return chapters
@@ -22,7 +23,7 @@ object ExportPlan {
                 FilePart(
                     index = partIndex,
                     chapters = partChapters,
-                    label = "Part ${partIndex.toString().padStart(2, '0')} · Ch $range",
+                    label = "Part ${(zeroBasedIndex + firstPartNumber.coerceAtLeast(1)).toString().padStart(2, '0')} · Ch $range",
                 )
             }
     }

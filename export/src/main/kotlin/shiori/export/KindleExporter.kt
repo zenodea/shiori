@@ -183,15 +183,15 @@ class KindleExporter(
                     val prepared = rawChapters.map { rawChapter ->
                         EpubChapter(rawChapter.chapter, rawChapter.pages.flatMap(RawPage::processedPages))
                     }
-                    val safeBaseName = FileNameFormatter.baseName(request.bookTitle, partIndex, chapterGroup, selected)
+                    val safeBaseName = FileNameFormatter.baseName(request.bookTitle, request.appearance.partNumber(partIndex), chapterGroup, selected)
                     val extension = if (request.route == ExportRoute.USB) "azw3" else "epub"
                     target = FileNameFormatter.uniquePath(request.outputDirectory, "$safeBaseName.$extension")
                     tempEpub = Files.createTempFile(request.outputDirectory, ".shiori-", ".epub")
                     var metadata = EpubMetadata(
-                        title = "${request.bookTitle} — Part ${partIndex.toString().padStart(2, '0')}",
+                        title = "${request.bookTitle} — Part ${request.appearance.partNumber(partIndex).toString().padStart(2, '0')}",
                         series = request.bookTitle,
                         creator = request.manga.author?.takeIf { it.isNotBlank() } ?: "Shiori",
-                        partIndex = partIndex,
+                        partIndex = request.appearance.partNumber(partIndex),
                         coverImage = preparePartCover(rawCover, prepared, request, partIndex, chapterGroup, attemptQuality),
                     )
                     progress(ExportProgress(
