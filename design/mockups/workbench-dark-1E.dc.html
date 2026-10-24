@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workbench — plum night</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFF1F5}a:hover{color:#FFF1F5}
+::selection{background:#B4436A;color:#FFF1F5}
+</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-direction: column; gap: 12px; padding: 12px; box-sizing: border-box; background: #160E11; color: #FFF1F5; font-family: Figtree, system-ui, sans-serif; font-size: 14px">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 2px 8px">
+    <div style="display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px">
+      <svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true" style="display: block">
+        <circle cx="50" cy="50" r="50" fill="#B4436A"></circle>
+        <circle cx="50" cy="50" r="39.5" fill="#FFF1F5"></circle>
+        <path transform="translate(50 50) scale(0.04916309 -0.04916309) translate(-498.5 -374)" fill="#3B2A30" d="{{shiori}}"></path>
+      </svg>
+      Shiori
+    </div>
+    <span style="flex: 1; color: #FFF1F5"></span>
+    <label for="we-search" style="flex: 0 1 460px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 16px; border-radius: 999px; background: #21161A; box-shadow: inset 0 0 0 1px #33232A">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C9AEB6" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+      <input id="we-search" type="search" value="paper lanterns" placeholder="Search manga" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; color: #FFF1F5">
+      <span style="padding: 5px 10px; border-radius: 999px; background: #3A1F2A; color: #FFCAD4; font-size: 12px; font-weight: 600; white-space: nowrap">in Hoshi Scans</span>
+    </label>
+    <span style="flex: 1; color: #FFF1F5"></span>
+    <a href="#" role="button" aria-label="Settings" style="width: 40px; height: 40px; border-radius: 12px; background: transparent; color: #C9AEB6; display: flex; align-items: center; justify-content: center; text-decoration: none">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9AEB6" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </a>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap; gap: 12px">
+
+    <nav aria-label="Sources" style="flex: 1 1 232px; display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 20px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 10px">
+        <span style="font-size: 13px; font-weight: 700">Sources</span>
+        <span style="font-size: 12px; color: #B39AA2">4</span>
+      </div>
+      <a href="#" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; background: #B4436A; color: #FFF1F5; font-weight: 700; text-decoration: none">
+        <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(255,241,245,0.20); color: #FFF1F5; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">H</span>
+        <span style="flex: 1; color: #FFF1F5">Hoshi Scans</span><span style="font-size: 11px; font-weight: 700; color: #FFF1F5">EN</span>
+      </a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; background: transparent; color: #FFF1F5; font-weight: 500; text-decoration: none">
+        <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #3A2529; color: #FCD5CE; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">K</span>
+        <span style="flex: 1; color: #FFF1F5">Kumo Reader</span><span style="font-size: 11px; font-weight: 700; color: #B39AA2">EN</span>
+      </a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; background: transparent; color: #FFF1F5; font-weight: 500; text-decoration: none">
+        <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #33262B; color: #EADBDD; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">T</span>
+        <span style="flex: 1; color: #FFF1F5">Tsuki Comics</span><span style="font-size: 11px; font-weight: 700; color: #B39AA2">JP</span>
+      </a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; background: transparent; color: #FFF1F5; font-weight: 500; text-decoration: none">
+        <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #3A2A2B; color: #F6EEE9; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">A</span>
+        <span style="flex: 1; color: #FFF1F5">Ame Library</span><span style="font-size: 11px; font-weight: 700; color: #B39AA2">ES</span>
+      </a>
+      <div style="flex: 1; min-height: 24px"></div>
+      <a href="#" role="button" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; background: #2B1D23; color: #FFF1F5; font-weight: 600; text-decoration: none">
+        <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #3A2830; color: #FFCAD4; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span>
+        <span style="color: #FFF1F5">Add repository</span>
+      </a>
+      <p style="margin: 8px 10px 4px; font-size: 12px; line-height: 1.5; color: #B39AA2; text-wrap: pretty">Extensions run third-party code. Only add repositories you trust.</p>
+    </nav>
+
+    <main style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; border-radius: 20px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025; overflow: hidden">
+      <section style="display: flex; flex-wrap: wrap; gap: 20px; padding: 24px 24px 20px">
+        <div aria-hidden="true" style="position: relative; width: 88px; height: 124px; border-radius: 14px; background: #3A2529; overflow: hidden; box-shadow: inset 0 0 0 1px #4A2F38">
+          <div style="position: absolute; left: 22px; top: 22px; width: 44px; height: 54px; border-radius: 22px; background: #B4436A"></div>
+          <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: #4A2433"></div>
+        </div>
+        <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 4px">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2">Harbor of Paper Lanterns</h1>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: #C9AEB6">
+            <span>[Author]</span><span aria-hidden="true">·</span><span>Hoshi Scans</span><span aria-hidden="true">·</span><span>42 chapters</span>
+          </div>
+          <p style="margin: 2px 0 0; max-width: 560px; line-height: 1.55; color: #C9AEB6; text-wrap: pretty">[Short synopsis pulled from the source.]</p>
+        </div>
+      </section>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid #2E2025; border-bottom: 1px solid #2E2025">
+        <span><strong style="font-weight: 800; font-variant-numeric: tabular-nums">30</strong> <span style="color: #C9AEB6">of 42 selected</span></span>
+        <span style="flex: 1; color: #FFF1F5"></span>
+        <div role="group" aria-label="Selection" style="display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: #160E11">
+          <a href="#" role="button" style="display: flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 9px; background: transparent; color: #FFF1F5; font-size: 13px; font-weight: 600; text-decoration: none"><span style="color: #FFF1F5">Select range…</span></a>
+          <a href="#" role="button" style="display: flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 9px; background: transparent; color: #FFF1F5; font-size: 13px; font-weight: 600; text-decoration: none"><span style="color: #FFF1F5">All</span></a>
+          <a href="#" role="button" style="display: flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 9px; background: transparent; color: #FFF1F5; font-size: 13px; font-weight: 600; text-decoration: none"><span style="color: #FFF1F5">None</span></a>
+        </div>
+      </div>
+
+      <ul aria-label="Chapters" style="list-style: none; margin: 0; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{chapters}}" as="c" hint-placeholder-count="10">
+          <li>
+            <label style="display: flex; align-items: center; gap: 14px; height: 46px; padding: 0 14px; border-radius: 12px; background: {{c.bg}}">
+              <input type="checkbox" defaultChecked="{{c.sel}}" style="width: 18px; height: 18px; margin: 0; accent-color: #B4436A">
+              <span style="width: 34px; font-size: 13px; color: #B39AA2; font-variant-numeric: tabular-nums">{{c.num}}</span>
+              <span style="flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.fg}}">{{c.title}}</span>
+              <span style="font-size: 13px; color: #B39AA2; font-variant-numeric: tabular-nums">{{c.pages}} pages</span>
+            </label>
+          </li>
+        </sc-for>
+      </ul>
+    </main>
+
+    <aside aria-label="Export" style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 20px; padding: 20px; border-radius: 20px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 800">Export</h2>
+        <span style="font-size: 13px; color: #B39AA2">3 files</span>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span id="we-kindle" style="font-size: 13px; font-weight: 700">Kindle</span>
+        <a href="#" role="button" aria-labelledby="we-kindle we-kindle-value" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 14px; border-radius: 12px; background: #160E11; box-shadow: inset 0 0 0 1px #3A2830; color: #FFF1F5; font-weight: 600; text-decoration: none">
+          <span id="we-kindle-value" style="flex: 1; color: #FFF1F5">Paperwhite — 2021</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C9AEB6" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+        </a>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <span style="padding: 3px 9px; border-radius: 999px; background: #3A1F2A; color: #FFCAD4; font-size: 12px; font-weight: 700">Expected to work</span>
+          <span style="font-size: 12px; color: #B39AA2; font-variant-numeric: tabular-nums">6.8″ · 1236 × 1648</span>
+        </div>
+      </div>
+
+      <div role="group" aria-labelledby="we-send" style="display: flex; flex-direction: column; gap: 8px">
+        <span id="we-send" style="font-size: 13px; font-weight: 700">Sending</span>
+        <div style="display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: #160E11">
+          <a href="#" role="button" aria-pressed="false" style="flex: 1; display: flex; align-items: center; justify-content: center; height: 36px; border-radius: 9px; background: transparent; color: #C9AEB6; font-weight: 600; text-decoration: none"><span style="color: #C9AEB6">Send to Kindle</span></a>
+          <a href="#" role="button" aria-pressed="true" style="flex: 1; display: flex; align-items: center; justify-content: center; height: 36px; border-radius: 9px; background: #B4436A; color: #FFF1F5; font-weight: 800; text-decoration: none"><span style="color: #FFF1F5">USB cable</span></a>
+        </div>
+        <span style="font-size: 12px; line-height: 1.5; color: #B39AA2">Makes Kindle files you copy straight onto the device.</span>
+      </div>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <span id="we-per" style="font-size: 13px; font-weight: 700">Chapters per file</span>
+        <div role="group" aria-labelledby="we-per" style="display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: #160E11">
+          <a href="#" role="button" aria-label="Fewer" style="width: 34px; height: 34px; border-radius: 9px; background: #2E2026; color: #FFF1F5; display: flex; align-items: center; justify-content: center; text-decoration: none"><span style="color: #FFF1F5">−</span></a>
+          <span style="min-width: 32px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums">10</span>
+          <a href="#" role="button" aria-label="More" style="width: 34px; height: 34px; border-radius: 9px; background: #2E2026; color: #FFF1F5; display: flex; align-items: center; justify-content: center; text-decoration: none"><span style="color: #FFF1F5">+</span></a>
+        </div>
+      </div>
+
+      <ol aria-label="Files to create" style="list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 4px; border-radius: 16px; background: #160E11">
+        <li style="display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 12px; border-radius: 12px; background: #261A1F">
+          <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #FFCAD4"></span>
+          <span style="font-weight: 700">Part 01</span><span style="color: #C9AEB6">Ch 1–10</span><span style="flex: 1; color: #FFF1F5"></span><span style="font-size: 13px; color: #B39AA2">~[size]</span>
+        </li>
+        <li style="display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 12px; border-radius: 12px; background: #261A1F">
+          <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #FCD5CE"></span>
+          <span style="font-weight: 700">Part 02</span><span style="color: #C9AEB6">Ch 11–20</span><span style="flex: 1; color: #FFF1F5"></span><span style="font-size: 13px; color: #B39AA2">~[size]</span>
+        </li>
+        <li style="display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 12px; border-radius: 12px; background: #261A1F">
+          <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #EADBDD"></span>
+          <span style="font-weight: 700">Part 03</span><span style="color: #C9AEB6">Ch 21–30</span><span style="flex: 1; color: #FFF1F5"></span><span style="font-size: 13px; color: #B39AA2">~[size]</span>
+        </li>
+      </ol>
+
+      <div style="flex: 1"></div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <a href="#" role="button" style="display: flex; align-items: center; justify-content: center; height: 46px; border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 1px #3A2830; color: #FFF1F5; font-weight: 700; text-decoration: none"><span style="color: #FFF1F5">Preview pages</span></a>
+        <a href="#" role="button" style="display: flex; align-items: center; justify-content: center; gap: 10px; height: 50px; border-radius: 14px; background: #B4436A; color: #FFF1F5; font-weight: 800; text-decoration: none; box-shadow: 0 8px 22px rgba(180,67,106,0.30)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFF1F5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+          <span style="color: #FFF1F5">Export for USB</span>
+        </a>
+      </div>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const rows = [[26,'Bells Under Water',25],[27,'The Ferryman’s Debt',23],[28,'Kites over the Breakwater',26],[29,'Ink Rain',22],[30,'Last Lantern Festival',31],[31,'Fog Season',24],[32,'Harbor Lights',27],[33,'Two Tides',22],[34,'The Cartographer',25],[35,'Mending Nets',21]];
+const chapters = rows.map(function (r) {
+const sel = r[0] <= 30;
+return { num: String(r[0]).padStart(3, '0'), title: r[1], pages: r[2], sel: sel, bg: sel ? '#3A1F2A' : 'transparent', fg: sel ? '#FFF1F5' : '#E2CCD3' };
+});
+return {
+chapters: chapters,
+shiori: 'M46 759H329L387 831Q387 831 405.0 817.5Q423 804 448.0 784.5Q473 765 493 747Q490 731 466 731H54ZM31 589H347L406 662Q406 662 424.5 648.0Q443 634 468.0 614.5Q493 595 514 577Q510 561 486 561H39ZM194 759H334V362Q334 358 304.0 346.0Q274 334 220 334H194ZM503 765H790L851 840Q851 840 870.0 826.0Q889 812 915.0 791.5Q941 771 962 753Q958 737 935 737H511ZM511 590H803L865 666Q865 666 884.0 651.5Q903 637 929.5 617.0Q956 597 977 578Q973 562 950 562H519ZM634 765H788V374Q787 370 754.5 357.5Q722 345 663 345H634ZM31 279H763L837 373Q837 373 850.5 362.5Q864 352 885.0 336.0Q906 320 929.0 301.5Q952 283 971 267Q967 251 942 251H39ZM310 279H493V263Q429 154 306.0 75.5Q183 -3 22 -50L15 -40Q83 -1 140.0 51.0Q197 103 240.5 162.0Q284 221 310 279ZM570 279Q610 230 677.0 193.5Q744 157 824.0 133.5Q904 110 982 100L980 89Q940 77 910.0 42.0Q880 7 869 -48Q791 -17 733.0 28.5Q675 74 633.0 135.0Q591 196 561 274ZM419 411 610 395Q609 385 601.5 377.5Q594 370 573 366V-56Q573 -61 554.0 -70.0Q535 -79 505.5 -85.5Q476 -92 446 -92H419Z'
+};
+}
+}
+</script>
+</body>
+</html>

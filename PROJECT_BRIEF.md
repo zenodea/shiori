@@ -1,0 +1,253 @@
+# Shiori — Project Brief
+
+> Discussion summary, not an implementation specification. The product direction is agreed; technical choices and unconfirmed suggestions are identified below.
+
+## 1. The idea
+
+**Shiori is a simple macOS and Linux desktop app for browsing manga, selecting chapters, and exporting Kindle-ready files.**
+
+It should combine the source flexibility of Mihon/Tachiyomi with a focused Kindle-export workflow, without making the user juggle separate downloaders and converters.
+
+The guiding preference is: **keep it simple, with a nice, clean UI.**
+
+## 2. Confirmed decisions
+
+| Area | Decision |
+| --- | --- |
+| Platforms | macOS and Linux. |
+| Main purpose | Browse manga, select chapters, and export files for Kindle reading. |
+| Sources | Let users add existing Mihon-compatible extension repositories and install their source extensions. |
+| Kindle coverage | Aim to support as many Kindle e-readers as reasonably possible, not just one personal device. |
+| Delivery | Save ready-to-use files locally. The user handles transferring them to a Kindle. |
+| Transfer preference | Either Send to Kindle or USB is acceptable; the app should present understandable export choices. |
+| Chapter grouping | Allow selected chapters to be divided into multiple smaller files instead of one huge EPUB. |
+| In-app reading | Page previews, not a full desktop manga reader. |
+| Library and tracking | No saved manga library, reading-progress tracking, or tracking of previously exported chapters. |
+| UI | Clean, simple, and focused on the export task. |
+| Visual design | Three-pane "workbench": light theme 1A, dark theme 1E, rose/pink palette, 栞 app icon. Spec in [`design/DESIGN.md`](design/DESIGN.md). Chosen 2026-10-23. |
+| Implementation stack | Kotlin + Compose Multiplatform for Desktop. One JVM runtime hosts both the UI and the source engine. Decided 2026-10-23. |
+| Source engine | Suwayomi-Server runs the Mihon extensions. How it is embedded (in-process vs bundled subprocess) is still to be spiked. Decided 2026-10-23. |
+| Export routes in v1 | Both. Send to Kindle produces EPUB built in-app. USB produces AZW3/KF8 via Calibre's `ebook-convert` **only if Calibre is installed**; otherwise the USB option explains what is missing. Decided 2026-10-23. |
+| Splitting controls in v1 | Chapters-per-file stepper only, as in the mockup. The Send to Kindle route also applies an automatic per-file size cap silently. Size-cap and custom-group controls are deferred. Decided 2026-10-23. |
+| Test device | The owner has a basic 6-inch Kindle (1072 × 1448). It is the only model that can carry the **Tested** label in v1; all others are Expected to work or Experimental. Decided 2026-10-23. |
+
+These describe the intended product. No application implementation or device-compatibility testing has been completed.
+
+## 3. Main workflow
+
+**Add sources → browse/search → select chapters → choose Kindle and split settings → preview → export.**
+
+The interface can be organized around three functional areas; these do not necessarily need to be three separate screens:
+
+1. **Sources:** add a repository URL, install extensions, and choose a source.
+2. **Browse:** find manga, open its chapter list, and select the desired chapters.
+3. **Export:** choose the Kindle target and export route, divide the selection into files, preview pages, and save the results.
+
+Keep advanced options out of the main workflow unless they are needed. Prefer labels such as **Export for Send to Kindle** and **Export for USB** over requiring users to understand ebook file extensions.
+
+## 4. Sources and extensions
+
+### The intended behavior
+
+Users should be able to add the same kind of extension-repository URLs they use in Mihon, install source extensions, and browse those sources.
+
+The app should not be tied to a fixed catalog of manga websites. New source extensions and source updates should not require a new release of Shiori itself.
+
+### Important clarification from the discussion
+
+An earlier answer appeared to favor a separate Shiori extension ecosystem. That was clarified: **the actual intention is to reuse existing Mihon-compatible repositories and extensions**, not require everyone to write new Shiori-specific plugins.
+
+A repository URL identifies a catalog of extensions. It does not, by itself, make those extensions compatible with a desktop app.
+
+### Technical direction to investigate
+
+Mihon extensions are Android packages. Reusing them on macOS and Linux requires compatible execution support rather than simply loading the repository URL.
+
+**Suwayomi is a candidate to investigate**, because it already runs Mihon/Tachiyomi extensions on desktop platforms. It has not been selected as a final dependency or integrated into this project.
+
+The source integration would need to support operations such as:
+
+- Searching and browsing manga.
+- Retrieving manga details and chapter lists.
+- Retrieving the pages of selected chapters.
+
+Compatibility must be checked in practice. Supporting the ecosystem does not mean every extension or website is guaranteed to work.
+
+### Trust
+
+Third-party extensions are executable code, not just bookmarks. Repository and extension trust should be explicit. Mihon's own documentation warns that third-party extensions may contain malware.
+
+## 5. Exporting smaller books
+
+### Confirmed requirement
+
+A chapter selection must be splittable into several files. Users should not be forced to export an entire selection as one enormous EPUB.
+
+### Proposed controls — not all individually confirmed
+
+| Method | Example |
+| --- | --- |
+| Chapters per file | Put 10 selected chapters in each file. |
+| Maximum file size | Keep each output below a chosen limit, such as 150 MB. |
+| Custom groups | Put chapters 1–8 together, then chapters 9–20. |
+
+Example: select chapters 1–30 and choose 10 chapters per file.
+
+```text
+Manga — Part 01 — Chapters 001–010.epub
+Manga — Part 02 — Chapters 011–020.epub
+Manga — Part 03 — Chapters 021–030.epub
+```
+
+The example filenames illustrate the idea; the naming convention is not finalized.
+
+### Proposed safeguards
+
+- Preserve chapter and page order.
+- Keep individual chapters intact by default.
+- If one chapter alone exceeds a size limit, explain the situation and ask before splitting that chapter.
+- Show the proposed output groups before export.
+- Verify actual output sizes after conversion; estimates alone are not enough to enforce a file-size limit.
+
+The 150 MB value is an example, not an agreed default. **v1 exposes only chapters-per-file** (decided 2026-10-23). Send to Kindle limits each uploaded file to roughly 200 MB (*recalled, not re-verified*), so the Send to Kindle route must enforce a size cap automatically even though no control is shown.
+
+## 6. Kindle formats and previews
+
+### Export route matters
+
+There is no single assumed export format that will work identically across both transfer routes and every Kindle generation.
+
+| Route | Direction discussed | Important qualification |
+| --- | --- | --- |
+| Send to Kindle | Export EPUB for the user to upload to Amazon. | Amazon converts the upload into a Kindle-readable format. A standard Kindle does not natively read an EPUB copied over USB. |
+| USB | Export AZW3/KF8 through Calibre's `ebook-convert` when Calibre is installed. | Amazon no longer distributes KindleGen, and Kindle Previewer's converter may not be redistributed, so Calibre is the practical path. The exact format and packaging need validation for the target model; this is not a promise of universal AZW3 support. |
+
+The app's responsibility ends with the exported files. Automatic wireless delivery and copying files onto a connected Kindle are outside the agreed first-version scope.
+
+### Manga-specific concerns
+
+The export should preserve the artwork and panel arrangement rather than treating manga as a flowing text novel. Topics identified for the exporter include:
+
+- Right-to-left reading order where appropriate.
+- Double-page spreads.
+- Image sizing and compression that preserve speech-bubble readability.
+- Color versus grayscale handling for different devices.
+
+Exact processing defaults remain undecided.
+
+### Previews, not a reader
+
+Page previews are in scope. A full reading experience with reading progress and reader-management features is not.
+
+The proposed preview should show the **processed Kindle page**, not only the original image, so users can inspect readability, margins, and spread handling before producing the final files.
+
+## 7. Kindle display research
+
+**This is a research reference, not a tested support matrix.** Screen dimensions help determine image-processing presets, but do not prove that a device can open a particular export format.
+
+Screen sizes below are diagonal. Resolutions are width × height in portrait orientation. Models with the same display specifications are grouped.
+
+### Recent released models
+
+| Model | Release year(s) | Screen | Resolution |
+| --- | --- | --- | --- |
+| Kindle, basic model | 2022, 2024 | 6 inches | 1072 × 1448 |
+| Kindle / Kindle Aluminum | 2026 | 6 inches | 1072 × 1448 |
+| Paperwhite / Signature Edition | 2021 | 6.8 inches | 1236 × 1648 |
+| Paperwhite / Signature Edition | 2024 | 7 inches | 1264 × 1680 |
+| Colorsoft Signature Edition | 2024 | 7 inches | 1264 × 1680* |
+| Colorsoft | 2025 | 7 inches | 1264 × 1680* |
+| Scribe | 2022, 2024 | 10.2 inches | 1860 × 2480 |
+| Scribe, third generation | 2025 | 11 inches | 1980 × 2640 |
+| Scribe without front light | 2026 | 11 inches | 1980 × 2640 |
+| Scribe Colorsoft | 2025 | 11 inches | 1980 × 2640* |
+
+*Colorsoft values describe the black-and-white pixel grid: 300 ppi for black-and-white content and 150 ppi for color.*
+
+Kids editions use the display specifications of their corresponding standard model. Storage capacity and case color do not require separate image-sizing presets.
+
+### Older models
+
+| Model | Release year(s) | Screen | Resolution |
+| --- | --- | --- | --- |
+| Original Kindle / Kindle 2 | 2007, 2009 | 6 inches | 600 × 800 |
+| Kindle Keyboard | 2010 | 6 inches | 600 × 800 |
+| Kindle 4 / Kindle 5 | 2011, 2012 | 6 inches | 600 × 800 |
+| Kindle Touch | 2011 | 6 inches | 600 × 800 |
+| Kindle, basic models | 2014, 2016, 2019 | 6 inches | 600 × 800 |
+| Paperwhite 1 / 2 | 2012, 2013 | 6 inches | 758 × 1024 |
+| Paperwhite 3 / 4 | 2015, 2018 | 6 inches | 1072 × 1448 |
+| Voyage | 2014 | 6 inches | 1072 × 1448 |
+| Oasis, first model | 2016 | 6 inches | 1072 × 1448 |
+| Oasis, second / third models | 2017, 2019 | 7 inches | 1264 × 1680 |
+| DX / DX Graphite, including international variants | 2009, 2010 | 9.7 inches | 824 × 1200 |
+
+### Announced models at the time of research
+
+As of the October 23, 2026 lookup, the 2026 Paperwhite and Colorsoft refreshes, including Signature editions, were listed with 7-inch, 1264 × 1680 displays and preorder availability. The comparison source listed October 28, 2026 availability.
+
+Treat those specifications as provisional until rechecked. Availability can vary by region. Fire tablets and Kindle phone/tablet apps are not included in this e-reader list.
+
+### Suggested support approach
+
+Let the user select a recognizable model and year, such as **Paperwhite — 2021**, rather than manually entering pixel dimensions.
+
+Aim for broad coverage, while distinguishing **tested**, **expected to work**, and **experimental** compatibility. Older Kindles and newer Scribes need particular attention to format support.
+
+## 8. Keep out of the first version
+
+- A saved manga library or library-management system.
+- Reading-progress tracking.
+- Tracking previously exported chapters or an “export only new chapters” workflow.
+- A full desktop manga reader.
+- Automatic delivery to Kindle or USB device management.
+- A new, incompatible extension ecosystem.
+- A UI crowded with advanced conversion controls.
+
+“No library” does not settle whether source configuration or the last selected Kindle preset should persist. Those are application settings, not reading history, and their persistence has not yet been discussed.
+
+## 9. Decisions still open
+
+Resolved on 2026-10-23 and moved to §2: implementation stack, source engine, export routes, splitting controls, test device.
+
+1. **Suwayomi embedding:** in-process library vs bundled subprocess talking over its GraphQL API. Needs a short spike.
+2. **Packaging:** macOS signing and notarization, Linux format (AppImage, Flatpak or deb), bundled JRE size, icon PNG/ICNS export.
+3. **EPUB builder:** which library or hand-rolled writer produces the fixed-layout image EPUB, and the default chapters-per-file value.
+4. **Preview and image processing:** margins, spread treatment, compression, grayscale vs colour per device, right-to-left order.
+5. **Book metadata:** series name and part numbering so the Kindle groups the exported parts together.
+6. **Chapter-list handling:** duplicate chapters from several scanlators, decimal chapter numbers, sort order.
+7. **Settings persistence:** Suwayomi already stores repositories and installed extensions on disk, so some persistence is unavoidable. Proposed: also remember the last Kindle preset and the output folder, nothing else. Not yet confirmed.
+8. **Output location and filenames:** default folder, ask-every-time vs remembered, final naming convention.
+
+### UI states still to design
+
+The mockups show one happy-path state. These are not designed yet:
+
+- Browse and search results in the middle pane (the mockup only shows a manga already open).
+- The preview screen opened by "Preview pages".
+- Export progress with cancel.
+- Repository management: list and remove repositories, install, update and uninstall extensions, language filter.
+- Empty, loading and error states: no sources yet, extension failed to load, fetch failed, rate-limited.
+- The "Select range…" interaction.
+- The USB option when Calibre is not installed.
+
+These are future design questions, not permission to expand the product beyond the simple export workflow.
+
+## 10. References
+
+### Source ecosystem
+
+- [Mihon repository](https://github.com/mihonapp/mihon)
+- [Mihon getting started](https://mihon.app/docs/guides/getting-started)
+- [Mihon extensions FAQ and trust warning](https://mihon.app/docs/faq/browse/extensions)
+- [Suwayomi Server](https://github.com/Suwayomi/Suwayomi-Server)
+
+### Kindle formats and devices
+
+- [Amazon Send to Kindle](https://www.amazon.com/sendtokindle)
+- [Kindle Comic Converter — existing manga-conversion reference, not a selected dependency](https://github.com/ciromattia/kcc)
+- [Amazon: Identify Your Kindle E-Reader](https://www.amazon.com/gp/help/customer/display.html?nodeId=GK33S847NN4V6Y83)
+- [Kindle model comparison table](https://comparisontabl.es/kindle-e-readers/)
+- [Amazon Kindle device history](https://en.wikipedia.org/wiki/Amazon_Kindle_devices)
+- [Amazon Scribe lineup announcement](https://www.aboutamazon.com/news/devices/new-amazon-kindle-scribe-color)
+- [Amazon 2026 Kindle lineup announcement](https://www.aboutamazon.com/news/devices/new-kindle-lineup-2026)

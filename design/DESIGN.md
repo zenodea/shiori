@@ -1,0 +1,122 @@
+# Shiori — Design Decisions
+
+> Status: **chosen direction, 2026-10-23.** This is the visual spec to build from. Product scope still lives in [`PROJECT_BRIEF.md`](../PROJECT_BRIEF.md).
+
+## 1. What was chosen
+
+| Mode | Mockup | Reference file |
+| --- | --- | --- |
+| Light | **1A · Soft cards** | [`mockups/workbench-light-1A.dc.html`](mockups/workbench-light-1A.dc.html) |
+| Dark | **1E · Plum night** | [`mockups/workbench-dark-1E.dc.html`](mockups/workbench-dark-1E.dc.html) |
+
+Both are the same layout ("three-pane workbench") with two themes. The app follows the system light/dark setting.
+
+The live design canvas (private to the owner) is at https://claude.ai/artifact/HB1DK3Xknz9wUxH2K8FuPw. Open the "Workbench variants" page for 1A, 1E and the app icon.
+
+The `.dc.html` files are design-canvas mockups. They contain `{{…}}` template holes and inline styles. Read them for exact values. Do not ship them.
+
+## 2. Layout
+
+One window with three panes side by side, wrapping to a stack on narrow windows:
+
+1. **Sources** (basis 232px): the installed sources list, an "Add repository" button, and a trust note: "Extensions run third-party code. Only add repositories you trust."
+2. **Manga and chapters** (flexible, min 520px):
+   - Header: cover, title, author, source, chapter count and synopsis.
+   - Selection bar: "30 of 42 selected", plus "Select range… / All / None".
+   - Chapter list: checkbox, number, title and page count on each row.
+3. **Export** (basis 320px), from top to bottom:
+   - Kindle model picker and its support pill.
+   - "Sending" toggle (Send to Kindle / USB cable) with a one-line explanation.
+   - Chapters-per-file stepper.
+   - List of files to be created.
+   - "Preview pages" button and the main button "Export for USB" (or "Export for Send to Kindle").
+
+Above the panes there is a top bar with the app icon and name, a search pill scoped to the current source ("in Hoshi Scans"), and a settings button.
+
+Outer padding is 12px, with a 12px gap between panes. In light mode the panes are floating cards. In dark mode they are panels with a hairline inset border.
+
+## 3. Color tokens
+
+The user's palette is #EADBDD, #FCD5CE, #FFCAD4, #FADDE1, #FFF1F5 and #F6EEE9. Three colors were added: **rose #B4436A** for actions, and **plum #3B2A30** and dark tints for text and dark mode.
+
+**Rule: buttons, checkboxes and selected states use rose #B4436A. Never use plum or brown for buttons.** Plum is only for text.
+
+| Token | Light (1A) | Dark (1E) |
+| --- | --- | --- |
+| `bg` window | `#F6EEE9` | `#160E11` |
+| `surface` pane | `#FFFAFB` | `#21161A` |
+| `surface-border` | shadow (below) | inset 1px `#2E2025` |
+| `sunken` tracks, inset lists | `#F6EEE9` | `#160E11` |
+| `raised` list item in sunken area | `#FFFAFB` | `#261A1F` |
+| `row-selected` chapter row | `#FFF1F5` | `#3A1F2A` |
+| `divider` | `#F3E6E8` | `#2E2025` |
+| `control-border` | `#E0C8CC` | `#3A2830` |
+| `text` | `#3B2A30` | `#FFF1F5` |
+| `text-2` | `#4F3B42` | `#E2CCD3` |
+| `text-muted` | `#6B5359` | `#C9AEB6` |
+| `text-faint` (≥12px only) | `#6B5359` | `#B39AA2` |
+| `accent` (buttons, checkboxes, selected source, active toggle) | `#B4436A` | `#B4436A` |
+| `on-accent` | `#FFF1F5` | `#FFF1F5` |
+| `pill-tint` e.g. "in Hoshi Scans" | `#FADDE1` / text `#3B2A30` | `#3A1F2A` / text `#FFCAD4` |
+| `pill-status` e.g. "Expected to work" | `#FCD5CE` / text `#3B2A30` | `#3A1F2A` / text `#FFCAD4` |
+| source avatar tiles | pastel bg (`#FFCAD4`, `#FCD5CE`, `#EADBDD`, `#F6EEE9`) + plum letter | dark tile (`#3A2529`, `#33262B`, `#3A2A2B`) + pastel letter |
+| selected source avatar | `rgba(255,241,245,0.22)` on rose | same |
+| text on selected / active items | `#FFF1F5` on rose; `#3B2A30` elsewhere | `#FFF1F5` |
+| text-selection highlight (`::selection`) | bg `#FFCAD4`, text `#3B2A30` | bg `#B4436A`, text `#FFF1F5` |
+
+Selected and interactive items never use green or any system or default link color. Set every text color explicitly from this table.
+
+Shadows:
+- Light pane: `0 1px 2px rgba(59,42,48,.05), 0 8px 24px rgba(59,42,48,.06)`
+- Light toggle thumb: `0 1px 2px rgba(59,42,48,.10), 0 1px 6px rgba(59,42,48,.06)`
+- Primary button: `0 1px 2px rgba(180,67,106,.25), 0 6px 16px rgba(180,67,106,.22)` (dark: `0 8px 22px rgba(180,67,106,.30)`)
+
+All text pairs above pass 4.5:1 contrast at their sizes. `#FFF1F5` on `#B4436A` is about 4.9:1.
+
+## 4. Type
+
+- **Inter** in both modes. The 1E mockup shows Figtree, but use Inter for consistency unless the owner says otherwise.
+- Pane titles are 17px/700. The manga title is 24px/700 with letter-spacing −0.02em.
+- Labels are 13px/600. Body text is 14px, and meta text is 12–13px.
+- Use `font-variant-numeric: tabular-nums` for chapter numbers, counts and sizes.
+
+## 5. Shape and spacing
+
+| Element | Radius | Height |
+| --- | --- | --- |
+| Pane / card | 20 | – |
+| Inset group (files list) | 16 | – |
+| Primary button / cover | 14 | 50 (primary), 46 (secondary) |
+| Rows, inputs, picker, nav items | 12 | 44–46 |
+| Segmented track / thumb | 12 / 9 | 40 / 36 |
+| Avatar tile | 8 | 28 |
+| Pills, search field | 999 | 40 (search) |
+
+The minimum click target is 44px. Chapter rows are 46px tall with a 2px gap. Selected rows are tinted, never marked with a left border.
+
+## 6. App icon
+
+- **Files:** [`icon/shiori-icon.svg`](icon/shiori-icon.svg) is the main icon, used in both light and dark mode. The alternates are `-soft`, `-inverted` and `-peach`.
+- **Design:** Mihon-style circular badge. Rose ring `#B4436A`, inner disc `#FFF1F5`, and 栞 (*shiori*, "bookmark") in plum `#3B2A30`.
+- **Construction** (viewBox 0 0 100 100):
+  - Ring: circle r=50. Inner disc: r=39.5, so the ring is 10.5% of the diameter.
+  - The glyph is a vector path. Its bounding box is centered on (50, 50), and its height is 58% of the inner diameter.
+  - Being a path, it is centered exactly and needs no font installed.
+- **Glyph source:** Noto Serif JP Black (SIL Open Font License 1.1). The outline was extracted from the font and converted to a path.
+- **Still to do:** export PNG/ICNS sizes and a Linux `.desktop` icon set from the SVG.
+
+## 7. Copy rules (from the brief)
+
+- Prefer "Export for Send to Kindle" and "Export for USB" over file-format names.
+- Name Kindles by model and year, for example "Paperwhite — 2021".
+- Support tiers are labeled "Tested", "Expected to work" and "Experimental".
+- File parts are named "Part 01 · Ch 1–10".
+
+## 8. Notes for implementers
+
+- Use real `<button>`, `<input>` and `<select>` elements and native focus rings.
+  - The mockups use `<a role="button">` only to work around a rendering quirk in the design canvas. That quirk does not apply to the app.
+- Page counts, sizes ("~[size]"), chapter titles and source names in the mockups are placeholders.
+- Decided 2026-10-23 (see `PROJECT_BRIEF.md` §2): Kotlin + Compose Desktop, Suwayomi engine, both export routes (USB via Calibre if installed), chapters-per-file only, basic 6-inch Kindle as the Tested device.
+- The mockup's default Kindle should therefore be "Kindle — 2024" (6″ · 1072 × 1448, Tested), not Paperwhite — 2021.
+- Still open, and the UI states still to design, are listed in `PROJECT_BRIEF.md` §9.
