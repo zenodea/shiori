@@ -1,13 +1,28 @@
 body{margin:0;background:#F6EEE9}
+/* No elastic bounce past the page edges: browsers paint that area as plain
+   colour, so the hero screentone would end on a hard line there. */
+html{overscroll-behavior-y:none}
+/* Manga cursors: an inked arrow with surprise marks at the tip; rose over anything clickable. */
+html{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M1.5 8.5h3.2M9.5 1.2v3.2M3.2 3l2.4 2.4' stroke='%23B4436A' stroke-width='2.2' stroke-linecap='round'/%3E%3Cg transform='translate(9.5 8.5) scale(.88) translate(-7 -6)'%3E%3Cpath d='M7 6v21l5.5-5 4 8.5 4.2-2-4-8.2 7.8-.8z' fill='%23FFF1F5' stroke='%233B2A30' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M9.6 11.5v8.5' stroke='%23FFFAFB' stroke-width='1.6' stroke-linecap='round' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") 9 8,auto}
+a,button,.js #hero-kindle .kindle{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M1.5 8.5h3.2M9.5 1.2v3.2M3.2 3l2.4 2.4' stroke='%233B2A30' stroke-width='2.2' stroke-linecap='round'/%3E%3Cg transform='translate(9.5 8.5) scale(.88) translate(-7 -6)'%3E%3Cpath d='M7 6v21l5.5-5 4 8.5 4.2-2-4-8.2 7.8-.8z' fill='%23B4436A' stroke='%233B2A30' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M9.6 11.5v8.5' stroke='%23FFFAFB' stroke-width='1.6' stroke-linecap='round' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") 9 8,pointer}
+/* Animated version of the same cursor, drawn by manga.js; it hides the native one. */
+html.cursor-on,html.cursor-on *{cursor:none !important}
+.cursor{position:fixed;left:0;top:0;z-index:9999;width:32px;height:32px;pointer-events:none;opacity:0;will-change:transform;--fill:#FFF1F5;--marks:#B4436A}
+.cursor.shown{opacity:1}
+.cursor.link{--fill:#B4436A;--marks:#3B2A30}
+.cursor svg{display:block;overflow:visible}
+.cursor-arrow path:first-child{fill:var(--fill);transition:fill .15s ease}
+.cursor-marks{stroke:var(--marks);transition:stroke .15s ease}
+.cursor-arrow,.cursor-marks{transform-box:view-box;transform-origin:9.5px 8.5px}
+.cursor-arrow{transition:transform .32s cubic-bezier(.3,1.9,.5,1)}
+.cursor-marks{opacity:0;transform:scale(.3)}
+.cursor.down .cursor-arrow{transform:rotate(-24deg) scale(.74);transition:transform .09s ease-out}
+.cursor.pop .cursor-marks{animation:marks-pop .6s cubic-bezier(.2,1.3,.4,1)}
+@keyframes marks-pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.55);opacity:1}65%{transform:scale(1.2);opacity:1}100%{transform:scale(1.7);opacity:0}}
 html{scroll-behavior:smooth}
 ::selection{background:#FFCAD4;color:#3B2A30}
 a{color:#B4436A}a:hover{color:#8F3354}
-.sky{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:60}
-.petal{position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity}
-.petal svg{display:block;width:100%;height:100%;animation:flutter ease-in-out infinite alternate}
-.c0 path{fill:#F2A7BD}.c1 path{fill:#FFCAD4}.c2 path{fill:#F7B9CA}.c3 path{fill:#FADDE1}.c4 path{fill:#E98FAB}
-.d0 svg{animation-duration:1.1s}.d1 svg{animation-duration:1.6s}.d2 svg{animation-duration:2.2s}
-@keyframes flutter{from{transform:rotateX(0deg) rotateY(-10deg)}to{transform:rotateX(65deg) rotateY(45deg)}}
+.sky{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:60;contain:strict}
 .marquee{display:flex;gap:48px;width:max-content;animation:marquee 26s linear infinite}
 @keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 .bob{animation:bob 1.6s ease-in-out infinite}
@@ -19,23 +34,178 @@ a{color:#B4436A}a:hover{color:#8F3354}
 .cta{transition:transform .15s ease, box-shadow .15s ease, background-color .15s ease}
 .cta:hover{transform:translateY(-2px) scale(1.02)}
 .cta:active{transform:translateY(0) scale(.98)}
-@media (prefers-reduced-motion: reduce){.sky{display:none}.marquee,.bob,.float,.petal svg{animation:none}}
+@media (prefers-reduced-motion: reduce){.sky{display:none}.marquee,.bob,.float{animation:none}}
 
 /* Keep the approved desktop geometry; allow its cards to shrink on phones. */
 a:focus-visible { outline: 3px solid #B4436A; outline-offset: 5px; }
 .theme-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)) !important; }
-.feature-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) !important; }
 @media (max-width: 600px) {
   .hero { padding-top: 48px !important; gap: 40px !important; }
   .hero-art { padding-bottom: 100px !important; }
   #hero-kindle { right: 0 !important; width: 156px !important; height: 215px !important; }
   .hero-kindle-inner { transform: scale(.52) !important; }
   h2 { font-size: 38px !important; }
-  #download > div { padding: 48px 20px !important; }
+  #download > div { padding: 92px 20px 48px !important; }
+  .sun, .halo, .enso { top: 128px; }
+  #how, #parts, #themes, #queue, #eink > div { padding-top: 101px !important; padding-bottom: 84px !important; }
   #download .cta { height: auto !important; min-height: 56px; padding: 10px 18px !important; box-sizing: border-box; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .lift, .cta { transition: none; }
   .lift:hover, .cta:hover, .cta:active { transform: none; }
+}
+
+/* Off-screen sections pause their animations; manga.js toggles .idle. */
+.idle, .idle *, .idle *::before, .idle *::after { animation-play-state: paused !important; }
+
+/* Manga touches. Everything below is decoration; the page reads the same without it. */
+/* Hero screentone: a printed-manga halftone, drawn by manga.js. Dots grow
+   toward the top-right corner behind the app art and fade out before the text. */
+/* Runs on past the hero and fades out; z-index -1 keeps it behind the strip and the next section. */
+.page { isolation: isolate; }
+.screentone { position: absolute; z-index: -1; top: -64px; left: calc(50% - 50vw); width: 100vw; height: calc(100% + 64px + 320px); pointer-events: none; opacity: .2; }
+
+/* Headline: "Get manga onto" slams onto the page, then "your Kindle.", each
+   landing dead still with a jolt of the heading; then a pink dry-brush
+   underline slashes in under "your Kindle." */
+.bam { position: relative; isolation: isolate; display: inline-block; animation: bam .3s cubic-bezier(.6,0,.95,.5) both; animation-delay: calc(var(--i) * 450ms + 150ms); }
+@keyframes bam { from { opacity: 0; transform: scale(2.4) rotate(-2deg); filter: blur(6px) } to { opacity: 1; transform: none; filter: none } }
+h1:has(.bam) { animation: impact .2s steps(2) .45s, impact .2s steps(2) .9s; }
+@keyframes impact { 0% { translate: -5px 3px } 50% { translate: 4px -2px } 100% { translate: 0 0 } }
+.ink { position: absolute; z-index: -1; left: -3%; bottom: -.24em; width: 106%; height: .44em; pointer-events: none; clip-path: inset(-30% 100% -30% -5%); animation: brush .3s cubic-bezier(.7,0,.25,1) 1.1s forwards; }
+@keyframes brush { to { clip-path: inset(-30% -5% -30% -5%) } }
+
+/* Sound effects, with a scanlation-style translation note underneath. */
+.sfx {
+  --fill: #B4436A; --line: #FFFAFB; --drop: #3B2A30;
+  position: absolute; z-index: 3; pointer-events: none; user-select: none; white-space: nowrap;
+  font-family: 'Noto Sans JP', sans-serif; font-weight: 900; font-size: 44px; line-height: 1; letter-spacing: -.02em;
+  color: var(--fill);
+  text-shadow: 3px 0 var(--line), -3px 0 var(--line), 0 3px var(--line), 0 -3px var(--line), 2px 2px var(--line), -2px -2px var(--line), 2px -2px var(--line), -2px 2px var(--line), 5px 6px 0 var(--drop);
+  transform: rotate(var(--r, 0deg));
+}
+/* Vertical lettering, like most manga sound effects; the note stays horizontal underneath. */
+.sfx-vert { writing-mode: vertical-rl; }
+.sfx-vert .tl { writing-mode: horizontal-tb; margin: 6px 0 0; text-align: left; }
+.sfx-dark { --fill: #FFCAD4; --line: #B4436A; --drop: #160E11; }
+.sfx-light { --fill: #FFF1F5; --line: #8F3354; --drop: #3B2A30; }
+.tl { display: block; margin-top: 6px; text-align: right; font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 700; font-style: italic; letter-spacing: .02em; color: #6B5359; text-shadow: none; }
+.tl::before { content: '* '; }
+.sfx-dark .tl { color: #C9AEB6; }
+.sfx-light .tl { color: #FFE4EA; }
+.js .sfx:not(.in) { opacity: 0; }
+.sfx.in { animation: stamp .55s cubic-bezier(.2,1.6,.4,1) both, wobble 1.6s steps(2) .6s infinite; }
+.hero-art .sfx.in { animation-delay: 1s, 1.6s; }
+@keyframes stamp { from { opacity: 0; transform: rotate(var(--r)) scale(2.6) } 70% { opacity: 1; transform: rotate(var(--r)) scale(.92) } to { opacity: 1; transform: rotate(var(--r)) scale(1) } }
+@keyframes wobble { 0% { translate: 0 0 } 50% { translate: 1px -1.5px } }
+
+/* Scroll reveals. Hidden only when JavaScript is running to reveal them again. */
+.reveal {
+  --d: calc(var(--i, 0) * 90ms);
+  transition: opacity .6s ease var(--d), translate .75s cubic-bezier(.2,1.2,.3,1) var(--d), scale .55s cubic-bezier(.2,1.4,.35,1) var(--d), transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease;
+}
+.js .reveal:not(.in) { opacity: 0; translate: var(--from, 0px) 32px; }
+.eyebrow { position: relative; display: inline-block; align-self: flex-start; }
+.eyebrow::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; border-radius: 3px; background: currentColor; opacity: .4; transform-origin: left; transition: transform .6s cubic-bezier(.6,0,.2,1) .3s; }
+.js .reveal:not(.in) .eyebrow::after { transform: scaleX(0); }
+
+/* "How it works" as a three-panel strip. */
+.panel { background: #FFFAFB; border: 2.5px solid #3B2A30; border-radius: 6px; box-shadow: 6px 6px 0 #FFCAD4; rotate: var(--tilt, 0deg); }
+.panel.lift:hover { box-shadow: 10px 12px 0 #F2A7BD; }
+.js .panel.reveal:not(.in) { translate: none; scale: 1.25; }
+
+/* E-ink section: the scan gets scanned, cropped and turned grayscale, on a loop. */
+.scan .scan-art { animation: crop 6s ease-in-out infinite; }
+@keyframes crop { 0%, 30% { transform: none; filter: none } 48%, 88% { transform: scale(1.27, 1.21); filter: grayscale(1) contrast(1.15) } 100% { transform: none; filter: none } }
+.crop-box { position: absolute; inset: 22px 18px; border: 2px dashed #B4436A; border-radius: 2px; opacity: 0; animation: cropbox 6s ease-in-out infinite; }
+@keyframes cropbox { 0%, 18% { opacity: 0; scale: 1.08 } 26%, 34% { opacity: 1; scale: 1 } 48%, 100% { opacity: 0; scale: 1.27 1.21 } }
+.beam { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #B4436A; box-shadow: 0 0 14px 5px rgba(180,67,106,.45); opacity: 0; animation: beam 6s linear infinite; }
+@keyframes beam { 0% { opacity: 0; translate: 0 0 } 2% { opacity: 1 } 20% { opacity: 1; translate: 0 284px } 21%, 100% { opacity: 0; translate: 0 284px } }
+.dash-arrow { animation: nudge 1.2s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: translateX(8px) } }
+
+/* Numbered covers deal out from a stack, then get their part labels stamped on. */
+.cover { backface-visibility: hidden; outline: 1px solid transparent; transform: rotate(var(--r)); transition: transform .8s cubic-bezier(.2,1.25,.3,1) calc(var(--n) * 110ms + 150ms), box-shadow .25s ease; }
+.js .deal:not(.in) .cover { transform: translateX(var(--dx)) rotate(calc(var(--r) * -2)) scale(.9); }
+.deal.dealt .cover { transition-delay: 0s; }
+.cover img { margin: -1px; width: calc(100% + 2px) !important; height: calc(100% + 2px) !important; }
+.deal.dealt .cover:hover { transform: translateY(-12px) rotate(calc(var(--r) * -.5)) scale(1.04); box-shadow: 0 2px 4px rgba(59,42,48,.06), 0 28px 50px rgba(59,42,48,.24); }
+.cover > span { transition: opacity .2s ease calc(var(--n) * 110ms + 700ms), scale .4s cubic-bezier(.2,1.6,.4,1) calc(var(--n) * 110ms + 700ms); }
+.js .deal:not(.in) .cover > span { opacity: 0; scale: 1.8; }
+
+/* Export queue: two rows fill at a time, the rest wait, finished rows get a rose check. */
+.queue { rotate: 1.5deg; }
+.q-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 72px; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #F3E6E8; }
+.q-tile { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #FADDE1; color: #3B2A30; font-size: 12px; font-weight: 800; transition: background-color .3s ease, color .3s ease; }
+.q-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.q-name { font-size: 14px; font-weight: 600; }
+.q-bar { display: block; height: 6px; border-radius: 999px; background: #F3E6E8; overflow: hidden; }
+.q-bar i { display: block; height: 100%; width: calc(var(--p) * 100%); border-radius: inherit; background: #B4436A; transition: width .3s linear; }
+.q-status { justify-self: end; font-size: 13px; font-weight: 600; color: #6B5359; font-variant-numeric: tabular-nums; }
+.q-row[data-state="run"] .q-status { color: #B4436A; }
+.q-row[data-state="wait"] .q-bar i { width: 0; }
+.q-row[data-state="wait"] .q-name { color: #6B5359; }
+.q-row[data-state="done"] .q-tile { background: #B4436A; color: #FFF1F5; }
+.q-row[data-state="done"] .q-bar i { width: 100%; }
+.q-row[data-state="done"] .q-status { display: inline-flex; align-items: center; gap: 5px; color: #B4436A; animation: stamp-in .45s cubic-bezier(.2,1.6,.4,1); }
+@keyframes stamp-in { from { opacity: 0; transform: scale(1.8) } to { opacity: 1; transform: none } }
+
+/* Hero Kindle: page turns with an e-ink refresh flash. */
+.kpage { visibility: hidden; }
+.kpage.is-on { visibility: visible; }
+.kflash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #141414; }
+.kflash.go { animation: eink .5s steps(1, end) forwards; }
+@keyframes eink { 0% { opacity: 1; background: #141414 } 22% { opacity: 1; background: #ECEAE4 } 44% { opacity: 1; background: #141414 } 66% { opacity: .45; background: #ECEAE4 } 100% { opacity: 0 } }
+
+.sfx-still.in { animation: stamp .9s cubic-bezier(.2,1,.3,1) .4s both; }
+
+/* Download card: a slow sunrise behind the logo, inside an ensō brush circle. */
+.sunrise { position: absolute; inset: 0; pointer-events: none; }
+.sun, .halo, .enso { position: absolute; left: 50%; top: 136px; } /* centre of the logo: 100px padding + half its 72px height */
+.sun { width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%; background: radial-gradient(circle, rgba(255,241,245,.34), rgba(255,202,212,.18) 58%, rgba(255,202,212,0) 72%); transition: translate 3.2s cubic-bezier(.16,1,.3,1), opacity 2.4s ease; }
+.halo { will-change: transform; width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%; background: repeating-radial-gradient(circle, rgba(255,241,245,.07) 0 1.5px, transparent 1.5px 44px); -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 70%); mask-image: radial-gradient(circle, #000 20%, transparent 70%); animation: breathe 9s ease-in-out infinite; transition: opacity 3s ease 1s; }
+.enso { width: 230px; height: 230px; margin: -115px 0 0 -115px; overflow: visible; rotate: -12deg; }
+.enso path { fill: none; stroke: rgba(255,241,245,.42); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 2.6s cubic-bezier(.5,0,.2,1) 1.2s; }
+.js .reveal:not(.in) .sun { translate: 0 320px; opacity: 0; }
+.js .reveal:not(.in) .halo { opacity: 0; }
+.js .reveal:not(.in) .enso path { stroke-dashoffset: 1; }
+.breathe { animation: breathe 6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.04) } }
+
+/* 栞 means bookmark: a ribbon that grows as you read down the page. */
+.ribbon {
+  position: fixed; top: 0; right: 32px; z-index: 55; width: 24px; height: calc(56px + var(--p, 0) * 34vh);
+  box-sizing: border-box; padding-bottom: 16px; display: flex; align-items: flex-end; justify-content: center;
+  background: linear-gradient(90deg, #9E3A5D, #B4436A 45%, #C4577D);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 10px), 0 100%);
+  transition: height .35s cubic-bezier(.2,1.3,.4,1);
+}
+.ribbon span { font-family: 'Noto Serif JP', serif; font-weight: 900; font-size: 13px; line-height: 1; color: #FFF1F5; }
+@media (max-width: 1340px) { .ribbon { display: none; } }
+/* No room right of the Kindle on narrower windows: sit below the screenshot, left of the Kindle. */
+@media (max-width: 1300px) { .hero-art .sfx { writing-mode: horizontal-tb; right: 250px !important; bottom: -18px !important; } .hero-art .sfx .tl { text-align: right; } }
+
+@media (max-width: 600px) {
+  .sfx { font-size: 30px; }
+  .hero-art .sfx { right: 168px !important; bottom: -10px !important; }
+  .deal .sfx { left: auto !important; right: 2% !important; top: -24px !important; }
+  #eink figure .sfx { top: -12px !important; right: -8px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bam, h1:has(.bam), .ink, .sfx.in, .breathe, .halo, .scan .scan-art, .dash-arrow { animation: none; }
+  .ink { clip-path: none; }
+  .crop-box, .beam { display: none; }
+  .js .sfx:not(.in) { opacity: 1; }
+  .js .reveal:not(.in) { opacity: 1; translate: none; scale: none; }
+  .js .reveal:not(.in) .eyebrow::after { transform: none; }
+  .js .reveal:not(.in) .sun { translate: none; opacity: 1; }
+  .js .reveal:not(.in) .halo { opacity: 1; }
+  .js .reveal:not(.in) .enso path { stroke-dashoffset: 0; }
+  .sun, .halo, .enso path { transition: none; }
+  .js .deal:not(.in) .cover { backface-visibility: hidden; outline: 1px solid transparent; transform: rotate(var(--r)); }
+  .js .deal:not(.in) .cover > span { opacity: 1; scale: none; }
+  .reveal, .cover, .cover > span, .eyebrow::after, .ribbon, .q-bar i, .q-tile { transition: none; }
+  .q-row[data-state="done"] .q-status { animation: none; }
 }

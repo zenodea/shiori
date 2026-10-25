@@ -6,9 +6,17 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 
-/** Demo-mode manga cover (a free-licence illustration bundled for screenshots); never used for real sources. */
-internal fun demoCoverBytes(): ByteArray =
-    object {}.javaClass.getResourceAsStream("/demo/cover.jpg")?.use { it.readBytes() } ?: drawnDemoCoverBytes()
+/** Demo-mode manga covers (free-licence illustrations bundled for screenshots); never used for real sources. */
+internal val demoCoverNames = listOf("cover", "cover-kabuki", "cover-lyra")
+
+internal fun demoCoverBytes(): ByteArray = demoCoverBytes(demoCoverNames.first())
+
+/** The cover a `fake://cover/<name>/<manga id>` URL points at. */
+internal fun demoCoverBytesForUrl(url: String): ByteArray =
+    demoCoverBytes(url.removePrefix("fake://cover/").substringBefore('/').takeIf { it in demoCoverNames } ?: demoCoverNames.first())
+
+private fun demoCoverBytes(name: String): ByteArray =
+    object {}.javaClass.getResourceAsStream("/demo/$name.jpg")?.use { it.readBytes() } ?: drawnDemoCoverBytes()
 
 /** Fallback drawing when the bundled demo cover is unavailable. */
 private fun drawnDemoCoverBytes(): ByteArray {

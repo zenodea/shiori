@@ -101,7 +101,7 @@ class FakeWorkbenchStateHolder(
             language = source.lang,
             repositoryId = "repo-${source.id}",
             sourceId = source.id,
-            status = if (source.id == "kumo") ExtensionStatus.UPDATE_AVAILABLE else ExtensionStatus.INSTALLED,
+            status = if (source.id == "mangafox") ExtensionStatus.UPDATE_AVAILABLE else ExtensionStatus.INSTALLED,
         )
     }
 
@@ -113,9 +113,7 @@ class FakeWorkbenchStateHolder(
             isFakeMode = true,
         ),
     )
-    private val demoCoverBitmap by lazy {
-        org.jetbrains.skia.Image.makeFromEncoded(demoCoverBytes()).toComposeImageBitmap()
-    }
+    private val demoCoverBitmaps = ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
     private val appearanceController = shiori.app.ExportAppearanceController(scope, _state, engine, ::demoCoverBytes)
 
@@ -151,7 +149,15 @@ class FakeWorkbenchStateHolder(
             }
             WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
             is WorkbenchEvent.LoadRemoteImage -> if (event.imageUrl.startsWith("fake://cover/")) {
-                _state.update { it.copy(remoteImages = it.remoteImages + (event.imageUrl to demoCoverBitmap)) }
+                val bitmap = demoCoverBitmaps.getOrPut(event.imageUrl.removePrefix("fake://cover/").substringBefore('/')) {
+                    org.jetbrains.skia.Image.makeFromEncoded(demoCoverBytesForUrl(event.imageUrl)).toComposeImageBitmap()
+                }
+                _state.update { it.copy(remoteImages = it.remoteImages + (event.imageUrl to bitmap)) }
+            } else {
+                demoSourceIconBytes(event.imageUrl)?.let { bytes ->
+                    val bitmap = org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+                    _state.update { it.copy(remoteImages = it.remoteImages + (event.imageUrl to bitmap)) }
+                }
             }
             is WorkbenchEvent.ReleaseRemoteImage,
             is WorkbenchEvent.LoadMangaMetadata, is WorkbenchEvent.ReleaseMangaMetadata,

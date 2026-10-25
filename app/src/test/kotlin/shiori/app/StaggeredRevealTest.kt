@@ -207,9 +207,9 @@ class StaggeredRevealTest {
             val detail = ready { it.chapterRevision > initial.chapterRevision }
             holder.onEvent(WorkbenchEvent.ToggleChapter(detail.chapters.first().id))
             assertEquals(detail.chapterRevision, holder.state.value.chapterRevision)
-            holder.onEvent(WorkbenchEvent.SelectSource("kumo"))
+            holder.onEvent(WorkbenchEvent.SelectSource("mangafox"))
             val source = ready { it.browseRevision > search.browseRevision }
-            assertEquals("kumo", source.selectedSourceId)
+            assertEquals("mangafox", source.selectedSourceId)
         } finally { holder.close() }
     }
 

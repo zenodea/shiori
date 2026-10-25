@@ -68,11 +68,17 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             language = item.lang,
             repositoryId = "repo-${item.id}",
             sourceId = item.id,
-            status = if (item.id == "kumo") ExtensionStatus.UPDATE_AVAILABLE else ExtensionStatus.INSTALLED,
+            status = if (item.id == "mangafox") ExtensionStatus.UPDATE_AVAILABLE else ExtensionStatus.INSTALLED,
         )
     }
 
-    val demoCoverBitmap = org.jetbrains.skia.Image.makeFromEncoded(shiori.app.fake.demoCoverBytes()).toComposeImageBitmap()
+    val coverBitmaps = (mangaResults + manga).mapNotNull { it.coverUrl }.associateWith { url ->
+        org.jetbrains.skia.Image.makeFromEncoded(shiori.app.fake.demoCoverBytesForUrl(url)).toComposeImageBitmap()
+    }
+    val sourceIconBitmaps = sources.mapNotNull { item ->
+        val url = item.iconUrl ?: return@mapNotNull null
+        shiori.app.fake.demoSourceIconBytes(url)?.let { url to org.jetbrains.skia.Image.makeFromEncoded(it).toComposeImageBitmap() }
+    }.toMap()
 
     fun state(theme: ThemePreference, showManga: Boolean = false) = WorkbenchUiState(
         sources = sources,
@@ -91,7 +97,7 @@ internal fun renderWorkbenchScreenshots(outputDirectory: File) {
             KindleDevice.MassStorage("Demo Kindle", java.nio.file.Path.of("/demo/Kindle/documents")),
         ),
         kindleModel = KindlePresets.default,
-        remoteImages = (mangaResults + manga).mapNotNull { it.coverUrl }.associateWith { demoCoverBitmap },
+        remoteImages = coverBitmaps + sourceIconBitmaps,
     )
 
     fun render(
