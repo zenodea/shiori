@@ -31,7 +31,7 @@ The `.dc.html` files are design-canvas mockups. They contain `{{…}}` template 
 
 ## 2. Layout
 
-The main window has two views, chosen with the "Browse | Downloads" switch in the top bar (added 2026-11-27). Browse is the three-pane workbench below. Downloads is the shelf in §6. The reader is a separate window, also in §6.
+The main window has two views, chosen with the "Browse | Downloaded" switch in the top bar (added 2026-11-27). Browse is the three-pane workbench below. Downloads is the shelf in §6. The reader is a separate window, also in §6.
 
 **Browse:** three panes side by side, wrapping to a stack on narrow windows:
 
@@ -55,7 +55,7 @@ Above the panes there is a top bar, 52px tall (updated 2026-11-27). From left to
 
 - On macOS, the three window buttons. They share this row with the app bar; there is no separate title bar row above it.
 - The app icon (24px) and the name "Shiori" (14px/700).
-- The "Browse | Downloads" switch: a `surface` track (radius 12, padding 3, hairline border) with two 30px items (radius 9, padding 0 14px, 13px/600). The selected item is rose with `#FFF1F5` text; the other is `text-muted`. "Downloads" shows the number of saved manga after its label (11px/600, tabular).
+- The "Browse | Downloaded" switch: a `surface` track (radius 12, padding 3, hairline border) with two 30px items (radius 9, padding 0 14px, 13px/600). The selected item is rose with `#FFF1F5` text; the other is `text-muted`. "Downloads" shows the number of saved manga after its label (11px/600, tabular).
 - The search field, centred, 36px tall and at most 340px wide. Its placeholder is "Search manga" in Browse and "Search downloads" in Downloads.
 - The "Activity" button: a tray-with-down-arrow icon (18px), the label "Activity" (13px/600, `text-2`) and a rose count badge (18px tall) while jobs run. It is 36px tall with radius 10. It replaces the old "Exports" button and lists downloads and exports.
 - The Settings button: 36×36, radius 10, a sliders icon (18px), not a gear.
@@ -106,7 +106,7 @@ All text pairs above pass 4.5:1 contrast at their sizes. `#FFF1F5` on `#B4436A` 
 
 ## 4. Type
 
-- **Inter** in both modes. The 1E mockup shows Figtree, but use Inter for consistency unless the owner says otherwise.
+- **Inter** for body text, labels and numbers in both modes. **Figtree** (SemiBold and Bold, bundled in `app/src/main/resources/fonts/`, SIL OFL) for manga titles and pane or dialog headings (owner, 2026-11-27).
 - Pane titles are 17px/700. The manga title is 24px/700 with letter-spacing −0.02em.
 - Labels are 13px/600. Body text is 14px, and meta text is 12–13px.
 - Use `font-variant-numeric: tabular-nums` for chapter numbers, counts and sizes.
@@ -291,3 +291,15 @@ Mock: `reader-window-D`. The reader opens in its own window, next to the main wi
 - Decided 2026-10-23 (see `PROJECT_BRIEF.md` §2): Kotlin + Compose Desktop, Suwayomi engine, both export routes (USB via Calibre if installed), chapters-per-file only, basic 6-inch Kindle as the Tested device.
 - The mockup's default Kindle should therefore be "Kindle — 2024" (6″ · 1072 × 1448, Tested), not Paperwhite — 2021.
 - Still open, and the UI states still to design, are listed in `PROJECT_BRIEF.md` §9.
+
+## 10. Owner feedback after the first build (2026-11-27)
+
+These rules replace anything above that says otherwise.
+
+- **Reader placement:** the reader covers the main window by default (mock `reader-fullwindow-A`): window buttons inset, a 36px back button, the manga title, the chapter picker centred and the fill-the-screen button at the right. Settings › Reading has a third row, "Open in its own window" (rose switch, off by default), which opens the reader as the separate window from `reader-window-D` instead. The workbench keeps its scroll positions while the reader is open.
+- **Naming:** the top-bar switch reads "Browse | Downloaded" and shows no count. The shelf header is only the title "Downloaded" with the "Show folder" button; no "On this Mac" title and no summary line.
+- **Settings › Downloaded:** the folder card shows the path and, under it, "<n> manga · <m> chapters · <size>" (12px `text-faint`, tabular), or "Nothing saved yet".
+- **Delivery warnings:** missing Calibre or missing MTP tools are never shown as inline paragraphs. A 44px warning-triangle button (rose in light, `#FFCAD4` in dark) sits at the right end of the one-line delivery description. It opens an attached popover (about 300px, radius 16): a 14px/600 title, one sentence on what does not work, numbered steps with any command in a selectable monospace chip, and a muted last line saying Send to Kindle works without it. Two problems share one button, split by a divider.
+- **Language selector:** the field and every menu row use the same padding (10px start, 8px end); the chevron sits 8px from the right edge; a single-language source centres its code.
+- **Result cards:** the arrow of "Open manga →" follows the label after 6px and stays at least 16px from the card edge, hover nudge included.
+- **Shelf selection:** the rose ring around the selected cover is drawn from the first frame, around the placeholder too.

@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font as ResourceFont
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -25,9 +26,21 @@ import java.awt.GraphicsEnvironment
 
 private val InterFamily = FontFamily("Inter")
 
+/**
+ * Figtree, the display font for manga titles and pane headings. Body text, labels and numbers stay Inter.
+ * Loaded from the bundled files, because the static SemiBold file names its own family ("Figtree SemiBold").
+ */
+val FigtreeFamily: FontFamily = FontFamily(
+    ResourceFont("fonts/Figtree-SemiBold.ttf", FontWeight.SemiBold),
+    ResourceFont("fonts/Figtree-Bold.ttf", FontWeight.Bold),
+)
+
 fun registerInterFonts(classLoader: ClassLoader) {
     val environment = GraphicsEnvironment.getLocalGraphicsEnvironment()
-    listOf("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf").forEach { filename ->
+    listOf(
+        "Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf",
+        "Figtree-SemiBold.ttf", "Figtree-Bold.ttf",
+    ).forEach { filename ->
         val stream = classLoader.getResourceAsStream("fonts/$filename") ?: return@forEach
         stream.use { input ->
             runCatching { AwtFont.createFont(AwtFont.TRUETYPE_FONT, input) }
@@ -152,8 +165,8 @@ private val darkColors = darkColorScheme(
 )
 
 private val shioriTypography = Typography(
-    titleLarge = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.48).sp),
-    titleMedium = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.17).sp),
+    titleLarge = TextStyle(fontFamily = FigtreeFamily, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.48).sp),
+    titleMedium = TextStyle(fontFamily = FigtreeFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.17).sp),
     titleSmall = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
     bodyLarge = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = (-0.08).sp),
     bodyMedium = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 19.sp),

@@ -40,7 +40,7 @@ These describe the intended product. No application implementation or device-com
 
 **Add sources → browse/search → select chapters → then export to Kindle, save to this Mac, or read.**
 
-The top bar has a "Browse | Downloads" switch (added 2026-11-27).
+The top bar has a "Browse | Downloaded" switch (added 2026-11-27).
 
 **Browse** is the three-pane workbench, as before:
 

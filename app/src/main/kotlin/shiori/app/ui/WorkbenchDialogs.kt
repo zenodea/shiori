@@ -630,18 +630,43 @@ private fun SettingsDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) ->
                             selectedIndex = if (state.readerRightToLeft) 0 else 1,
                             onSelect = { onEvent(WorkbenchEvent.SetReaderRightToLeft(it == 0)) },
                         )
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.surfaceBorder))
+                        Row(
+                            Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            WText("Open in its own window", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 1)
+                            ToggleSwitch(state.readerOwnWindow, "Open the reader in its own window") { onEvent(WorkbenchEvent.SetReaderOwnWindow(it)) }
+                        }
                     }
                 }
 
-                SettingsGroup("Downloads") {
+                SettingsGroup("Downloaded") {
+                    val savedManga = state.library.manga
+                    val savedChapters = savedManga.sumOf { it.chapters.size }
+                    val savedSummary = if (savedManga.isEmpty()) {
+                        "Nothing saved yet"
+                    } else {
+                        "${savedManga.size} manga · $savedChapters ${if (savedChapters == 1) "chapter" else "chapters"} · ${formatExportSize(savedManga.sumOf { it.sizeBytes })}"
+                    }
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(cardShape).background(palette.raised).border(1.dp, palette.surfaceBorder, cardShape)
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(cardShape).background(palette.raised).border(1.dp, palette.surfaceBorder, cardShape)
                             .padding(start = 14.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         ShioriIcon(ShioriIcons.Folder, size = 16.dp, tint = palette.textMuted)
-                        WText(state.downloadsDirectory, modifier = Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge, color = palette.text)
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            WText(state.downloadsDirectory, style = MaterialTheme.typography.bodyLarge, color = palette.text)
+                            WText(
+                                savedSummary,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"),
+                                color = palette.textFaint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Box(
                             Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                                 .clickable(role = Role.Button) { onEvent(WorkbenchEvent.ShowDownloadsFolder) }

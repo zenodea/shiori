@@ -3,6 +3,7 @@ package shiori.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,25 +18,36 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import shiori.app.library.sanitiseFileName
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import shiori.app.device.KindleDeviceStatus
 import shiori.core.Chapter
 import shiori.core.ExportPlan
 import shiori.core.ExportRoute
@@ -169,7 +181,14 @@ internal fun GroupedExportPane(
     }
     val path = displayOutputPath(state.outputDirectory)
     val missingCalibre = state.route == ExportRoute.USB && !state.calibreAvailable
-    val help = if (missingCalibre) state.calibreHelpText ?: "USB export requires Calibre. Install it, or use Send to Kindle." else null
+    val kindleStatus = state.kindleDeviceStatus
+    val missingMtpTools = kindleStatus is KindleDeviceStatus.Unavailable && isMtpToolsMissing(kindleStatus.helpText)
+    val deliveryProblems = remember(missingCalibre, missingMtpTools) {
+        buildList {
+            if (missingCalibre) add(DeliveryProblem.CALIBRE)
+            if (missingMtpTools) add(DeliveryProblem.MTP_TOOLS)
+        }
+    }
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val smallText = MaterialTheme.typography.bodySmall
@@ -180,9 +199,8 @@ internal fun GroupedExportPane(
         val pathHeight = with(density) {
             measurer.measure(path, smallText, constraints = Constraints(maxWidth = pathWidth)).size.height.toDp()
         }
-        val helpHeight = if (help == null) 0.dp else with(density) {
-            measurer.measure(help, smallText, constraints = Constraints(maxWidth = (maxWidth - 24.dp).roundToPx())).size.height.toDp() + 8.dp
-        }
+        // The warning button makes the description row 44dp tall instead of one 18dp line.
+        val helpHeight = if (deliveryProblems.isEmpty()) 0.dp else 26.dp
         // 98dp is the "After export" section: label, 52dp row and the gap above it.
         val minimumHeight = 918.dp + (pathHeight + 12.dp - 46.dp).coerceAtLeast(0.dp) + helpHeight
         val contentHeight = maxHeight.coerceAtLeast(minimumHeight)
@@ -211,9 +229,19 @@ internal fun GroupedExportPane(
                             SegmentedOption("Send to Kindle", state.route == ExportRoute.SEND_TO_KINDLE, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.SEND_TO_KINDLE)) }, Modifier.weight(1f))
                             SegmentedOption("USB cable", state.route == ExportRoute.USB, { onEvent(WorkbenchEvent.SetRoute(ExportRoute.USB)) }, Modifier.weight(1f))
                         }
-                        WText(if (state.route == ExportRoute.SEND_TO_KINDLE) "EPUB for Send to Kindle." else "AZW3 files for USB transfer.", style = smallText, color = palette.textMuted)
-                        KindleConnectionStatusLine(state.kindleDeviceStatus) { onEvent(WorkbenchEvent.EjectKindle) }
-                        if (help != null) WText(help, style = smallText, color = palette.pillStatusText)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            WText(
+                                if (state.route == ExportRoute.SEND_TO_KINDLE) "EPUB for Send to Kindle." else "AZW3 files for USB transfer.",
+                                Modifier.weight(1f),
+                                style = smallText,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (deliveryProblems.isNotEmpty()) DeliveryProblemsButton(deliveryProblems)
+                        }
+                        // Missing MTP tools are explained by the warning button, not by an inline line.
+                        if (!missingMtpTools) KindleConnectionStatusLine(kindleStatus) { onEvent(WorkbenchEvent.EjectKindle) }
                     }
                     ExportSection("Pages") {
                         ExportControlCard {
@@ -299,6 +327,119 @@ internal fun GroupedExportPane(
                 }
             }
             VerticalOverflowFades(paneScroll.canScrollBackward, paneScroll.canScrollForward, palette.bg, Modifier.matchParentSize())
+        }
+    }
+}
+
+/** A set-up problem that stops USB delivery. Explained in the popover of [DeliveryProblemsButton]. */
+private enum class DeliveryProblem { CALIBRE, MTP_TOOLS }
+
+/** Warning triangle with an exclamation mark, on the 24×24 grid of [ShioriIcons]. */
+private val WarningTriangle: ImageVector by lazy {
+    ShioriIcons.stroked("Warning", "M12 4.5L21 19.5H3zM12 10.5v4M12 17.2v.1", 2f)
+}
+
+/**
+ * The warning button at the right end of the Delivery description. Its popover hangs below it,
+ * opens at its final size and closes on an outside click or Esc.
+ */
+@Composable
+private fun DeliveryProblemsButton(problems: List<DeliveryProblem>) {
+    val palette = LocalShioriPalette.current
+    val density = LocalDensity.current
+    var open by remember { mutableStateOf(false) }
+    val tint = if (palette.isDark) Color(0xFFFFCAD4) else palette.accent
+    val label = problems.joinToString(" ") { problemTitle(it) + "." } + " Show how to fix it."
+    // Shifted 8dp right so the triangle, not the 44dp target, lines up with the right end of the control above.
+    Box(Modifier.offset(x = 8.dp)) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+                .pointerHoverIcon(PointerIcon.Hand)
+                .clickable(role = Role.Button) { open = !open }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            ShioriIcon(WarningTriangle, size = 18.dp, tint = tint)
+        }
+        if (open) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = with(density) { IntOffset(-8.dp.roundToPx(), 42.dp.roundToPx()) },
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
+            ) {
+                val shape = RoundedCornerShape(16.dp)
+                val shadowColor = if (palette.isDark) Color.Black.copy(alpha = 0.45f) else palette.text.copy(alpha = 0.12f)
+                Surface(
+                    modifier = Modifier.width(300.dp).shadow(if (palette.isDark) 28.dp else 24.dp, shape, ambientColor = shadowColor, spotColor = shadowColor),
+                    shape = shape,
+                    color = palette.surface,
+                    contentColor = palette.text,
+                    border = BorderStroke(1.dp, palette.controlBorder),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        problems.forEachIndexed { index, problem ->
+                            if (index > 0) TextDivider()
+                            DeliveryProblemBlock(problem)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun problemTitle(problem: DeliveryProblem): String = when (problem) {
+    DeliveryProblem.CALIBRE -> "Calibre is not installed"
+    DeliveryProblem.MTP_TOOLS -> "MTP tools are missing"
+}
+
+/** Title, what does not work, numbered steps, then a muted note that Send to Kindle still works. */
+@Composable
+private fun DeliveryProblemBlock(problem: DeliveryProblem) {
+    val palette = LocalShioriPalette.current
+    val isMac = remember { System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WText(problemTitle(problem), style = MaterialTheme.typography.titleSmall, color = palette.text)
+        when (problem) {
+            DeliveryProblem.CALIBRE -> {
+                WText("Shiori needs Calibre to make AZW3 files, so it cannot export for a USB cable.", style = MaterialTheme.typography.bodyMedium, color = palette.text2)
+                ProblemStep(1, "Install Calibre from calibre-ebook.com")
+                ProblemStep(2, "Restart Shiori")
+                WText("Send to Kindle works without Calibre.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+            }
+            DeliveryProblem.MTP_TOOLS -> {
+                WText("Shiori cannot see a Kindle on a USB cable, so it cannot copy files to it.", style = MaterialTheme.typography.bodyMedium, color = palette.text2)
+                ProblemStep(1, if (isMac) "Open Terminal" else "Open a terminal")
+                ProblemStep(2, "Run this command:", command = if (isMac) "brew install libmtp" else "sudo apt install libmtp-runtime mtp-tools")
+                ProblemStep(3, "Restart Shiori")
+                WText("Send to Kindle works without these tools.", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+            }
+        }
+    }
+}
+
+/** One numbered step. A [command] is shown under the text in a monospace chip whose text can be selected. */
+@Composable
+private fun ProblemStep(number: Int, text: String, command: String? = null) {
+    val palette = LocalShioriPalette.current
+    val body = MaterialTheme.typography.bodyMedium
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        WText("$number.", Modifier.width(16.dp), style = body.copy(fontFeatureSettings = "tnum"), color = palette.textMuted, maxLines = 1)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            WText(text, style = body, color = palette.text)
+            if (command != null) {
+                val chipShape = RoundedCornerShape(8.dp)
+                Box(
+                    Modifier.fillMaxWidth().clip(chipShape).background(palette.sunken)
+                        .border(1.dp, palette.controlBorder, chipShape)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) {
+                    SelectionContainer {
+                        WText(command, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = palette.text)
+                    }
+                }
+            }
         }
     }
 }

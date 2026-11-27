@@ -97,6 +97,7 @@ private val isMac = System.getProperty("os.name").contains("Mac", ignoreCase = t
 
 private val TrafficLightInset = 78.dp
 private val TopRowHeight = 48.dp
+private val HostedTopRowHeight = 52.dp
 private val PageShape = RoundedCornerShape(6.dp)
 private const val FALLBACK_PAGE_ASPECT = 410f / 584f
 
@@ -153,6 +154,8 @@ fun ReaderWindow(
 /**
  * All of the reader's UI, without a window. [leadingInset] keeps the top row clear of window
  * buttons; [topRowContainer] lets a host wrap the top row, for example to make it drag the window.
+ * A non-null [hostedTitle] is for a reader shown inside another screen's window: the top row gets
+ * a back button that calls [onClose], followed by that title.
  */
 @Composable
 fun ReaderContent(
@@ -163,6 +166,7 @@ fun ReaderContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     leadingInset: Dp = 0.dp,
+    hostedTitle: String? = null,
     topRowContainer: @Composable (row: @Composable () -> Unit) -> Unit = { row -> row() },
 ) {
     ShioriTheme(darkTheme = darkTheme) {
@@ -195,7 +199,11 @@ fun ReaderContent(
                 .onPreviewKeyEvent { state.handleKey(it, fullscreen, onToggleFullscreen, onClose) },
         ) {
             topRowContainer {
-                ReaderTopRow(state, fullscreen, onToggleFullscreen, leadingInset)
+                if (hostedTitle == null) {
+                    ReaderTopRow(state, fullscreen, onToggleFullscreen, leadingInset)
+                } else {
+                    HostedReaderTopRow(state, hostedTitle, fullscreen, onToggleFullscreen, onClose, leadingInset)
+                }
             }
             Column(
                 Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp),
@@ -217,31 +225,85 @@ fun ReaderContent(
 
 @Composable
 private fun ReaderTopRow(state: ReaderState, fullscreen: Boolean, onToggleFullscreen: () -> Unit, leadingInset: Dp) {
-    val palette = LocalShioriPalette.current
     Box(Modifier.fillMaxWidth().height(TopRowHeight)) {
         // The same space is kept on both sides so the picker stays centred in the window.
         val sideSpace = maxOf(leadingInset, 52.dp)
         Box(Modifier.align(Alignment.Center).padding(horizontal = sideSpace)) {
             ChapterPicker(state)
         }
-        Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(34.dp).clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button, onClick = onToggleFullscreen)
-                .semantics { contentDescription = if (fullscreen) "Leave fullscreen" else "Fill the screen" },
-            contentAlignment = Alignment.Center,
-        ) {
-            StrokeIcon(16.dp, palette.text2, 2f) {
-                if (fullscreen) {
-                    moveTo(4f, 9f); lineTo(9f, 9f); lineTo(9f, 4f)
-                    moveTo(20f, 9f); lineTo(15f, 9f); lineTo(15f, 4f)
-                    moveTo(4f, 15f); lineTo(9f, 15f); lineTo(9f, 20f)
-                    moveTo(20f, 15f); lineTo(15f, 15f); lineTo(15f, 20f)
-                } else {
-                    moveTo(9f, 4f); lineTo(4f, 4f); lineTo(4f, 9f)
-                    moveTo(15f, 4f); lineTo(20f, 4f); lineTo(20f, 9f)
-                    moveTo(9f, 20f); lineTo(4f, 20f); lineTo(4f, 15f)
-                    moveTo(15f, 20f); lineTo(20f, 20f); lineTo(20f, 15f)
+        FullscreenButton(fullscreen, onToggleFullscreen, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(34.dp))
+    }
+}
+
+/**
+ * Top row of a reader inside the main window: back button and manga title at the left, the
+ * chapter picker centred, the fullscreen button at the right.
+ */
+@Composable
+private fun HostedReaderTopRow(
+    state: ReaderState,
+    title: String,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onBack: () -> Unit,
+    leadingInset: Dp,
+) {
+    val palette = LocalShioriPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(HostedTopRowHeight).padding(start = maxOf(leadingInset, 12.dp), end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Both sides take the same width, so the picker stays centred in the window.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (palette.isDark) Color(0xFF21161A) else palette.sunken)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = "Back to chapters" },
+                contentAlignment = Alignment.Center,
+            ) {
+                StrokeIcon(16.dp, palette.text, 2.2f) {
+                    moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f)
                 }
+            }
+            Text(
+                title,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.text2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(Modifier.widthIn(max = 360.dp)) {
+            ChapterPicker(state)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            FullscreenButton(fullscreen, onToggleFullscreen, Modifier.size(36.dp))
+        }
+    }
+}
+
+@Composable
+private fun FullscreenButton(fullscreen: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalShioriPalette.current
+    Box(
+        modifier.clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics { contentDescription = if (fullscreen) "Leave fullscreen" else "Fill the screen" },
+        contentAlignment = Alignment.Center,
+    ) {
+        StrokeIcon(16.dp, palette.text2, 2f) {
+            if (fullscreen) {
+                moveTo(4f, 9f); lineTo(9f, 9f); lineTo(9f, 4f)
+                moveTo(20f, 9f); lineTo(15f, 9f); lineTo(15f, 4f)
+                moveTo(4f, 15f); lineTo(9f, 15f); lineTo(9f, 20f)
+                moveTo(20f, 15f); lineTo(15f, 15f); lineTo(15f, 20f)
+            } else {
+                moveTo(9f, 4f); lineTo(4f, 4f); lineTo(4f, 9f)
+                moveTo(15f, 4f); lineTo(20f, 4f); lineTo(20f, 9f)
+                moveTo(9f, 20f); lineTo(4f, 20f); lineTo(4f, 15f)
+                moveTo(15f, 20f); lineTo(20f, 20f); lineTo(20f, 15f)
             }
         }
     }

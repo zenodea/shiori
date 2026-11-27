@@ -44,13 +44,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import shiori.app.library.DownloadJob
 import shiori.app.library.DownloadStatus
@@ -59,6 +62,7 @@ import shiori.app.library.SavedChapter
 import shiori.app.library.SavedManga
 import shiori.app.ui.CaptureRevealViewport
 import shiori.app.ui.EmptyHint
+import shiori.app.ui.FigtreeFamily
 import shiori.app.ui.LoadingBlock
 import shiori.app.ui.LocalShioriPalette
 import shiori.app.ui.PaneCard
@@ -76,7 +80,7 @@ import shiori.app.ui.revealItem
 private const val DOUBLE_CLICK_MS = 400L
 
 /**
- * The Downloads shelf: the "On <deviceName>" card with the grid of saved manga and, at its right,
+ * The Downloads shelf: the "Downloaded" card with the grid of saved manga and, at its right,
  * the 340dp detail pane for the selected one. Holds no app state; everything goes out through [actions].
  *
  * @param deviceName "this Mac" or "this computer".
@@ -99,7 +103,7 @@ fun DownloadsShelf(
     var confirmRemove by remember { mutableStateOf<SavedManga?>(null) }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PaneCard(Modifier.weight(1f).fillMaxHeight()) {
-            ShelfCard(library, jobs, selected?.manga?.id, deviceName, actions)
+            ShelfCard(library, jobs, selected?.manga?.id, actions)
         }
         if (selected != null) {
             PaneCard(Modifier.width(340.dp).fillMaxHeight()) {
@@ -132,7 +136,6 @@ private fun ShelfCard(
     library: LibraryState,
     jobs: List<DownloadJob>,
     selectedId: String?,
-    deviceName: String,
     actions: DownloadsActions,
 ) {
     val palette = LocalShioriPalette.current
@@ -143,26 +146,7 @@ private fun ShelfCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                WText("On $deviceName", style = MaterialTheme.typography.titleMedium, color = palette.text)
-                if (library.loaded) {
-                    val folder = remember(items) { libraryFolderLabel(items) }
-                    val summary = if (items.isEmpty()) {
-                        "Saved in $folder"
-                    } else {
-                        val chapters = items.sumOf { it.chapters.size }
-                        val size = formatSavedSize(items.sumOf { it.sizeBytes })
-                        "${items.size} manga · ${chapterCountLabel(chapters)} · $size in $folder"
-                    }
-                    WText(
-                        summary,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TabularNumbers),
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            WText("Downloaded", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.text, maxLines = 1)
             TextAction("Show folder", { actions.showFolder(null) })
         }
         TextDivider()
@@ -214,7 +198,8 @@ private fun ShelfGrid(
                     saved = saved,
                     selected = id == selectedId,
                     job = activeJobs[id],
-                    modifier = Modifier.revealItem(reveal, id, reducedMotion),
+                    // The ring is drawn 5dp outside the cover, so the reveal layer is 6dp larger than the item.
+                    modifier = Modifier.revealWithOutset(6.dp, Modifier.revealItem(reveal, id, reducedMotion)),
                     onClick = {
                         val now = System.currentTimeMillis()
                         val isDoubleClick = lastClick[0] == id && now - (lastClick[1] as Long) <= DOUBLE_CLICK_MS
@@ -267,7 +252,7 @@ private fun ShelfItem(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             WText(
                 saved.manga.title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = FigtreeFamily),
                 color = palette.text,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -435,9 +420,17 @@ private fun RemoveMangaDialog(saved: SavedManga, deviceName: String, onCancel: (
     }
 }
 
-/** The downloads folder with the home folder shortened to "~", e.g. "~/Documents/Shiori". */
-private fun libraryFolderLabel(items: List<SavedManga>): String {
-    val root = items.firstOrNull()?.folder?.parent?.toString() ?: return "~/Documents/Shiori"
-    val home = System.getProperty("user.home").orEmpty()
-    return if (home.isNotEmpty() && root.startsWith(home)) "~" + root.removePrefix(home) else root
-}
+/**
+ * Lets the reveal layer of a shelf item reach [outset] past the item on every side. While an item
+ * fades in, its layer is drawn through an offscreen buffer that cuts off everything outside the
+ * layer, which hid the selection ring (it sits outside the cover) until the fade had ended.
+ * The item keeps its size and place in the grid.
+ */
+private fun Modifier.revealWithOutset(outset: Dp, reveal: Modifier): Modifier =
+    layout { measurable, constraints ->
+        val extra = outset.roundToPx() * 2
+        val placeable = measurable.measure(constraints.offset(horizontal = extra, vertical = extra))
+        layout((placeable.width - extra).coerceAtLeast(0), (placeable.height - extra).coerceAtLeast(0)) {
+            placeable.place(-extra / 2, -extra / 2)
+        }
+    }.then(reveal).padding(outset)

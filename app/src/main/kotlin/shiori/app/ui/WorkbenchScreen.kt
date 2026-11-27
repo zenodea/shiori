@@ -281,7 +281,7 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
             modifier = Modifier.size(24.dp),
         )
         WText("Shiori", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = palette.text)
-        SectionSwitch(state.section, state.downloadedMangaCount, { onEvent(WorkbenchEvent.SetSection(it)) }, Modifier.padding(start = 12.dp))
+        SectionSwitch(state.section, { onEvent(WorkbenchEvent.SetSection(it)) }, Modifier.padding(start = 12.dp))
         // The pill is centred in the free space; the space around it stays empty so it drags the window.
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SearchPill(
@@ -306,11 +306,10 @@ private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     }
 }
 
-/** "Browse | Downloads <count>": one rose thumb slides under the selected section. */
+/** "Browse | Downloaded": one rose thumb slides under the selected section. */
 @Composable
 private fun SectionSwitch(
     section: AppSection,
-    downloadedCount: Int,
     onSelect: (AppSection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -362,12 +361,8 @@ private fun SectionSwitch(
                         .semantics { this.selected = selected }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    WText(if (option == AppSection.BROWSE) "Browse" else "Downloads", style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
-                    if (option == AppSection.DOWNLOADS && downloadedCount > 0) {
-                        WText(downloadedCount.toString(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), color = labelColor, maxLines = 1)
-                    }
+                    WText(if (option == AppSection.BROWSE) "Browse" else "Downloaded", style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
                 }
             }
         }
@@ -641,12 +636,20 @@ internal fun SourceLanguageSelector(
             contentColor = fieldText,
             border = if (selected && !expanded) null else androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
         ) {
+            // One language: the code alone, centred. Several: 10dp before the code, the chevron 8dp from the right edge.
             Row(
-                modifier = Modifier.fillMaxSize().padding(start = if (multiple) 10.dp else 8.dp, end = 8.dp),
-                horizontalArrangement = if (multiple) Arrangement.SpaceBetween else Arrangement.Center,
+                modifier = Modifier.fillMaxSize().then(if (multiple) Modifier.padding(start = 10.dp, end = 8.dp) else Modifier.padding(horizontal = 4.dp)),
+                horizontalArrangement = if (multiple) Arrangement.Start else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WText(activeSource.compactLanguageCode(), style = MaterialTheme.typography.labelSmall, color = fieldText, maxLines = 1)
+                WText(
+                    activeSource.compactLanguageCode(),
+                    modifier = if (multiple) Modifier.weight(1f) else Modifier,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fieldText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                )
                 if (multiple) {
                     val reducedMotion = rememberReducedMotion()
                     val chevronTurn by animateFloatAsState(
@@ -672,7 +675,7 @@ internal fun SourceLanguageSelector(
                 Surface(
                     modifier = Modifier
                         .width(fieldWidth)
-                        .height((languages.size * 36 + 8).coerceAtMost(280).dp)
+                        .height((languages.size * 36).coerceAtMost(280).dp)
                         .onSizeChanged { observeSize("language", it) }
                         .shadow(12.dp, RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp), ambientColor = shadowColor, spotColor = shadowColor),
                     shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp),
@@ -682,15 +685,13 @@ internal fun SourceLanguageSelector(
                 ) {
                     val languageScrollState = rememberScrollState()
                     Box(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxWidth().verticalScroll(languageScrollState).padding(4.dp)) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(languageScrollState)) {
                         languages.forEach { language ->
                             val isActive = language.id == activeSource.id
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Transparent)
                                     .clickable(role = Role.Button) {
                                         expanded = false
                                         onSelectLanguage(language.id)
@@ -698,19 +699,20 @@ internal fun SourceLanguageSelector(
                                     .semantics {
                                         this.selected = isActive
                                         contentDescription = language.displayLanguageLabel()
-                                    },
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    }
+                                    // The same insets as the field, so the codes and the check line up with it.
+                                    .padding(start = 10.dp, end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 WText(
                                     language.compactLanguageCode(),
-                                    modifier = Modifier.weight(1f).padding(start = 2.dp),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = palette.text,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (isActive) ShioriIcon(remember { ShioriIcons.check(strokeWidth = 3f) }, Modifier.padding(end = 2.dp), size = 13.dp, tint = palette.accent)
+                                if (isActive) ShioriIcon(remember { ShioriIcons.check(strokeWidth = 3f) }, size = 14.dp, tint = palette.accent)
                             }
                         }
                         }
@@ -929,7 +931,7 @@ private fun MangaResultCard(
             Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     MangaCover(manga, coverBytes, onLoadCover, onReleaseCover, compact = false)
                     Column(Modifier.weight(1f).fillMaxHeight().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        WText(manga.title, style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        WText(manga.title, style = MaterialTheme.typography.titleSmall.copy(fontFamily = FigtreeFamily), color = palette.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         manga.knownAuthor()?.let { author ->
                             WText(author, style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -938,9 +940,10 @@ private fun MangaResultCard(
                             !countFailed -> SkeletonLine(Modifier.padding(top = 3.dp).width(72.dp).height(10.dp))
                         }
                         Spacer(Modifier.weight(1f))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            WText("Open manga", style = MaterialTheme.typography.labelMedium, color = actionColor)
-                            WText("→", Modifier.offset(x = arrowOffset), style = MaterialTheme.typography.labelMedium, color = actionColor)
+                        // The card pads 14dp; 4dp more keeps the arrow, with its 2dp hover nudge, at least 16dp from the card edge.
+                        Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            WText("Open manga", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, color = actionColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            WText("→", Modifier.offset(x = arrowOffset), style = MaterialTheme.typography.labelMedium, color = actionColor, maxLines = 1)
                         }
                     }
             }

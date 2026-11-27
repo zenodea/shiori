@@ -30,9 +30,12 @@ data class KindleCopyUiState(
     val error: String? = null,
 )
 
+/** True when the Kindle cannot be reached because libmtp's command-line tools are not installed. */
+internal fun isMtpToolsMissing(help: String): Boolean = help.contains("install libmtp", ignoreCase = true)
+
 internal fun kindleUnavailableHeadline(help: String): String = when {
     help.contains("ejected", ignoreCase = true) -> "Kindle ejected"
-    help.contains("install libmtp", ignoreCase = true) -> "MTP tools missing"
+    isMtpToolsMissing(help) -> "MTP tools missing"
     help.contains("busy", ignoreCase = true) || help.contains("exclusive", ignoreCase = true) -> "Kindle busy"
     else -> "Kindle unavailable"
 }

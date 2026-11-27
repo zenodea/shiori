@@ -83,6 +83,7 @@ class WorkbenchStateHolder internal constructor(
             cropPageMargins = savedSettings.cropPageMargins,
             readerTwoPages = savedSettings.readerTwoPages,
             readerRightToLeft = savedSettings.readerRightToLeft,
+            readerOwnWindow = savedSettings.readerOwnWindow,
             keepChaptersAfterExport = savedSettings.keepChaptersAfterExport,
             downloadsDirectory = shiori.app.ui.displayOutputPath(library.root.toString()),
         ),
@@ -361,6 +362,7 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.SetKeepChaptersAfterExport -> updateSettings { copy(keepChaptersAfterExport = event.enabled) }
             is WorkbenchEvent.SetReaderTwoPages -> updateSettings { copy(readerTwoPages = event.enabled) }
             is WorkbenchEvent.SetReaderRightToLeft -> updateSettings { copy(readerRightToLeft = event.enabled) }
+            is WorkbenchEvent.SetReaderOwnWindow -> updateSettings { copy(readerOwnWindow = event.enabled) }
             WorkbenchEvent.ShowDownloadsFolder -> showDownloadsFolder()
         }
     }
@@ -979,6 +981,7 @@ class WorkbenchStateHolder internal constructor(
                 cropPageMargins = updated.cropPageMargins,
                 readerTwoPages = updated.readerTwoPages,
                 readerRightToLeft = updated.readerRightToLeft,
+                readerOwnWindow = updated.readerOwnWindow,
                 keepChaptersAfterExport = updated.keepChaptersAfterExport,
             ),
         )

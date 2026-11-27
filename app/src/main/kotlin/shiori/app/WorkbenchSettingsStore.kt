@@ -26,6 +26,7 @@ internal data class WorkbenchSettings(
     val cropPageMargins: Boolean = true,
     val readerTwoPages: Boolean = false,
     val readerRightToLeft: Boolean = true,
+    val readerOwnWindow: Boolean = false,
     val keepChaptersAfterExport: Boolean = true,
 )
 
@@ -50,6 +51,7 @@ internal class WorkbenchSettingsStore(
                 cropPageMargins = fields.bool("cropPageMargins") ?: true,
                 readerTwoPages = fields.bool("readerTwoPages") ?: false,
                 readerRightToLeft = fields.bool("readerRightToLeft") ?: true,
+                readerOwnWindow = fields.bool("readerOwnWindow") ?: false,
                 keepChaptersAfterExport = fields.bool("keepChaptersAfterExport") ?: true,
             )
         }.getOrDefault(WorkbenchSettings())
@@ -64,6 +66,7 @@ internal class WorkbenchSettingsStore(
             put("cropPageMargins", JsonPrimitive(settings.cropPageMargins))
             put("readerTwoPages", JsonPrimitive(settings.readerTwoPages))
             put("readerRightToLeft", JsonPrimitive(settings.readerRightToLeft))
+            put("readerOwnWindow", JsonPrimitive(settings.readerOwnWindow))
             put("keepChaptersAfterExport", JsonPrimitive(settings.keepChaptersAfterExport))
         }
         runCatching {

@@ -299,6 +299,7 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.SetKeepChaptersAfterExport -> _state.update { it.copy(keepChaptersAfterExport = event.enabled) }
             is WorkbenchEvent.SetReaderTwoPages -> _state.update { it.copy(readerTwoPages = event.enabled) }
             is WorkbenchEvent.SetReaderRightToLeft -> _state.update { it.copy(readerRightToLeft = event.enabled) }
+            is WorkbenchEvent.SetReaderOwnWindow -> _state.update { it.copy(readerOwnWindow = event.enabled) }
             WorkbenchEvent.ShowDownloadsFolder -> Unit
         }
     }

@@ -186,6 +186,8 @@ data class WorkbenchUiState(
     val downloadedMangaCount: Int = 0,
     val readerTwoPages: Boolean = false,
     val readerRightToLeft: Boolean = true,
+    /** Off: the reader takes over the main window. On: it opens in a window of its own. */
+    val readerOwnWindow: Boolean = false,
     val downloadsDirectory: String = "~/Documents/Shiori",
     val library: LibraryState = LibraryState(),
     val downloadJobs: List<DownloadJob> = emptyList(),
@@ -277,6 +279,7 @@ sealed interface WorkbenchEvent {
     data class SetSection(val section: AppSection) : WorkbenchEvent
     data class SetReaderTwoPages(val enabled: Boolean) : WorkbenchEvent
     data class SetReaderRightToLeft(val enabled: Boolean) : WorkbenchEvent
+    data class SetReaderOwnWindow(val enabled: Boolean) : WorkbenchEvent
     data object ShowDownloadsFolder : WorkbenchEvent
     data class SetRightPaneMode(val mode: RightPaneMode) : WorkbenchEvent
     /** Saves the selected chapters of the open manga to the library. */

@@ -1,6 +1,6 @@
 # Shiori
 
-macOS/Linux desktop app: browse manga from Mihon-compatible sources, pick chapters, export Kindle-ready files. It also reads manga in its own window and downloads chapters to the computer (decided 2026-11-27).
+macOS/Linux desktop app: browse manga from Mihon-compatible sources, pick chapters, export Kindle-ready files. It also reads manga (inside the main window by default) and downloads chapters to the computer (decided 2026-11-27).
 
 Read before starting work:
 - `PROJECT_BRIEF.md` covers product scope, confirmed decisions and open questions.
