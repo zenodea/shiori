@@ -54,8 +54,10 @@ import kotlin.random.Random
 class FakeWorkbenchStateHolder(
     private val engine: FakeMangaSourceEngine = FakeMangaSourceEngine(),
     /** The demo saves its placeholder pages to a throwaway folder, never to the real library. */
-    library: DownloadLibrary = DownloadLibrary(java.nio.file.Files.createTempDirectory("shiori-demo-library")),
+    library: DownloadLibrary? = null,
 ) : shiori.app.WorkbenchController {
+    /** The throwaway library folder, when this holder made it; [close] deletes it. */
+    private val ownedLibraryDirectory: Path? = if (library == null) java.nio.file.Files.createTempDirectory("shiori-demo-library") else null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val demoExporter = object : Exporter {
         override suspend fun export(request: ExportRequest, progress: (ExportProgress) -> Unit): ExportResult {
@@ -124,7 +126,7 @@ class FakeWorkbenchStateHolder(
         scope = scope,
         state = _state,
         engine = engine,
-        library = library,
+        library = library ?: DownloadLibrary(ownedLibraryDirectory!!),
         onOpenManga = {
             appearanceController.close()
             _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
@@ -135,7 +137,7 @@ class FakeWorkbenchStateHolder(
         demoPage = ::demoCoverBytes,
     )
     override val readerSource: ReaderSource? get() = downloadsController.readerSource
-    private val exportJobManager = ExportJobManager(scope, downloadsController.libraryAware(demoExporter))
+    private val exportJobManager = ExportJobManager(scope, downloadsController.libraryAware(demoExporter), onRequestDropped = downloadsController::forgetKeepChoice)
 
     private var requestJob: Job? = null
     private var searchJob: Job? = null
@@ -162,9 +164,12 @@ class FakeWorkbenchStateHolder(
             WorkbenchEvent.Refresh -> refreshSourcesAndOpenSample()
             is WorkbenchEvent.SelectSource -> selectSource(event.sourceId)
             is WorkbenchEvent.SearchChanged -> updateSearch(event.query)
-            WorkbenchEvent.SubmitSearch -> loadBrowse(page = 0)
+            WorkbenchEvent.SubmitSearch -> {
+                downloadsController.showBrowse()
+                loadBrowse(page = 0)
+            }
             is WorkbenchEvent.SetBrowseMode -> {
-                _state.update { it.copy(browseMode = event.mode, selectedManga = null, resultPage = 0) }
+                _state.update { it.copy(browseMode = event.mode, selectedManga = if (it.openedSavedMangaId != null) it.selectedManga else null, resultPage = 0) }
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> loadBrowse(page = _state.value.resultPage + 1, append = true)
@@ -276,7 +281,17 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
-            is WorkbenchEvent.SetSection, is WorkbenchEvent.SetRightPaneMode, WorkbenchEvent.DownloadSelectedChapters,
+            is WorkbenchEvent.SetSection -> {
+                downloadsController.handle(event)
+                // Opening a saved manga stops the browse load; start it again when Browse comes back empty.
+                val current = _state.value
+                if (event.section == shiori.app.ui.AppSection.BROWSE && current.selectedManga == null && current.mangaResults.isEmpty() &&
+                    !current.isLoading && requestJob?.isActive != true && searchJob?.isActive != true
+                ) {
+                    if (current.sources.isEmpty()) refreshSourcesAndOpenSample() else loadBrowse(page = 0)
+                }
+            }
+            is WorkbenchEvent.SetRightPaneMode, WorkbenchEvent.DownloadSelectedChapters,
             is WorkbenchEvent.CancelDownload, is WorkbenchEvent.DismissDownload, is WorkbenchEvent.OpenReader,
             WorkbenchEvent.CloseReader, is WorkbenchEvent.SelectShelfManga, is WorkbenchEvent.OpenSavedManga,
             WorkbenchEvent.CloseSavedManga, is WorkbenchEvent.RemoveSavedManga, is WorkbenchEvent.DownloadMissingChapters,
@@ -299,6 +314,9 @@ class FakeWorkbenchStateHolder(
         demoKindleCopyJobs.values.forEach(Job::cancel)
         demoKindleCopyJobs.clear()
         scope.cancel()
+        ownedLibraryDirectory?.let { directory ->
+            runCatching { directory.toFile().deleteRecursively() }
+        }
     }
 
     private fun refreshSourcesAndOpenSample() {
@@ -358,6 +376,7 @@ class FakeWorkbenchStateHolder(
     }
 
     private fun updateSearch(query: String) {
+        downloadsController.showBrowse()
         requestJob?.cancel()
         _state.update { it.copy(searchQuery = query, selectedManga = null, loadingMangaId = null, isLoading = true, isLoadingSource = false, error = null) }
         searchJob?.cancel()
@@ -376,7 +395,7 @@ class FakeWorkbenchStateHolder(
             return
         }
         _state.update {
-            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, selectedManga = if (append) it.selectedManga else null, loadingMangaId = null)
+            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, selectedManga = if (append || it.openedSavedMangaId != null) it.selectedManga else null, loadingMangaId = null)
         }
         requestJob = scope.launch {
             fakeLatency()
@@ -597,7 +616,7 @@ class FakeWorkbenchStateHolder(
                 cropPageMargins = snapshot.cropPageMargins,
                 appearance = snapshot.appearance,
             ),
-        )
+        ) { stored -> downloadsController.rememberKeepChoice(stored, snapshot.keepChaptersAfterExport) }
         _state.update { current ->
             val latest = exportJobManager.jobs.value.firstOrNull { it.id == queued.id } ?: queued
             current.copy(showExportProgress = true, activeExportJobId = queued.id, showExportsPopover = false)

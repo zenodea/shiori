@@ -167,6 +167,12 @@ class ReaderState internal constructor(
             goToPage(if (lastPage) Int.MAX_VALUE else 0)
             return
         }
+        if (id == chapterId && chapterLoad is ChapterLoad.Failed) {
+            // The chapter id does not change, so only a retry runs the load again.
+            landOnLastPage = lastPage
+            retryChapter()
+            return
+        }
         landOnLastPage = lastPage
         pageIndex = 0
         chapterLoad = ChapterLoad.Loading

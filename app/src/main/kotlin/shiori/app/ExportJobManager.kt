@@ -28,6 +28,8 @@ internal class ExportJobManager(
     private val scope: CoroutineScope,
     private val exporter: Exporter,
     maxConcurrent: Int = MAX_CONCURRENT_EXPORT_JOBS,
+    /** Called with a job's stored request once the job is dismissed and can no longer be retried. */
+    private val onRequestDropped: (ExportRequest) -> Unit = {},
 ) {
     private val semaphore = Semaphore(maxConcurrent)
     private val runners = ConcurrentHashMap<String, Job>()
@@ -40,8 +42,10 @@ internal class ExportJobManager(
         require(maxConcurrent > 0) { "maxConcurrent must be greater than zero" }
     }
 
-    fun enqueue(original: ExportRequest): ExportJobUiState {
+    /** [onStored] gets the request instance the exporter will receive, on the first run and on every retry. */
+    fun enqueue(original: ExportRequest, onStored: (ExportRequest) -> Unit = {}): ExportJobUiState {
         val request = original.copy(chapters = original.chapters.toList())
+        onStored(request)
         val id = UUID.randomUUID().toString()
         val parts = ExportPlan.planParts(request.chapters, request.chaptersPerFile, request.appearance.firstPartNumber)
         val queued = ExportJobUiState(
@@ -104,7 +108,7 @@ internal class ExportJobManager(
         val status = _jobs.value.firstOrNull { it.id == jobId }?.status ?: return
         if (status in ACTIVE_EXPORT_STATUSES) return
         _jobs.update { jobs -> jobs.filterNot { it.id == jobId } }
-        requests.remove(jobId)
+        requests.remove(jobId)?.let(onRequestDropped)
         retryPreflights.remove(jobId)?.cancel()
     }
 

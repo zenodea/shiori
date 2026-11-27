@@ -10,6 +10,7 @@ import shiori.core.Page
 import java.io.IOException
 import java.net.URI
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Paths
 
 /**
@@ -27,6 +28,12 @@ class LibraryBackedEngine(
         return local ?: delegate.pages(chapterId)
     }
 
+    /** Like [pages], but uses the saved copy only when it is this exact manga and chapter. */
+    suspend fun pages(manga: Manga, chapter: Chapter): List<Page> {
+        val local = withContext(Dispatchers.IO) { library.localPages(manga, chapter) }
+        return local ?: delegate.pages(chapter.id)
+    }
+
     override suspend fun fetchPageImage(page: Page): ByteArray {
         if (!page.imageUrl.startsWith("file:")) return delegate.fetchPageImage(page)
         return withContext(Dispatchers.IO) {
@@ -34,7 +41,13 @@ class LibraryBackedEngine(
             if (!path.startsWith(library.root.toAbsolutePath().normalize())) {
                 throw IOException("Refusing to read a file outside the library: $path")
             }
-            Files.readAllBytes(path)
+            try {
+                Files.readAllBytes(path)
+            } catch (missing: NoSuchFileException) {
+                // Deleted outside the app: forget the chapter so the next pages() call goes to the source.
+                library.pageFileMissing(path)
+                throw IOException("The saved page is gone: $path", missing)
+            }
         }
     }
 

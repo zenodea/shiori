@@ -7,12 +7,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -67,6 +69,8 @@ class DownloadManager(
     private val runGate = Mutex()
     private val runners = HashMap<String, Job>()
     private val pending = HashMap<String, ArrayDeque<Chapter>>()
+    // Jobs created by ensureSaved that nobody else has joined; guarded by lock.
+    private val ensureOwned = HashSet<String>()
     private val _jobs = MutableStateFlow<List<DownloadJob>>(emptyList())
     val jobs: StateFlow<List<DownloadJob>> = _jobs.asStateFlow()
 
@@ -74,13 +78,17 @@ class DownloadManager(
      * Queues the chapters that are not saved yet. Chapters join the queued or running job of the
      * same manga when there is one. Returns that job, or null when every chapter is already saved.
      */
-    fun enqueue(manga: Manga, chapters: List<Chapter>): DownloadJob? {
+    fun enqueue(manga: Manga, chapters: List<Chapter>): DownloadJob? = enqueue(manga, chapters, forEnsure = false)
+
+    private fun enqueue(manga: Manga, chapters: List<Chapter>, forEnsure: Boolean): DownloadJob? {
         synchronized(lock) {
-            val missing = chapters.distinctBy { it.id }.filterNot { library.isSaved(manga.id, it.id) }
+            val missing = chapters.distinctBy { it.id }.filterNot { library.isSaved(manga, it) }
             if (missing.isEmpty()) return null
-            val existing = _jobs.value.firstOrNull { it.manga.id == manga.id && it.isActive }
+            val existing = _jobs.value.firstOrNull { it.isActive && it.manga.isSameMangaAs(manga) }
             val queue = existing?.let { pending[it.id] }
             if (existing != null && queue != null) {
+                // Someone else wants this job now: ensureSaved may no longer cancel it.
+                ensureOwned.remove(existing.id)
                 val queuedIds = queue.mapTo(HashSet()) { it.id }
                 val added = missing.filterNot { it.id in queuedIds || it.id == currentChapterIds[existing.id] }
                 queue.addAll(added)
@@ -90,9 +98,27 @@ class DownloadManager(
             val id = UUID.randomUUID().toString()
             val job = DownloadJob(id, manga, DownloadStatus.QUEUED, chapterTotal = missing.size)
             pending[id] = ArrayDeque(missing)
+            if (forEnsure) ensureOwned.add(id)
             _jobs.update { it + job }
             val runner = scope.launch(start = CoroutineStart.LAZY) { runJob(id, manga) }
             runners[id] = runner
+            // Runs however the coroutine ends, also when it is cancelled before it first runs.
+            runner.invokeOnCompletion { cause ->
+                synchronized(lock) {
+                    pending.remove(id)
+                    currentChapterIds.remove(id)
+                    runners.remove(id)
+                    ensureOwned.remove(id)
+                    updateJob(id) {
+                        when {
+                            !it.isActive -> it
+                            cause == null || cause is CancellationException ->
+                                it.copy(status = DownloadStatus.CANCELLED, error = null)
+                            else -> it.copy(status = DownloadStatus.FAILED, error = cause?.message ?: "The download failed.")
+                        }
+                    }
+                }
+            }
             runner.start()
             return job
         }
@@ -124,10 +150,28 @@ class DownloadManager(
     }
 
     /**
+     * Cancels every queued or running job of this manga and suspends until each has fully
+     * finished, including a chapter commit that was already under way.
+     */
+    suspend fun cancelAndJoinManga(mangaId: String) = cancelAndJoin { it.id == mangaId }
+
+    /** Like the id-only [cancelAndJoinManga], but only for this exact manga (id, sourceId, url). */
+    suspend fun cancelAndJoinManga(manga: Manga) = cancelAndJoin { it.isSameMangaAs(manga) }
+
+    private suspend fun cancelAndJoin(matches: (Manga) -> Boolean) {
+        // A job stays in runners until its coroutine has completed.
+        val current = synchronized(lock) { _jobs.value.filter { matches(it.manga) }.mapNotNull { runners[it.id] } }
+        current.forEach(Job::cancel)
+        current.joinAll()
+    }
+
+    /**
      * Downloads the chapters that are missing and returns once all of [chapters] are on disk.
-     * The work shows up in [jobs] like any other download. Throws [DownloadFailedException] when
-     * the download fails or is cancelled by the user. Cancelling the caller does not cancel the
-     * download; use [cancel] with the job id passed to [onProgress] for that.
+     * The work shows up in [jobs] like any other download and joins a job already running for
+     * the manga. It returns as soon as the requested chapters are saved, even when that job has
+     * more to do. Throws [DownloadFailedException] when the job fails or is cancelled and some
+     * requested chapters are still missing. Cancelling the caller cancels the job only when this
+     * call created it and nothing else has joined it since.
      */
     suspend fun ensureSaved(
         manga: Manga,
@@ -135,22 +179,27 @@ class DownloadManager(
         onProgress: (DownloadJob) -> Unit = {},
     ) {
         library.awaitLoaded()
+        fun allSaved(): Boolean = chapters.all { library.isSaved(manga, it) }
         // Chapters can be mid-download in a job that completes before ours is queued, so loop.
         repeat(3) {
-            val job = enqueue(manga, chapters) ?: return
-            val last = jobs
-                .map { list -> list.firstOrNull { it.id == job.id } }
-                .onEach { if (it != null) onProgress(it) }
-                .first { it == null || !it.isActive }
+            val job = enqueue(manga, chapters, forEnsure = true) ?: return
+            val last = try {
+                // The library state changes whenever a chapter is committed.
+                combine(jobs, library.state) { list, _ -> list.firstOrNull { it.id == job.id } }
+                    .onEach { if (it != null) onProgress(it) }
+                    .first { it == null || !it.isActive || allSaved() }
+            } catch (cancelled: CancellationException) {
+                if (synchronized(lock) { job.id in ensureOwned }) cancel(job.id)
+                throw cancelled
+            }
+            if (allSaved()) return
             when (last?.status) {
                 DownloadStatus.FAILED -> throw DownloadFailedException(last.error ?: "The download failed.")
                 DownloadStatus.CANCELLED -> throw DownloadFailedException("The download was cancelled.")
                 else -> Unit
             }
         }
-        if (chapters.any { !library.isSaved(manga.id, it.id) }) {
-            throw DownloadFailedException("Some chapters could not be saved.")
-        }
+        if (!allSaved()) throw DownloadFailedException("Some chapters could not be saved.")
     }
 
     // Chapter each job is downloading right now; guarded by lock.
@@ -183,7 +232,7 @@ class DownloadManager(
                         }
                         next
                     } ?: break
-                    if (!library.isSaved(manga.id, chapter.id)) {
+                    if (!library.isSaved(manga, chapter)) {
                         downloadChapter(manga, chapter) { done, total ->
                             updateJob(jobId) { it.copy(currentPage = maxOf(it.currentPage, done), currentPageCount = total) }
                         }
@@ -197,13 +246,8 @@ class DownloadManager(
             throw cancelled
         } catch (error: Throwable) {
             finish(jobId) { it.copy(status = DownloadStatus.FAILED, error = error.message ?: "The download failed.") }
-        } finally {
-            synchronized(lock) {
-                pending.remove(jobId)
-                currentChapterIds.remove(jobId)
-                runners.remove(jobId)
-            }
         }
+        // The rest of the bookkeeping is in the completion handler set up in enqueue.
     }
 
     private fun finish(jobId: String, transform: (DownloadJob) -> DownloadJob) {
@@ -215,7 +259,7 @@ class DownloadManager(
     }
 
     private suspend fun downloadChapter(manga: Manga, chapter: Chapter, onPage: (done: Int, total: Int) -> Unit) {
-        val pages = engine.pages(chapter.id)
+        val pages = failOnForeignCancellation { engine.pages(chapter.id) }
         if (pages.isEmpty()) throw IOException("${chapter.name} has no pages.")
         onPage(0, pages.size)
         val writer = withContext(Dispatchers.IO) { library.openChapterWriter(manga, chapter) }
@@ -235,7 +279,7 @@ class DownloadManager(
                 }
             }
             // Not cancellable: the move and the manga.json update must happen together.
-            withContext(NonCancellable + Dispatchers.IO) { writer.commit() }
+            withContext(NonCancellable + Dispatchers.IO) { writer.commit(pages.size) }
         } catch (error: Throwable) {
             withContext(NonCancellable + Dispatchers.IO) { writer.abort() }
             throw error
@@ -244,22 +288,38 @@ class DownloadManager(
 
     private suspend fun fetchWithRetry(page: Page): ByteArray =
         try {
-            engine.fetchPageImage(page)
+            failOnForeignCancellation { engine.fetchPageImage(page) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             delay(RETRY_DELAY_MS)
-            engine.fetchPageImage(page)
+            failOnForeignCancellation { engine.fetchPageImage(page) }
         }
+
+    /**
+     * Runs [block]. A CancellationException that is not this coroutine's own cancellation (a
+     * timeout inside the engine, for example) becomes an IOException, so it fails the chapter
+     * instead of ending the page's coroutine quietly.
+     */
+    private suspend fun <T> failOnForeignCancellation(block: suspend () -> T): T {
+        currentCoroutineContext().ensureActive()
+        try {
+            return block()
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw IOException(cancelled.message ?: "The request was cancelled.", cancelled)
+        }
+    }
 
     private suspend fun saveCoverIfMissing(manga: Manga) {
         val coverUrl = manga.coverUrl?.takeIf { it.isNotBlank() } ?: return
-        if (library.hasCover(manga.id) || library.savedManga(manga.id) == null) return
+        if (library.hasCover(manga) || library.savedManga(manga) == null) return
         try {
             val bytes = engine.fetchPageImage(Page(0, coverUrl))
-            withContext(Dispatchers.IO) { library.saveCover(manga.id, bytes) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+            withContext(Dispatchers.IO) { library.saveCover(manga, bytes) }
+        } catch (_: CancellationException) {
+            // Ours: stop. Someone else's (a timeout in the engine): same as any failed cover.
+            currentCoroutineContext().ensureActive()
         } catch (_: Exception) {
             // Best effort: a manga without a cover file is still usable.
         }

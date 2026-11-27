@@ -2,16 +2,17 @@ package shiori.app
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import shiori.app.library.DownloadJob
 import shiori.app.library.DownloadLibrary
 import shiori.app.library.DownloadManager
@@ -35,6 +36,8 @@ import shiori.core.Page
 import java.awt.Desktop
 import java.io.IOException
 import java.nio.file.Files
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -48,7 +51,7 @@ internal class DownloadsController(
     /** The plain source engine, not a [LibraryBackedEngine]. */
     private val engine: MangaSourceEngine,
     val library: DownloadLibrary,
-    /** Runs before a saved manga replaces the open one: stop the pending browse request, reset per-manga state. */
+    /** Runs before a saved manga replaces the open one: stop a manga that is still opening, reset per-manga state. */
     private val onOpenManga: () -> Unit,
     private val openFolders: Boolean = true,
     /** Demo mode: every reader page is this image. */
@@ -62,6 +65,12 @@ internal class DownloadsController(
     var readerSource: ReaderSource? = null
         private set
     private var readerJob: Job? = null
+
+    // One library-aware export per manga at a time, so one export cannot delete chapters another is reading.
+    private val exportLocks = ConcurrentHashMap<String, Mutex>()
+    // The "keep chapters" choice made when Export was pressed, by request instance.
+    private val keepChoices: MutableMap<ExportRequest, Boolean> = Collections.synchronizedMap(IdentityHashMap<ExportRequest, Boolean>())
+    private val chapterRemovals: MutableSet<Job> = ConcurrentHashMap.newKeySet<Job>()
 
     val hasActiveDownloads: Boolean get() = downloads.jobs.value.any(DownloadJob::isActive)
 
@@ -79,9 +88,22 @@ internal class DownloadsController(
     /** Returns false when the event is not one of the download, shelf or reader events. */
     fun handle(event: WorkbenchEvent): Boolean {
         when (event) {
-            is WorkbenchEvent.SetSection -> state.update { current ->
-                val leavingSavedManga = event.section == AppSection.BROWSE && current.openedSavedMangaId != null
-                (if (leavingSavedManga) current.withSavedMangaClosed() else current).copy(section = event.section)
+            is WorkbenchEvent.SetSection -> {
+                val enteringDownloads = event.section == AppSection.DOWNLOADS && state.value.section != AppSection.DOWNLOADS
+                state.update { current ->
+                    val leavingSavedManga = event.section == AppSection.BROWSE && current.openedSavedMangaId != null
+                    (if (leavingSavedManga) current.withSavedMangaClosed() else current).copy(section = event.section)
+                }
+                // Folders may have been changed in Finder while the shelf was hidden.
+                if (enteringDownloads) scope.launch(Dispatchers.IO) {
+                    try {
+                        library.rescan()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        System.err.println("Could not rescan the library: ${error.message}")
+                    }
+                }
             }
             is WorkbenchEvent.SetRightPaneMode -> state.update { it.copy(rightPaneMode = event.mode) }
             WorkbenchEvent.DownloadSelectedChapters -> downloadSelected()
@@ -104,39 +126,76 @@ internal class DownloadsController(
      * Adds the library rules to an exporter. With "keep chapters" on, chapters that are not saved
      * yet are downloaded first and the export then reads them from disk. With it off, chapters
      * that were saved before the export are removed from the library once the export succeeds.
+     * Exports of the same manga run one at a time.
      */
     fun libraryAware(exporter: Exporter): Exporter = object : Exporter {
         override suspend fun export(request: ExportRequest, progress: (ExportProgress) -> Unit): ExportResult {
             library.awaitLoaded()
-            val keep = state.value.keepChaptersAfterExport
+            val keep = keepChoices[request] ?: state.value.keepChaptersAfterExport
             val mangaId = request.manga.id
-            val savedBefore = request.chapters.filter { library.isSaved(mangaId, it.id) }.map(Chapter::id)
-            if (keep && savedBefore.size < request.chapters.size) {
-                var downloadJobId: String? = null
-                try {
+            val lock = exportLocks.computeIfAbsent(mangaId) { Mutex() }
+            lock.lock()
+            var removalHoldsLock = false
+            try {
+                val savedBefore = request.chapters.filter { library.isSaved(request.manga, it) }.map(Chapter::id)
+                if (keep && savedBefore.size < request.chapters.size) {
+                    // ensureSaved stops the download it started when this export is cancelled.
                     downloads.ensureSaved(request.manga, request.chapters) { job ->
-                        downloadJobId = job.id
                         val current = (job.chaptersDone + 1).coerceAtMost(job.chapterTotal)
                         progress(ExportProgress(completed = 0, total = 0, message = "Downloading chapter $current of ${job.chapterTotal}", phase = "downloading"))
                     }
-                } catch (cancelled: CancellationException) {
-                    downloadJobId?.let(downloads::cancel)
-                    throw cancelled
                 }
+                val result = exporter.export(request, progress)
+                if (!keep && savedBefore.isNotEmpty()) {
+                    // The export is final here. The removal runs outside it, so cancelling the export
+                    // cannot turn a finished export into a cancelled one; it keeps the manga's lock.
+                    val removal = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                        try {
+                            library.removeChapters(request.manga, savedBefore)
+                        } catch (error: Exception) {
+                            System.err.println("Could not remove the exported chapters: ${error.message}")
+                        }
+                    }
+                    chapterRemovals += removal
+                    // Runs even when the scope is already cancelled and the removal never starts.
+                    removal.invokeOnCompletion {
+                        chapterRemovals -= removal
+                        lock.unlock()
+                    }
+                    removalHoldsLock = true
+                    removal.start()
+                }
+                return result
+            } finally {
+                if (!removalHoldsLock) lock.unlock()
             }
-            val result = exporter.export(request, progress)
-            if (!keep && savedBefore.isNotEmpty()) {
-                withContext(NonCancellable + Dispatchers.IO) { library.removeChapters(mangaId, savedBefore) }
-            }
-            return result
         }
+    }
+
+    /** Records the "keep chapters" setting for [request] as it is now; call it when the user presses Export. */
+    fun rememberKeepChoice(request: ExportRequest, keep: Boolean = state.value.keepChaptersAfterExport) {
+        keepChoices[request] = keep
+    }
+
+    /** Call when the export job of [request] is dismissed and can no longer be retried. */
+    fun forgetKeepChoice(request: ExportRequest) {
+        keepChoices.remove(request)
+    }
+
+    /** Shows Browse, closing a saved manga opened from the shelf. Call it before a search starts. */
+    fun showBrowse() {
+        if (state.value.section != AppSection.BROWSE) handle(WorkbenchEvent.SetSection(AppSection.BROWSE))
     }
 
     fun cancelAll() {
         downloads.jobs.value.filter(DownloadJob::isActive).forEach { downloads.cancel(it.id) }
     }
 
-    suspend fun cancelAllAndJoin() = downloads.cancelAllAndJoin()
+    suspend fun cancelAllAndJoin() {
+        downloads.cancelAllAndJoin()
+        // Let chapter removals that already started finish, so quitting does not cut one short.
+        chapterRemovals.toList().joinAll()
+    }
 
     fun close() {
         readerJob?.cancel()
@@ -194,8 +253,11 @@ internal class DownloadsController(
     }
 
     private fun removeSavedManga(mangaId: String) {
-        downloads.jobs.value.filter { it.manga.id == mangaId && it.isActive }.forEach { downloads.cancel(it.id) }
-        scope.launch(Dispatchers.IO) { library.removeManga(mangaId) }
+        scope.launch(Dispatchers.IO) {
+            // Wait until the download has fully stopped, so a chapter it is committing cannot bring the manga back.
+            downloads.cancelAndJoinManga(mangaId)
+            library.removeManga(mangaId)
+        }
     }
 
     private fun showFolder(mangaId: String?) {

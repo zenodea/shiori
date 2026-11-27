@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import shiori.app.device.KindleDeviceTransferCoordinator
 import shiori.app.library.DownloadLibrary
+import shiori.app.ui.AppSection
 import shiori.app.ui.reader.ReaderSource
 import shiori.app.ui.BrowseMode
 import shiori.app.ui.ExportJobUiState
@@ -95,8 +96,9 @@ class WorkbenchStateHolder internal constructor(
         onOpenManga = {
             appearanceController.close()
             _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
-            searchJob?.cancel()
-            requestJob?.cancel()
+            // Only a manga that is still opening would replace the saved one. The source and
+            // browse loads keep running, so Browse is filled when the user comes back to it.
+            openMangaJob?.cancel()
         },
     )
     // Saved chapters are read from disk, so they are never downloaded twice.
@@ -121,7 +123,7 @@ class WorkbenchStateHolder internal constructor(
             calibre = calibre,
         ),
     )
-    private val exportJobManager = ExportJobManager(scope, exporter)
+    private val exportJobManager = ExportJobManager(scope, exporter, onRequestDropped = downloadsController::forgetKeepChoice)
     private val appearanceController: ExportAppearanceController = ExportAppearanceController(scope, _state, libraryEngine)
     private val kindleTransferCoordinator = KindleDeviceTransferCoordinator(
         scope = scope,
@@ -178,6 +180,8 @@ class WorkbenchStateHolder internal constructor(
     private var exportPreflightJob: Job? = null
     private var startupJob: Job? = null
     private var requestJob: Job? = null
+    /** The [requestJob] that is opening a manga from Browse, if that is what it is doing. */
+    private var openMangaJob: Job? = null
     private var searchJob: Job? = null
     private var managerJob: Job? = null
     private var previewJob: Job? = null
@@ -235,11 +239,15 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.SelectSource -> selectSource(event.sourceId)
             is WorkbenchEvent.SearchChanged -> updateSearch(event.query)
             WorkbenchEvent.SubmitSearch -> {
+                // A search from the Downloads section shows its results in Browse.
+                downloadsController.showBrowse()
                 searchJob?.cancel()
                 loadBrowse(page = 0)
             }
             is WorkbenchEvent.SetBrowseMode -> {
-                _state.update { it.copy(browseMode = event.mode, selectedManga = null, loadingMangaId = null, resultPage = 0) }
+                _state.update {
+                    it.copy(browseMode = event.mode, selectedManga = if (it.openedSavedMangaId != null) it.selectedManga else null, loadingMangaId = null, resultPage = 0)
+                }
                 loadBrowse(page = 0)
             }
             WorkbenchEvent.LoadMore -> if (!_state.value.isLoading) {
@@ -341,7 +349,11 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
-            is WorkbenchEvent.SetSection, is WorkbenchEvent.SetRightPaneMode, WorkbenchEvent.DownloadSelectedChapters,
+            is WorkbenchEvent.SetSection -> {
+                downloadsController.handle(event)
+                if (event.section == AppSection.BROWSE) reloadBrowseIfEmpty()
+            }
+            is WorkbenchEvent.SetRightPaneMode, WorkbenchEvent.DownloadSelectedChapters,
             is WorkbenchEvent.CancelDownload, is WorkbenchEvent.DismissDownload, is WorkbenchEvent.OpenReader,
             WorkbenchEvent.CloseReader, is WorkbenchEvent.SelectShelfManga, is WorkbenchEvent.OpenSavedManga,
             WorkbenchEvent.CloseSavedManga, is WorkbenchEvent.RemoveSavedManga, is WorkbenchEvent.DownloadMissingChapters,
@@ -383,6 +395,15 @@ class WorkbenchStateHolder internal constructor(
         }
         refreshSources(preferEnglish = false)
         refreshManagerData()
+    }
+
+    /** Browse can be empty with nothing on its way, for example after a load was cancelled: load it again. */
+    private fun reloadBrowseIfEmpty() {
+        val current = _state.value
+        if (current.engineState !is EngineState.Ready || current.selectedManga != null) return
+        if (current.isLoading || requestJob?.isActive == true || searchJob?.isActive == true || startupJob?.isActive == true) return
+        if (current.sources.isEmpty()) refreshSources(preferEnglish = false)
+        else if (current.mangaResults.isEmpty()) loadBrowse(page = 0)
     }
 
     private fun startEngine() {
@@ -431,12 +452,14 @@ class WorkbenchStateHolder internal constructor(
         }
         val switched = previousId != nextId
         _state.update {
+            // A saved manga opened from the Downloads shelf stays open while Browse reloads behind it.
+            val keepOpenManga = it.openedSavedMangaId != null
             it.copy(
                 sources = sources,
                 selectedSourceId = nextId,
-                selectedManga = null,
-                chapters = emptyList(),
-                selectedChapterIds = emptySet(),
+                selectedManga = if (keepOpenManga) it.selectedManga else null,
+                chapters = if (keepOpenManga) it.chapters else emptyList(),
+                selectedChapterIds = if (keepOpenManga) it.selectedChapterIds else emptySet(),
                 mangaResults = if (switched) emptyList() else it.mangaResults,
                 resultPage = 0,
                 canLoadMore = false,
@@ -483,6 +506,8 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private fun updateSearch(query: String) {
+        // A search from the Downloads section shows its results in Browse.
+        downloadsController.showBrowse()
         searchJob?.cancel()
         _state.update { it.copy(searchQuery = query, selectedManga = null, loadingMangaId = null, isLoading = true, isLoadingSource = false, error = null, errorDetails = null) }
         searchJob = scope.launch {
@@ -512,7 +537,7 @@ class WorkbenchStateHolder internal constructor(
             return
         }
         _state.update {
-            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, errorDetails = null, selectedManga = if (append) it.selectedManga else null, loadingMangaId = null)
+            it.copy(isLoading = true, isLoadingSource = sourceSwitch, error = null, errorDetails = null, selectedManga = if (append || it.openedSavedMangaId != null) it.selectedManga else null, loadingMangaId = null)
         }
         try {
             engine.initializeLowQualityCoverPreference(sourceId)
@@ -616,7 +641,7 @@ class WorkbenchStateHolder internal constructor(
         _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
         requestJob?.cancel()
         requestJob = scope.launch {
-            _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, errorDetails = null, selectedManga = null, chapters = emptyList()) }
+            _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, errorDetails = null, openedSavedMangaId = null, selectedManga = null, chapters = emptyList()) }
             try {
                 val manga = libraryEngine.details(mangaId)
                 val chapters = libraryEngine.chapters(mangaId)
@@ -641,7 +666,7 @@ class WorkbenchStateHolder internal constructor(
             } catch (error: Throwable) {
                 setBrowseError(error)
             }
-        }
+        }.also { openMangaJob = it }
     }
 
     private fun applyRange() {
@@ -825,6 +850,8 @@ class WorkbenchStateHolder internal constructor(
             cropPageMargins = snapshot.cropPageMargins,
             appearance = snapshot.appearance,
         )
+        // The setting as it is when Export is pressed, also for a later retry.
+        val keepChapters = snapshot.keepChaptersAfterExport
         exportPreflightJob = scope.launch {
             if (!calibreAvailability.canExport(request.route)) {
                 _state.update {
@@ -837,7 +864,7 @@ class WorkbenchStateHolder internal constructor(
                 }
                 return@launch
             }
-            val queuedJob = exportJobManager.enqueue(request)
+            val queuedJob = exportJobManager.enqueue(request) { stored -> downloadsController.rememberKeepChoice(stored, keepChapters) }
             _state.update { current ->
                 val latest = exportJobManager.jobs.value.firstOrNull { it.id == queuedJob.id } ?: queuedJob
                 current.copy(showExportProgress = true, activeExportJobId = queuedJob.id, showExportsPopover = false)

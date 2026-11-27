@@ -76,7 +76,7 @@ fun WorkbenchDialogs(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit)
     if (state.showExportAppearance) ExportAppearanceDialog(state, onEvent)
     if (state.showPreview) PreviewDialog(state, onEvent)
     if (state.showExportProgress) ExportProgressDialog(state, onEvent)
-    if (state.showCloseWithExportsWarning) RunningExportsQuitDialog(onEvent)
+    if (state.showCloseWithExportsWarning) RunningExportsQuitDialog(state, onEvent)
     if (state.showSettings) SettingsDialog(state, onEvent)
 }
 
@@ -533,13 +533,21 @@ private fun ExportProgressDialog(state: WorkbenchUiState, onEvent: (WorkbenchEve
 }
 
 @Composable
-private fun RunningExportsQuitDialog(onEvent: (WorkbenchEvent) -> Unit) {
+private fun RunningExportsQuitDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
+    val exports = state.exportJobs.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
+    val downloads = state.downloadJobs.any { it.isActive }
+    // "exports" also covers the moment after the last job finished while the dialog is still open.
+    val running = when {
+        exports && downloads -> "exports and downloads"
+        downloads -> "downloads"
+        else -> "exports"
+    }
     WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.KeepExportsRunning) }, maxWidth = 520.dp) {
         Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
             Column(Modifier.widthIn(min = 380.dp, max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                WText("Exports are running", style = MaterialTheme.typography.titleLarge, color = palette.text)
-                WText("If you quit now, the active exports will be cancelled. Keep Shiori open to let them finish.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
+                WText("${running.replaceFirstChar { it.uppercaseChar() }} are still running", style = MaterialTheme.typography.titleLarge, color = palette.text)
+                WText("If you quit now, the active $running will be cancelled. Keep Shiori open to let them finish.", style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
                     SecondaryButton("Keep running", { onEvent(WorkbenchEvent.KeepExportsRunning) })
                     PrimaryButton("Cancel jobs and quit", { onEvent(WorkbenchEvent.CancelExportsAndQuit) })

@@ -66,16 +66,21 @@ fun defaultLibraryDirectory(): Path =
  * All methods are thread-safe. Methods that are not `suspend` touch the disk, so call the
  * mutating ones ([rescan], [removeChapters], [removeManga]) off the UI thread.
  * Lookups ([isSaved], [savedChapterIds], [savedManga], [pageCount], [folderFor]) only read memory.
+ *
+ * The engine's ids are not stable, so a saved manga is the same manga only when id, sourceId and
+ * url all match, and a saved chapter only when its id and number match too. The overloads that
+ * take a [Manga] (and [Chapter]) check that; the id-only ones answer for the stored record.
+ * When two saved manga share an id, [state] and the id-only lookups show the first by title.
  */
 class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
     private val lock = Any()
     private val activeTempDirs = ConcurrentHashMap.newKeySet<Path>()
-    private val pageFileCache = ConcurrentHashMap<String, List<Path>>()
+    // Temp folder -> manga of every writer that may still commit; guarded by lock.
+    private val openWriters = HashMap<Path, MangaKey>()
     private val _state = MutableStateFlow(LibraryState())
     val state: StateFlow<LibraryState> = _state.asStateFlow()
 
-    @Volatile private var byMangaId: Map<String, SavedManga> = emptyMap()
-    @Volatile private var byChapterId: Map<String, Pair<SavedManga, SavedChapter>> = emptyMap()
+    @Volatile private var index = Index()
 
     init {
         thread(isDaemon = true, name = "shiori-library-scan") { rescan() }
@@ -86,19 +91,20 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
         state.first { it.loaded }
     }
 
-    /** Re-reads the library folder from disk. Blocking. */
+    /** Re-reads the library folder from disk. Blocking. Safe to call repeatedly from any thread. */
     fun rescan() {
         synchronized(lock) {
-            val found = LinkedHashMap<String, SavedManga>()
+            val found = LinkedHashMap<MangaKey, SavedManga>()
             try {
                 if (root.isDirectory()) {
                     Files.newDirectoryStream(root).use { stream ->
                         for (folder in stream) {
                             val scanned = runCatching { scanMangaFolder(folder) }.getOrNull() ?: continue
                             // Two folders claiming the same manga: keep the one with more chapters.
-                            val existing = found[scanned.manga.id]
+                            val key = scanned.manga.key()
+                            val existing = found[key]
                             if (existing == null || existing.chapters.size < scanned.chapters.size) {
-                                found[scanned.manga.id] = scanned
+                                found[key] = scanned
                             }
                         }
                     }
@@ -106,108 +112,118 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
             } catch (_: Exception) {
                 // An unreadable root is an empty library.
             }
-            pageFileCache.clear()
             publish(found.values.toList())
         }
     }
 
-    fun isSaved(mangaId: String, chapterId: String): Boolean =
-        byChapterId[chapterId]?.first?.manga?.id == mangaId
+    /** Id-only check against the stored record. Prefer the overload that takes the [Manga] and [Chapter]. */
+    fun isSaved(mangaId: String, chapterId: String): Boolean = index.entry(mangaId, chapterId) != null
 
-    fun savedChapterIds(mangaId: String): Set<String> =
-        byMangaId[mangaId]?.chapters?.mapTo(LinkedHashSet()) { it.chapter.id } ?: emptySet()
+    /** True when this exact manga (id, sourceId, url) has this chapter (id, number) saved. */
+    fun isSaved(manga: Manga, chapter: Chapter): Boolean = index.entry(manga, chapter) != null
 
-    fun savedManga(mangaId: String): SavedManga? = byMangaId[mangaId]
+    fun savedChapterIds(mangaId: String): Set<String> = index.byMangaId[mangaId].chapterIds()
 
-    /** Saved chapter looked up by chapter id alone (chapter ids are unique across manga). */
-    fun savedChapter(chapterId: String): SavedChapter? = byChapterId[chapterId]?.second
+    fun savedChapterIds(manga: Manga): Set<String> = index.byKey[manga.key()].chapterIds()
+
+    fun savedManga(mangaId: String): SavedManga? = index.byMangaId[mangaId]
+
+    /** The saved copy of this exact manga (id, sourceId, url), or null. */
+    fun savedManga(manga: Manga): SavedManga? = index.byKey[manga.key()]
+
+    /** Saved chapter looked up by chapter id alone. Ids can repeat across manga; the first match wins. */
+    fun savedChapter(chapterId: String): SavedChapter? = index.byChapterId[chapterId]?.second
 
     /** Manga that owns a saved chapter, or null when the chapter is not saved. */
-    fun mangaForChapter(chapterId: String): SavedManga? = byChapterId[chapterId]?.first
+    fun mangaForChapter(chapterId: String): SavedManga? = index.byChapterId[chapterId]?.first
 
     /** Number of saved pages, or 0 when the chapter is not saved. */
-    fun pageCount(mangaId: String, chapterId: String): Int =
-        byChapterId[chapterId]?.takeIf { it.first.manga.id == mangaId }?.second?.pageCount ?: 0
+    fun pageCount(mangaId: String, chapterId: String): Int = index.entry(mangaId, chapterId)?.second?.pageCount ?: 0
 
-    fun folderFor(mangaId: String): Path? = byMangaId[mangaId]?.folder
+    fun pageCount(manga: Manga, chapter: Chapter): Int = index.entry(manga, chapter)?.second?.pageCount ?: 0
+
+    fun folderFor(mangaId: String): Path? = index.byMangaId[mangaId]?.folder
 
     /** Reads one saved page. [index] is zero-based. Throws [IOException] when it is not on disk. */
     suspend fun readPage(mangaId: String, chapterId: String, index: Int): ByteArray = withContext(Dispatchers.IO) {
-        if (!isSaved(mangaId, chapterId)) throw IOException("Chapter $chapterId is not saved")
-        val files = pageFiles(chapterId) ?: throw IOException("Chapter $chapterId is not saved")
-        val file = files.getOrNull(index) ?: throw IOException("Page ${index + 1} of chapter $chapterId is not saved")
-        Files.readAllBytes(file)
+        readPageOf(this@DownloadLibrary.index.entry(mangaId, chapterId), chapterId, index)
     }
 
-    /** Saved page files in reading order, or null when the chapter is not saved. Reads the disk once, then caches. */
-    fun pageFiles(chapterId: String): List<Path>? {
-        pageFileCache[chapterId]?.let { return it }
-        val (manga, chapter) = byChapterId[chapterId] ?: return null
-        val files = runCatching { listPageFiles(manga.folder.resolve(chapter.folderName)) }.getOrNull() ?: return null
-        pageFileCache[chapterId] = files
-        // A removal may have raced with the listing above.
-        if (byChapterId[chapterId] == null) pageFileCache.remove(chapterId)
-        return files
+    /** Like the id-only [readPage], but only for this exact manga and chapter. */
+    suspend fun readPage(manga: Manga, chapter: Chapter, index: Int): ByteArray = withContext(Dispatchers.IO) {
+        readPageOf(this@DownloadLibrary.index.entry(manga, chapter), chapter.id, index)
     }
+
+    /**
+     * Saved page files in reading order, or null when the chapter is not saved. Reads the disk on
+     * every call: a chapter whose folder or pages have gone missing is dropped from the library.
+     */
+    fun pageFiles(chapterId: String): List<Path>? =
+        index.byChapterId[chapterId]?.let { (saved, chapter) -> validPageFiles(saved, chapter) }
+
+    fun pageFiles(manga: Manga, chapter: Chapter): List<Path>? =
+        index.entry(manga, chapter)?.let { (saved, entry) -> validPageFiles(saved, entry) }
 
     /** Saved pages as engine [Page]s whose imageUrl is a `file:` URI, or null when the chapter is not saved. */
-    fun localPages(chapterId: String): List<Page>? =
-        pageFiles(chapterId)?.takeIf { it.isNotEmpty() }
-            ?.mapIndexed { index, file -> Page(index, file.toUri().toString()) }
+    fun localPages(chapterId: String): List<Page>? = pageFiles(chapterId)?.asPages()
+
+    fun localPages(manga: Manga, chapter: Chapter): List<Page>? = pageFiles(manga, chapter)?.asPages()
+
+    /**
+     * Call when a saved page file could not be read: drops the chapter that owns [file] from the
+     * library when its pages really are gone, so later lookups treat it as not saved. Blocking.
+     */
+    internal fun pageFileMissing(file: Path) {
+        val chapterDir = file.toAbsolutePath().normalize().parent ?: return
+        val mangaDir = chapterDir.parent ?: return
+        val saved = index.all.firstOrNull { it.folder.toAbsolutePath().normalize() == mangaDir } ?: return
+        val chapter = saved.chapters.firstOrNull { it.folderName == chapterDir.name } ?: return
+        validPageFiles(saved, chapter)
+    }
 
     /** Deletes the given chapters. Removes the whole manga when none are left. Blocking. */
     fun removeChapters(mangaId: String, chapterIds: Collection<String>) {
+        synchronized(lock) { index.byMangaId[mangaId]?.let { removeChaptersLocked(it, chapterIds) } }
+    }
+
+    /** Like the id-only [removeChapters], but only for this exact manga (id, sourceId, url). */
+    fun removeChapters(manga: Manga, chapterIds: Collection<String>) {
+        synchronized(lock) { index.byKey[manga.key()]?.let { removeChaptersLocked(it, chapterIds) } }
+    }
+
+    /**
+     * Deletes every saved chapter, the cover and manga.json of a manga. Blocking.
+     * A chapter of this manga that is still being written fails at commit instead of bringing the manga back.
+     */
+    fun removeManga(mangaId: String) {
         synchronized(lock) {
-            val saved = byMangaId[mangaId] ?: return
-            val ids = chapterIds.toSet()
-            val (removed, kept) = saved.chapters.partition { it.chapter.id in ids }
-            if (removed.isEmpty()) return
-            removed.forEach { chapter ->
-                pageFileCache.remove(chapter.chapter.id)
-                chapterFolder(saved.folder, chapter.folderName)?.let(::deleteRecursively)
-            }
-            if (kept.isEmpty()) {
-                deleteMangaFiles(saved)
-                publish(byMangaId.values.filterNot { it.manga.id == mangaId })
+            val saved = index.byMangaId[mangaId]
+            if (saved != null) {
+                removeMangaLocked(saved.manga.key())
             } else {
-                val updated = withChapters(saved, kept)
-                runCatching { writeMetadata(updated) }
-                publish(byMangaId.values.map { if (it.manga.id == mangaId) updated else it })
+                // Nothing saved under this id yet: still stop its first chapters from committing.
+                openWriters.values.removeIf { it.id == mangaId }
             }
         }
     }
 
-    /** Deletes every saved chapter, the cover and manga.json of a manga. Blocking. */
-    fun removeManga(mangaId: String) {
-        synchronized(lock) {
-            val saved = byMangaId[mangaId] ?: return
-            saved.chapters.forEach { chapter ->
-                pageFileCache.remove(chapter.chapter.id)
-                chapterFolder(saved.folder, chapter.folderName)?.let(::deleteRecursively)
-            }
-            deleteMangaFiles(saved)
-            publish(byMangaId.values.filterNot { it.manga.id == mangaId })
-        }
+    /** Like the id-only [removeManga], but only for this exact manga (id, sourceId, url). */
+    fun removeManga(manga: Manga) {
+        synchronized(lock) { removeMangaLocked(manga.key()) }
     }
 
     /** True when a cover file exists for this manga. */
-    fun hasCover(mangaId: String): Boolean = byMangaId[mangaId]?.coverPath != null
+    fun hasCover(mangaId: String): Boolean = index.byMangaId[mangaId]?.coverPath != null
+
+    fun hasCover(manga: Manga): Boolean = index.byKey[manga.key()]?.coverPath != null
 
     /** Writes `cover.jpg` for a manga that already has at least one saved chapter. Best effort, blocking. */
     fun saveCover(mangaId: String, bytes: ByteArray) {
-        if (bytes.isEmpty()) return
-        synchronized(lock) {
-            val saved = byMangaId[mangaId] ?: return
-            val cover = saved.folder.resolve(COVER_FILE)
-            val written = runCatching {
-                val temp = saved.folder.resolve(".$COVER_FILE.tmp")
-                Files.write(temp, bytes)
-                moveReplacing(temp, cover)
-            }.isSuccess
-            if (!written) return
-            val updated = withChapters(saved.copy(coverPath = cover), saved.chapters)
-            publish(byMangaId.values.map { if (it.manga.id == mangaId) updated else it })
-        }
+        synchronized(lock) { index.byMangaId[mangaId]?.let { saveCoverLocked(it, bytes) } }
+    }
+
+    fun saveCover(manga: Manga, bytes: ByteArray) {
+        synchronized(lock) { index.byKey[manga.key()]?.let { saveCoverLocked(it, bytes) } }
     }
 
     /**
@@ -221,6 +237,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
             val temp = folder.resolve("$TEMP_PREFIX${UUID.randomUUID()}")
             Files.createDirectory(temp)
             activeTempDirs.add(temp)
+            openWriters[temp] = manga.key()
             return ChapterWriter(manga, chapter, folder, temp)
         }
     }
@@ -242,12 +259,24 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
             written[index] = bytes.size.toLong()
         }
 
-        /** Moves the chapter into place and records it in manga.json. Blocking. */
-        fun commit(): SavedChapter {
+        /**
+         * Moves the chapter into place and records it in manga.json. Blocking.
+         * Throws [IOException] unless exactly pages `0 until expectedPages` were written, or when
+         * the manga was removed from the library while this chapter was being written.
+         */
+        fun commit(expectedPages: Int): SavedChapter {
             synchronized(lock) {
                 try {
-                    if (written.isEmpty()) throw IOException("No pages were downloaded for ${chapter.name}")
-                    val current = byMangaId[manga.id]?.takeIf { it.folder == mangaFolder }
+                    if (openWriters.remove(tempDir) == null) {
+                        throw IOException("${manga.title} was removed while ${chapter.name} was being saved")
+                    }
+                    val complete = expectedPages > 0 && written.size == expectedPages &&
+                        (0 until expectedPages).all { written.containsKey(it) }
+                    if (!complete) {
+                        throw IOException("${chapter.name} is incomplete: ${written.size} of $expectedPages pages were downloaded")
+                    }
+                    val key = manga.key()
+                    val current = index.byKey[key]?.takeIf { it.folder == mangaFolder }
                     val previous = current?.chapters?.firstOrNull { it.chapter.id == chapter.id }
                     val usedNames = current?.chapters.orEmpty()
                         .filter { it.chapter.id != chapter.id }
@@ -257,7 +286,6 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
                     val target = mangaFolder.resolve(folderName)
                     // Anything already at the target is an unlisted leftover or the copy being replaced.
                     if (Files.exists(target)) deleteRecursively(target)
-                    pageFileCache.remove(chapter.id)
                     try {
                         Files.move(tempDir, target, StandardCopyOption.ATOMIC_MOVE)
                     } catch (_: AtomicMoveNotSupportedException) {
@@ -276,7 +304,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
                         deleteRecursively(target)
                         throw error
                     }
-                    publish(byMangaId.values.filterNot { it.manga.id == manga.id } + updated)
+                    publish(index.all.filterNot { it.manga.key() == key } + updated)
                     return saved
                 } catch (error: Exception) {
                     cleanUp()
@@ -291,6 +319,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
         fun abort() {
             synchronized(lock) {
                 cleanUp()
+                openWriters.remove(tempDir)
                 activeTempDirs.remove(tempDir)
             }
         }
@@ -298,19 +327,101 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
         private fun cleanUp() {
             deleteRecursively(tempDir)
             // Drop the manga folder again when this download was the only thing in it.
-            if (byMangaId[manga.id]?.folder != mangaFolder) runCatching { Files.delete(mangaFolder) }
+            if (index.byKey[manga.key()]?.folder != mangaFolder) runCatching { Files.delete(mangaFolder) }
         }
     }
 
     // ---- internals (call with the lock held unless noted) ----
 
     private fun publish(manga: Collection<SavedManga>) {
-        val sorted = manga.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.manga.title })
-        byMangaId = sorted.associateBy { it.manga.id }
-        byChapterId = buildMap {
-            sorted.forEach { saved -> saved.chapters.forEach { put(it.chapter.id, saved to it) } }
+        val sorted = manga.sortedWith(
+            compareBy<SavedManga, String>(String.CASE_INSENSITIVE_ORDER) { it.manga.title }.thenBy { it.folder.toString() },
+        )
+        val next = Index(sorted)
+        index = next
+        _state.value = LibraryState(next.visible, loaded = true)
+    }
+
+    private fun readPageOf(entry: Pair<SavedManga, SavedChapter>?, chapterId: String, index: Int): ByteArray {
+        val (saved, chapter) = entry ?: throw IOException("Chapter $chapterId is not saved")
+        fun file(): Path {
+            val files = validPageFiles(saved, chapter) ?: throw IOException("Chapter $chapterId is not saved")
+            return files.getOrNull(index) ?: throw IOException("Page ${index + 1} of chapter $chapterId is not saved")
         }
-        _state.value = LibraryState(sorted, loaded = true)
+        return try {
+            Files.readAllBytes(file())
+        } catch (_: java.nio.file.NoSuchFileException) {
+            // Deleted between the listing and the read: the second listing drops the chapter.
+            Files.readAllBytes(file())
+        }
+    }
+
+    /** Page files of a chapter when the folder still holds exactly the pages that were saved. No lock needed. */
+    private fun listValid(saved: SavedManga, chapter: SavedChapter): List<Path>? {
+        val dir = chapterFolder(saved.folder, chapter.folderName) ?: return null
+        return runCatching { listPageFiles(dir) }.getOrNull()?.takeIf { it.isNotEmpty() && it.size == chapter.pageCount }
+    }
+
+    /**
+     * Page files of a saved chapter, or null after dropping the chapter from the index and [state]
+     * because its folder or some of its pages are gone. Takes the lock only on the failure path.
+     */
+    private fun validPageFiles(saved: SavedManga, chapter: SavedChapter): List<Path>? {
+        listValid(saved, chapter)?.let { return it }
+        synchronized(lock) {
+            // Look again under the lock: a commit or a removal may have run meanwhile.
+            val key = saved.manga.key()
+            val current = index.byKey[key] ?: return null
+            val now = index.chapters[key]?.get(chapter.chapter.id) ?: return null
+            listValid(current, now)?.let { return it }
+            val kept = current.chapters.filterNot { it.chapter.id == now.chapter.id }
+            if (kept.isEmpty()) {
+                publish(index.all.filterNot { it.manga.key() == key })
+            } else {
+                val updated = withChapters(current, kept)
+                publish(index.all.map { if (it.manga.key() == key) updated else it })
+            }
+            return null
+        }
+    }
+
+    private fun removeChaptersLocked(saved: SavedManga, chapterIds: Collection<String>) {
+        val key = saved.manga.key()
+        val ids = chapterIds.toSet()
+        val (removed, kept) = saved.chapters.partition { it.chapter.id in ids }
+        if (removed.isEmpty()) return
+        removed.forEach { chapter -> chapterFolder(saved.folder, chapter.folderName)?.let(::deleteRecursively) }
+        if (kept.isEmpty()) {
+            deleteMangaFiles(saved)
+            publish(index.all.filterNot { it.manga.key() == key })
+        } else {
+            val updated = withChapters(saved, kept)
+            runCatching { writeMetadata(updated) }
+            publish(index.all.map { if (it.manga.key() == key) updated else it })
+        }
+    }
+
+    private fun removeMangaLocked(key: MangaKey) {
+        // Writers of this manga may no longer commit.
+        openWriters.values.removeIf { it == key }
+        val saved = index.byKey[key] ?: return
+        saved.chapters.forEach { chapter -> chapterFolder(saved.folder, chapter.folderName)?.let(::deleteRecursively) }
+        deleteMangaFiles(saved)
+        publish(index.all.filterNot { it.manga.key() == key })
+    }
+
+    private fun saveCoverLocked(saved: SavedManga, bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        val key = saved.manga.key()
+        val cover = saved.folder.resolve(COVER_FILE)
+        val written = runCatching {
+            val temp = saved.folder.resolve(".$COVER_FILE.tmp")
+            Files.write(temp, bytes)
+            moveReplacing(temp, cover)
+        }.isSuccess
+        if (!written) return
+        val updated = withChapters(saved.copy(coverPath = cover), saved.chapters)
+        publish(index.all.map { if (it.manga.key() == key) updated else it })
     }
 
     private fun withChapters(saved: SavedManga, chapters: List<SavedChapter>): SavedManga {
@@ -320,13 +431,19 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
     }
 
     private fun resolveMangaFolder(manga: Manga): Path {
-        byMangaId[manga.id]?.let { return it.folder }
+        val key = manga.key()
+        index.byKey[key]?.let { return it.folder }
+        // Its first chapter may still be downloading: reuse that folder.
+        openWriters.entries.firstOrNull { it.value == key }?.let { return it.key.parent }
         val name = uniqueName(sanitiseFileName(manga.title)) { candidate ->
-            val metadata = root.resolve(candidate).resolve(METADATA_FILE)
-            // A folder is taken only when its manga.json belongs to a different manga.
-            metadata.isRegularFile() && runCatching {
-                json.parseToJsonElement(Files.readString(metadata)).jsonObject.string("id")
-            }.getOrNull() != manga.id
+            val folder = root.resolve(candidate)
+            val metadata = folder.resolve(METADATA_FILE)
+            // A folder is taken when its manga.json, or a download in progress, belongs to a different manga.
+            openWriters.any { (temp, owner) -> owner != key && temp.parent == folder } ||
+                (metadata.isRegularFile() && runCatching {
+                    val obj = json.parseToJsonElement(Files.readString(metadata)).jsonObject
+                    MangaKey(obj.string("id") ?: "", obj.string("sourceId") ?: "", obj.string("url") ?: "")
+                }.getOrNull() != key)
         }
         return root.resolve(name)
     }
@@ -358,6 +475,9 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
                 val chapterDir = chapterFolder(folder, folderName)?.takeIf { it.isDirectory() } ?: return@runCatching null
                 val pages = listPageFiles(chapterDir).size
                 if (pages == 0) return@runCatching null
+                // Pages added or deleted outside the app: the chapter is not saved any more.
+                val storedPages = entry.string("pages")?.toIntOrNull()
+                if (storedPages != null && storedPages != pages) return@runCatching null
                 SavedChapter(
                     chapter = Chapter(
                         id = entry.string("id") ?: return@runCatching null,
@@ -441,9 +561,54 @@ private fun JsonObject.string(key: String): String? =
 
 private fun String?.toJson(): JsonElement = if (this == null) JsonNull else JsonPrimitive(this)
 
+/** What makes a saved manga the same manga: engine row ids alone are reused after its database is wiped. */
+private data class MangaKey(val id: String, val sourceId: String, val url: String)
+
+private fun Manga.key(): MangaKey = MangaKey(id, sourceId, url)
+
+/** True when both are the same manga: id, sourceId and url all match. */
+internal fun Manga.isSameMangaAs(other: Manga): Boolean = key() == other.key()
+
+private fun SavedManga?.chapterIds(): Set<String> =
+    this?.chapters?.mapTo(LinkedHashSet()) { it.chapter.id } ?: emptySet()
+
+private fun List<Path>.asPages(): List<Page> = mapIndexed { index, file -> Page(index, file.toUri().toString()) }
+
+/** Immutable snapshot of the library. [all] is sorted by title. */
+private class Index(val all: List<SavedManga> = emptyList()) {
+    val byKey: Map<MangaKey, SavedManga> = all.associateBy { it.manga.key() }
+    /** One manga per id: what [LibraryState] and the id-only lookups see. */
+    val visible: List<SavedManga> = all.distinctBy { it.manga.id }
+    val byMangaId: Map<String, SavedManga> = visible.associateBy { it.manga.id }
+    val chapters: Map<MangaKey, Map<String, SavedChapter>> =
+        all.associate { saved -> saved.manga.key() to saved.chapters.associateBy { it.chapter.id } }
+    val byChapterId: Map<String, Pair<SavedManga, SavedChapter>> = buildMap {
+        (visible + all).forEach { saved -> saved.chapters.forEach { putIfAbsent(it.chapter.id, saved to it) } }
+    }
+
+    fun entry(mangaId: String, chapterId: String): Pair<SavedManga, SavedChapter>? {
+        val saved = byMangaId[mangaId] ?: return null
+        val chapter = chapters[saved.manga.key()]?.get(chapterId) ?: return null
+        return saved to chapter
+    }
+
+    fun entry(manga: Manga, chapter: Chapter): Pair<SavedManga, SavedChapter>? {
+        val key = manga.key()
+        val saved = byKey[key] ?: return null
+        val entry = chapters[key]?.get(chapter.id)?.takeIf { it.chapter.number == chapter.number } ?: return null
+        return saved to entry
+    }
+}
+
+private val pageFileName = Regex("""^(\d+)\.(jpg|jpeg|png|gif|webp|avif|heic|jxl)$""", RegexOption.IGNORE_CASE)
+
+/** Page images only (`<digits>.<image extension>`), ordered by their number. */
 private fun listPageFiles(chapterDir: Path): List<Path> =
     Files.newDirectoryStream(chapterDir).use { stream ->
-        stream.filter { !it.name.startsWith(".") && it.isRegularFile() }.sortedBy { it.name }
+        stream.mapNotNull { file ->
+            val match = pageFileName.matchEntire(file.name)?.takeIf { file.isRegularFile() } ?: return@mapNotNull null
+            match.groupValues[1].toBigInteger() to file
+        }.sortedWith(compareBy({ it.first }, { it.second.name })).map { it.second }
     }
 
 private fun moveReplacing(from: Path, to: Path) {
@@ -480,6 +645,8 @@ internal fun sanitiseFileName(raw: String, maxLength: Int = 80): String {
         .trim()
         .trimStart('.')
         .take(maxLength)
+        // Cutting can split a surrogate pair; half a character is not a valid file name.
+        .let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }
         .trim()
         .trimEnd('.')
         .trim()

@@ -218,14 +218,38 @@ fun WorkbenchScreen(
 /** The app's AWT window, so the top bar can drag it. Null in previews and screenshots. */
 val LocalAppWindow = staticCompositionLocalOf<java.awt.Window?> { null }
 
-/** Drags [window] from the element's empty areas; children that consume the press stay clickable. */
+/** True in fullscreen, macOS native fullscreen included: the window fills its screen and has no window buttons. */
+private fun java.awt.Window.isFullscreen(): Boolean =
+    (this as? androidx.compose.ui.awt.ComposeWindow)?.placement == androidx.compose.ui.window.WindowPlacement.Fullscreen ||
+        graphicsConfiguration?.bounds == bounds
+
+/** Follows [isFullscreen] as the window is resized or moved. */
+@Composable
+private fun rememberWindowFullscreen(window: java.awt.Window?): Boolean {
+    var fullscreen by remember(window) { mutableStateOf(window?.isFullscreen() == true) }
+    androidx.compose.runtime.DisposableEffect(window) {
+        val listener = object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(event: java.awt.event.ComponentEvent) { fullscreen = window?.isFullscreen() == true }
+            override fun componentMoved(event: java.awt.event.ComponentEvent) { fullscreen = window?.isFullscreen() == true }
+        }
+        window?.addComponentListener(listener)
+        onDispose { window?.removeComponentListener(listener) }
+    }
+    return fullscreen
+}
+
+/**
+ * Drags [window] from the element's empty areas; children that consume the press stay clickable.
+ * A maximized or fullscreen window stays where it is.
+ */
 private fun Modifier.windowDrag(window: java.awt.Window?): Modifier =
     if (window == null) this else pointerInput(window) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = true)
             val startPointer = java.awt.MouseInfo.getPointerInfo()?.location ?: return@awaitEachGesture
             val startWindow = window.location
-            val maximized = (window as? java.awt.Frame)?.let { it.extendedState and java.awt.Frame.MAXIMIZED_BOTH != 0 } == true
+            val maximized = window.isFullscreen() ||
+                (window as? java.awt.Frame)?.let { it.extendedState and java.awt.Frame.MAXIMIZED_BOTH != 0 } == true
             drag(down.id) { change ->
                 change.consume()
                 val pointer = java.awt.MouseInfo.getPointerInfo()?.location
@@ -239,13 +263,15 @@ private fun Modifier.windowDrag(window: java.awt.Window?): Modifier =
 @Composable
 private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
+    val window = LocalAppWindow.current
+    val fullscreen = rememberWindowFullscreen(window)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .windowDrag(LocalAppWindow.current)
-            // The native window buttons sit over the bar's left end on macOS.
-            .padding(start = if (MacWindowAppearance.windowButtonsInsetDp > 0) (MacWindowAppearance.windowButtonsInsetDp - 12).dp else 4.dp, end = 2.dp),
+            .windowDrag(window)
+            // The native window buttons sit over the bar's left end on macOS, except in fullscreen, where they are hidden.
+            .padding(start = if (MacWindowAppearance.windowButtonsInsetDp > 0 && !fullscreen) (MacWindowAppearance.windowButtonsInsetDp - 12).dp else 4.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
