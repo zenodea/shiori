@@ -37,7 +37,12 @@ This repository is private: downloads require repository access. Builds are uplo
 - Custom book titles and optional upright vertical cover labels, with a live preview for each part.
 - EPUB for Send to Kindle; AZW3/KF8 through Calibre for USB delivery.
 - Up to two background export jobs, a queue, cancellation, and explicit **Copy to Kindle** actions.
-- Light and dark themes. No library, reading-progress tracking, or full reader.
+- Light and dark themes. No reading-progress tracking.
+
+**Planned** (decided 2026-11-27, not built yet):
+
+- Read manga in the app, in a separate reader window.
+- Download chapters to `~/Documents/Shiori/<manga title>/` and browse them on a Downloads shelf. Kindle exports reuse the saved pages.
 
 ## Install notes
 

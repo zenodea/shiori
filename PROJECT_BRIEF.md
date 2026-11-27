@@ -4,9 +4,11 @@
 
 ## 1. The idea
 
-**Shiori is a simple macOS and Linux desktop app for browsing manga, selecting chapters, and exporting Kindle-ready files.**
+**Shiori is a simple macOS and Linux desktop app for browsing manga, selecting chapters, and exporting Kindle-ready files. It also reads manga in the app and downloads chapters to the computer.**
 
 It should combine the source flexibility of Mihon/Tachiyomi with a focused Kindle-export workflow, without making the user juggle separate downloaders and converters.
+
+Reading in the app and downloading chapters were added by the owner on 2026-11-27. Before that date the brief said "no library" and "no full reader"; those two limits are gone. "No reading-progress tracking" stays.
 
 The guiding preference is: **keep it simple, with a nice, clean UI.**
 
@@ -15,16 +17,17 @@ The guiding preference is: **keep it simple, with a nice, clean UI.**
 | Area | Decision |
 | --- | --- |
 | Platforms | macOS and Linux. |
-| Main purpose | Browse manga, select chapters, and export files for Kindle reading. |
+| Main purpose | Browse manga, select chapters, and export files for Kindle reading. Since 2026-11-27 also read chapters in the app and download them to the computer. |
 | Sources | Let users add existing Mihon-compatible extension repositories and install their source extensions. |
 | Kindle coverage | Aim to support as many Kindle e-readers as reasonably possible, not just one personal device. |
 | Delivery | Save ready-to-use files locally. When a Kindle is plugged in over USB, the app can also copy finished files onto it on request ("Copy to Kindle"): mass-storage Kindles by file copy, MTP Kindles via optional libmtp. No wireless/email delivery. Changed by the owner 2026-10-24. |
 | Transfer preference | Either Send to Kindle or USB is acceptable; the app should present understandable export choices. |
 | Chapter grouping | Allow selected chapters to be divided into multiple smaller files instead of one huge EPUB. |
-| In-app reading | Page previews, not a full desktop manga reader. |
-| Library and tracking | No saved manga library, reading-progress tracking, or tracking of previously exported chapters. |
-| UI | Clean, simple, and focused on the export task. |
-| Visual design | Three-pane "workbench": light theme 1A, dark theme 1E, rose/pink palette, 栞 app icon. Spec in [`design/DESIGN.md`](design/DESIGN.md). Chosen 2026-10-23. |
+| In-app reading | A reader in its own window: one page by default, a floating page toolbar, a chapter picker and a fill-the-screen button. "Pages shown" (one or two pages) and "Page order" (right to left or left to right) are in Settings. No long-strip mode. Page previews of the processed Kindle page stay. Changed by the owner 2026-11-27. |
+| Downloads | Chapters can be saved to the computer in `~/Documents/Shiori/<manga title>/`. There is no folder picker for downloads. A saved chapter is never downloaded again. Kindle exports are built from saved pages when they exist. Added by the owner 2026-11-27. |
+| Library and tracking | The Downloads view is a shelf of the manga saved on this computer. It is not a library to manage. No reading-progress tracking and no tracking of previously exported chapters. Changed by the owner 2026-11-27. |
+| UI | Clean and simple. The top bar switches between Browse and Downloads. |
+| Visual design | Three-pane "workbench": light theme 1A, dark theme 1E, rose/pink palette, 栞 app icon. Spec in [`design/DESIGN.md`](design/DESIGN.md). Chosen 2026-10-23. Reader and Downloads screens added 2026-11-27. |
 | Implementation stack | Kotlin + Compose Multiplatform for Desktop. One JVM runtime hosts both the UI and the source engine. Decided 2026-10-23. |
 | Source engine | Suwayomi-Server runs the Mihon extensions. How it is embedded (in-process vs bundled subprocess) is still to be spiked. Decided 2026-10-23. |
 | Export routes in v1 | Both. Send to Kindle produces EPUB built in-app. USB produces AZW3/KF8 via Calibre's `ebook-convert` **only if Calibre is installed**; otherwise the USB option explains what is missing. Decided 2026-10-23. |
@@ -35,13 +38,21 @@ These describe the intended product. No application implementation or device-com
 
 ## 3. Main workflow
 
-**Add sources → browse/search → select chapters → choose Kindle and split settings → preview → export.**
+**Add sources → browse/search → select chapters → then export to Kindle, save to this Mac, or read.**
 
-The interface can be organized around three functional areas; these do not necessarily need to be three separate screens:
+The top bar has a "Browse | Downloads" switch (added 2026-11-27).
+
+**Browse** is the three-pane workbench, as before:
 
 1. **Sources:** add a repository URL, install extensions, and choose a source.
-2. **Browse:** find manga, open its chapter list, and select the desired chapters.
-3. **Export:** choose the Kindle target and export route, divide the selection into files, preview pages, and save the results.
+2. **Manga and chapters:** find manga, open its chapter list, and select the desired chapters. A saved chapter shows a pink check. Hovering a chapter row shows a "Read" button.
+3. **Right pane:** a switch "Export to Kindle | Save to this Mac".
+   - **Export to Kindle:** choose the Kindle target and export route, divide the selection into files, preview pages, and save the results. An "After export" switch, "Keep chapters on this Mac", decides whether the downloaded chapters stay.
+   - **Save to this Mac:** shows the folder, how many selected chapters are already saved, how many are left to download, and a "Download N chapters" button.
+
+**Downloads** is a shelf: a grid of saved manga covers with a detail pane. Opening a saved manga shows its saved chapters with checkboxes and the normal Export pane, so a saved manga can be exported without downloading it again.
+
+**Reading:** "Read" opens the chapter in a separate reader window.
 
 Keep advanced options out of the main workflow unless they are needed. Prefer labels such as **Export for Send to Kindle** and **Export for USB** over requiring users to understand ebook file extensions.
 
@@ -122,7 +133,9 @@ There is no single assumed export format that will work identically across both 
 | Send to Kindle | Export EPUB for the user to upload to Amazon. | Amazon converts the upload into a Kindle-readable format. A standard Kindle does not natively read an EPUB copied over USB. |
 | USB | Export AZW3/KF8 through Calibre's `ebook-convert` when Calibre is installed. | Amazon no longer distributes KindleGen, and Kindle Previewer's converter may not be redistributed, so Calibre is the practical path. The exact format and packaging need validation for the target model; this is not a promise of universal AZW3 support. |
 
-The app's responsibility ends with the exported files, plus an optional "Copy to Kindle" action for a Kindle connected over USB (added 2026-10-24). Automatic wireless delivery stays out of scope.
+For Kindle delivery, the app's responsibility ends with the exported files, plus an optional "Copy to Kindle" action for a Kindle connected over USB (added 2026-10-24). Automatic wireless delivery stays out of scope.
+
+Exports are built from the pages saved on the computer when they exist, so nothing is downloaded twice (added 2026-11-27).
 
 ### Manga-specific concerns
 
@@ -135,11 +148,17 @@ The export should preserve the artwork and panel arrangement rather than treatin
 
 Exact processing defaults remain undecided.
 
-### Previews, not a reader
+### Previews and the reader
 
-Page previews are in scope. A full reading experience with reading progress and reader-management features is not.
+Changed by the owner 2026-11-27. This section used to be "Previews, not a reader".
 
-The proposed preview should show the **processed Kindle page**, not only the original image, so users can inspect readability, margins, and spread handling before producing the final files.
+Shiori has both a preview and a reader. They do different jobs.
+
+- **Preview** shows the **processed Kindle page**, not only the original image, so users can inspect readability, margins, and spread handling before producing the final files.
+- **Reader** shows the original pages for reading on the computer. It opens in its own window. It shows one page by default and has a floating page toolbar, a chapter picker and a fill-the-screen button.
+- Two reading settings live in Settings, not in the reader: "Pages shown" (One page or Two pages) and "Page order" (Right to left or Left to right).
+- There is no long-strip mode.
+- There is still no reading-progress tracking. The reader does not remember the last page or mark chapters as read.
 
 ## 7. Kindle display research
 
@@ -196,15 +215,18 @@ Aim for broad coverage, while distinguishing **tested**, **expected to work**, a
 
 ## 8. Keep out of the first version
 
-- A saved manga library or library-management system.
-- Reading-progress tracking.
+Changed by the owner 2026-11-27: "a saved manga library" and "a full desktop manga reader" were on this list and are now in scope as the Downloads shelf and the reader (see §2, §3 and §6).
+
+- Reading-progress tracking. The reader does not remember the last page or mark chapters as read.
+- Library management beyond the Downloads shelf: no categories, tags, favourites or update checks.
+- A long-strip (webtoon) reading mode.
+- A folder picker for downloads. They always go to `~/Documents/Shiori/<manga title>/`.
 - Tracking previously exported chapters or an “export only new chapters” workflow.
-- A full desktop manga reader.
 - Automatic wireless/email delivery to Kindle. (USB "Copy to Kindle" on request is in scope since 2026-10-24; no other device management, e.g. no deleting or browsing books on the Kindle.)
 - A new, incompatible extension ecosystem.
 - A UI crowded with advanced conversion controls.
 
-“No library” does not settle whether source configuration or the last selected Kindle preset should persist. Those are application settings, not reading history, and their persistence has not yet been discussed.
+The Downloads shelf shows what is in the downloads folder. It is not reading history. Source configuration, the last selected Kindle preset and the two reading settings are application settings; their persistence is covered in §9.
 
 ## 9. Decisions still open
 
@@ -216,8 +238,9 @@ Resolved on 2026-10-23 and moved to §2: implementation stack, source engine, ex
 4. **Preview and image processing:** margins, spread treatment, compression, grayscale vs colour per device, right-to-left order.
 5. **Book metadata:** series name and part numbering so the Kindle groups the exported parts together.
 6. **Chapter-list handling:** duplicate chapters from several scanlators, decimal chapter numbers, sort order.
-7. **Settings persistence:** Suwayomi already stores repositories and installed extensions on disk, so some persistence is unavoidable. Proposed: also remember the last Kindle preset and the output folder, nothing else. Not yet confirmed.
-8. **Output location and filenames:** default folder, ask-every-time vs remembered, final naming convention.
+7. **Settings persistence:** Suwayomi already stores repositories and installed extensions on disk, so some persistence is unavoidable. Proposed: also remember the last Kindle preset and the output folder, nothing else. Not yet confirmed. Since 2026-11-27 Settings also holds "Pages shown" and "Page order", so those two are remembered as well.
+8. **Output location and filenames:** for Kindle exports: default folder, ask-every-time vs remembered, final naming convention. Downloads are settled: `~/Documents/Shiori/<manga title>/`, no folder picker (2026-11-27).
+9. **Downloads and reader details (opened 2026-11-27):** the file layout inside a manga's folder, the wording on Linux (the mockups say "this Mac"), what "Remove from this Mac" asks before deleting, and the reader's light theme (the mockup is dark only).
 
 ### UI states still to design
 
@@ -231,7 +254,9 @@ The mockups show one happy-path state. These are not designed yet:
 - The "Select range…" interaction.
 - The USB option when Calibre is not installed.
 
-These are future design questions, not permission to expand the product beyond the simple export workflow.
+The Reader, the Downloads shelf, "Save to this Mac" and the grouped Settings dialog were designed on 2026-11-27 (mockups in `design/mockups/reader-downloads/`).
+
+These are future design questions, not permission to expand the product beyond browsing, reading, downloading and exporting.
 
 ## 10. References
 
