@@ -33,7 +33,7 @@ class GroupedExportPaneTest {
             outputDirectory = "~/Downloads/Shiori",
             kindleDeviceStatus = KindleDeviceStatus.Connected(KindleDevice.MassStorage("Demo Kindle", Path.of("/demo"))),
         )
-        val scene = ImageComposeScene(width = 320, height = 840, density = Density(1f)) {
+        val scene = ImageComposeScene(width = 320, height = 938, density = Density(1f)) {
             ShioriTheme(darkTheme = false) {
                 GroupedExportPane(state, events::add, Modifier.fillMaxSize().background(LocalShioriPalette.current.bg))
             }
@@ -48,18 +48,18 @@ class GroupedExportPaneTest {
         try {
             scene.render(0L).close()
             val before = snapshot(500_000_000L)
-            scene.sendPointerEvent(PointerEventType.Scroll, Offset(160f, 695f), scrollDelta = Offset(0f, 6f))
+            scene.sendPointerEvent(PointerEventType.Scroll, Offset(160f, 793f), scrollDelta = Offset(0f, 6f))
             repeat(30) { scene.render(520_000_000L + it * 16_666_667L).close() }
             val after = snapshot(1_100_000_000L)
-            assertTrue((0 until 600).all { y -> (0 until 320).all { x -> before.getRGB(x, y) == after.getRGB(x, y) } }, "Device, Delivery, Pages, Book and Save to must not scroll with Files")
-            assertTrue((650 until 740).any { y -> (20 until 300).any { x -> before.getRGB(x, y) != after.getRGB(x, y) } }, "File rows must scroll")
+            assertTrue((0 until 698).all { y -> (0 until 320).all { x -> before.getRGB(x, y) == after.getRGB(x, y) } }, "Device, Delivery, Pages, Book, Save to and After export must not scroll with Files")
+            assertTrue((748 until 838).any { y -> (20 until 300).any { x -> before.getRGB(x, y) != after.getRGB(x, y) } }, "File rows must scroll")
             click(160f, 474f)
             click(274f, 330f)
             click(274f, 382f)
             click(260f, 565f)
             click(236f, 192f)
-            click(80f, 798f)
-            click(240f, 798f)
+            click(80f, 896f)
+            click(240f, 896f)
             assertTrue(WorkbenchEvent.OpenExportAppearance in events)
             assertTrue(WorkbenchEvent.SetCropPageMargins(false) in events)
             assertTrue(WorkbenchEvent.SetChaptersPerFile(2) in events)
