@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader in its own window</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFCAD4}a:hover{color:#FFF1F5}
+::selection{background:#B4436A;color:#FFF1F5}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 820px; overflow: hidden; box-sizing: border-box; background: radial-gradient(900px 600px at 0 0, rgba(180,67,106,0.16), rgba(180,67,106,0) 70%), #160E11; color: #FFF1F5; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+  <div style="display: flex; flex-direction: column; height: 820px">
+    <header style="display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 14px 0 16px">
+      <div aria-hidden="true" style="display: flex; gap: 8px; margin-right: 8px">
+        <span style="width: 12px; height: 12px; border-radius: 6px; background: #4A3A40"></span>
+        <span style="width: 12px; height: 12px; border-radius: 6px; background: #4A3A40"></span>
+        <span style="width: 12px; height: 12px; border-radius: 6px; background: #4A3A40"></span>
+      </div>
+      <img src="/_blob/03d176fbeca2947b3940fa2717ee4325" alt="" style="width: 24px; height: 24px; display: block">
+      <span style="font-weight: 700; font-size: 14px">Shiori</span>
+      <span style="flex: 1"></span>
+      <label for="d-search" style="flex: 0 1 380px; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 14px; border-radius: 999px; background: #21161A; box-shadow: inset 0 0 0 1px #33232A">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#C9AEB6" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <input id="d-search" type="search" placeholder="Search manga" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; color: #FFF1F5">
+      </label>
+      <span style="flex: 1"></span>
+      <span style="width: 84px"></span>
+    </header>
+
+    <div style="flex: 1; display: flex; gap: 12px; padding: 0 12px 12px; min-height: 0">
+      <nav aria-label="Sources" style="flex: 0 0 232px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 20px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 10px">
+          <span style="font-size: 13px; font-weight: 600">Sources</span>
+          <span style="font-size: 12px; color: #B39AA2">3</span>
+        </div>
+        <a href="#" aria-current="page" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; background: #B4436A; color: #FFF1F5; font-weight: 600; text-decoration: none">
+          <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: rgba(255,241,245,0.22); color: #FFF1F5; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">M</span>
+          <span style="flex: 1; color: #FFF1F5">MangaDex</span><span style="font-size: 11px; font-weight: 600; color: #FFF1F5">EN</span>
+        </a>
+        <a href="#" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; color: #FFF1F5; font-weight: 500; text-decoration: none">
+          <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #3A2529; color: #FCD5CE; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">F</span>
+          <span style="flex: 1; color: #FFF1F5">MangaFox</span><span style="font-size: 11px; font-weight: 600; color: #B39AA2">EN</span>
+        </a>
+        <a href="#" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 12px; color: #FFF1F5; font-weight: 500; text-decoration: none">
+          <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #33262B; color: #EADBDD; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">W</span>
+          <span style="flex: 1; color: #FFF1F5">Weeb Central</span><span style="font-size: 11px; font-weight: 600; color: #B39AA2">EN</span>
+        </a>
+      </nav>
+
+      <main style="flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 20px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025; overflow: hidden">
+        <section style="display: flex; gap: 20px; padding: 24px 24px 20px">
+          <img src="/_blob/a91b95b24e81756cf9df6ca247d3a62a" alt="" style="width: 88px; height: 124px; object-fit: cover; border-radius: 14px">
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 4px">
+            <h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2">Harbor of Paper Lanterns</h1>
+            <div style="display: flex; gap: 8px; font-size: 13px; color: #C9AEB6">
+              <span>Aki Mori</span><span aria-hidden="true">·</span><span>MangaDex</span><span aria-hidden="true">·</span><span>42 chapters</span>
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 6px">
+              <button type="button" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #B4436A; color: #FFF1F5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.5-4.5-2-8-2v14c3.500 0 6 .5 8 2 2-1.5 4.500-2 8-2V4c-3.500 0-6 .5-8 2zM12 6v14"></path></svg>
+                Read from chapter 1
+              </button>
+              <button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; box-shadow: inset 0 0 0 1px #3A2830; color: #FFF1F5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Download selected</button>
+            </div>
+          </div>
+        </section>
+
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid #2E2025; border-bottom: 1px solid #2E2025">
+          <span><strong style="font-weight: 700; font-variant-numeric: tabular-nums">30</strong> <span style="color: #C9AEB6">of 42 selected</span></span>
+        </div>
+
+        <ul aria-label="Chapters" style="list-style: none; margin: 0; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 2px">
+          <sc-for list="{{chapters}}" as="c" hint-placeholder-count="9">
+            <li style="display: flex; align-items: center; gap: 14px; height: 46px; padding: 0 28px 0 14px; border-radius: 12px; background: {{c.bg}}">
+              <input type="checkbox" aria-label="{{c.title}}" defaultChecked="{{c.sel}}" style="width: 18px; height: 18px; margin: 0; accent-color: #B4436A">
+              <span style="width: 34px; font-size: 13px; color: #B39AA2; font-variant-numeric: tabular-nums">{{c.num}}</span>
+              <span style="flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.title}}</span>
+              <sc-if value="{{c.saved}}" hint-placeholder-val="{{ false }}">
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #FFCAD4">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+                  On this Mac
+                </span>
+              </sc-if>
+              <sc-if value="{{c.hover}}" hint-placeholder-val="{{ false }}">
+                <span style="display: flex; align-items: center; gap: 6px">
+                  <button type="button" style="height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: #B4436A; color: #FFF1F5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Read</button>
+                  <button type="button" aria-label="Download chapter" style="width: 32px; height: 32px; border: 0; border-radius: 9px; background: #160E11; color: #FFF1F5; display: flex; align-items: center; justify-content: center; cursor: pointer">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+                  </button>
+                </span>
+              </sc-if>
+            </li>
+          </sc-for>
+        </ul>
+      </main>
+
+      <div aria-hidden="true" style="flex: 0 0 320px"></div>
+    </div>
+  </div>
+
+  <section aria-label="Reader window" style="position: absolute; left: 708px; top: 46px; width: 548px; height: 744px; display: flex; flex-direction: column; border-radius: 14px; background: radial-gradient(520px 300px at 50% 0, rgba(180,67,106,0.14), rgba(180,67,106,0) 70%), #130B0E; box-shadow: 0 0 0 1px #3A2830, 0 36px 90px rgba(0,0,0,0.75); overflow: hidden">
+    <div style="position: relative; display: flex; align-items: center; height: 48px; padding: 0 10px 0 16px">
+      <div aria-hidden="true" style="display: flex; gap: 8px">
+        <span style="width: 12px; height: 12px; border-radius: 6px; background: #EC6A5E"></span>
+        <span style="width: 12px; height: 12px; border-radius: 6px; background: #F4BF4F"></span>
+        <span style="width: 12px; height: 12px; border-radius: 6px; background: #61C554"></span>
+      </div>
+      <span style="flex: 1"></span>
+      <button type="button" style="display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px 0 14px; border: 0; border-radius: 17px; background: #21161A; box-shadow: inset 0 0 0 1px #33232A; color: #FFF1F5; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">
+        <span style="color: #B39AA2; font-variant-numeric: tabular-nums">027</span>
+        The Ferryman’s Debt
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFCAD4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+      </button>
+      <span style="flex: 1"></span>
+      <button type="button" aria-label="Fill the screen" style="width: 34px; height: 34px; border: 0; border-radius: 10px; background: transparent; color: #E2CCD3; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"></path></svg>
+      </button>
+    </div>
+
+    <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 18px 0 16px">
+      <div role="img" aria-label="Manga page 12" style="width: 410px; height: 584px; box-sizing: border-box; padding: 14px; background: #FBF7F4; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255,241,245,0.06), 0 18px 50px rgba(0,0,0,0.6); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); gap: 7px">
+        <div style="grid-area: 1 / 1 / 4 / 5; position: relative; border: 2.5px solid #1D1418; background: #D9CFCB">
+          <div style="position: absolute; right: 12px; top: 12px; width: 88px; height: 54px; border-radius: 50%; border: 2px solid #1D1418; background: #FFFFFF"></div>
+        </div>
+        <div style="grid-area: 1 / 5 / 3 / 7; border: 2.5px solid #1D1418; background: #2A2024"></div>
+        <div style="grid-area: 3 / 5 / 4 / 7; border: 2.5px solid #1D1418; background: #EFE8E4"></div>
+        <div style="grid-area: 4 / 1 / 6 / 3; border: 2.5px solid #1D1418; background: #EFE8E4"></div>
+        <div style="grid-area: 4 / 3 / 6 / 7; position: relative; border: 2.5px solid #1D1418; background: #C4B9B5">
+          <div style="position: absolute; left: 14px; bottom: 12px; width: 76px; height: 46px; border-radius: 50%; border: 2px solid #1D1418; background: #FFFFFF"></div>
+        </div>
+        <div style="grid-area: 6 / 1 / 9 / 7; position: relative; border: 2.5px solid #1D1418; background: #E4DAD6">
+          <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 42%; background: #2A2024"></div>
+          <div style="position: absolute; right: 22px; top: 16px; width: 104px; height: 60px; border-radius: 50%; border: 2px solid #1D1418; background: #FFFFFF"></div>
+        </div>
+      </div>
+      <div role="toolbar" aria-label="Pages" style="display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px; border-radius: 24px; background: #21161A; box-shadow: inset 0 0 0 1px #3A2830, 0 10px 28px rgba(0,0,0,0.45)">
+        <button type="button" aria-label="Next page" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: transparent; color: #FFF1F5; display: flex; align-items: center; justify-content: center; cursor: pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+        </button>
+        <div aria-hidden="true" style="position: relative; width: 200px; height: 4px; margin: 0 6px; border-radius: 2px; background: #3A2830">
+          <div style="position: absolute; right: 0; top: 0; bottom: 0; width: 52%; border-radius: 2px; background: #B4436A"></div>
+          <div style="position: absolute; right: 52%; top: -6px; width: 16px; height: 16px; margin-right: -8px; border-radius: 8px; background: #FFF1F5; box-shadow: 0 2px 6px rgba(0,0,0,0.5)"></div>
+        </div>
+        <span style="min-width: 56px; text-align: center; font-size: 13px; color: #C9AEB6; font-variant-numeric: tabular-nums"><strong style="color: #FFF1F5; font-weight: 600">12</strong> / 23</span>
+        <button type="button" aria-label="Previous page" style="width: 36px; height: 36px; border: 0; border-radius: 18px; background: transparent; color: #FFF1F5; display: flex; align-items: center; justify-content: center; cursor: pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+renderVals() {
+const rows = [[23,'A Borrowed Oar'],[24,'Low Tide Market'],[25,'The Lamp Maker'],[26,'Bells Under Water'],[27,'The Ferryman’s Debt'],[28,'Kites over the Breakwater'],[29,'Ink Rain'],[30,'Last Lantern Festival'],[31,'Fog Season'],[32,'Harbor Lights']];
+const chapters = rows.map(function (r) {
+const sel = r[0] <= 30;
+const hover = r[0] === 28;
+return { num: String(r[0]).padStart(3, '0'), title: r[1], sel: sel, hover: hover, saved: r[0] <= 27, bg: hover ? '#2B1D23' : (sel ? '#3A1F2A' : 'transparent') };
+});
+return { chapters: chapters };
+}
+}
+</script>
+</body>
+</html>
