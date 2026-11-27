@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import shiori.app.DownloadsController
 import shiori.app.ExportJobManager
+import shiori.app.library.DownloadLibrary
+import shiori.app.ui.reader.ReaderSource
 import shiori.app.device.KindleDevice
 import shiori.app.device.HeldMtpSession
 import shiori.app.device.KindleDeviceStatus
@@ -50,6 +53,8 @@ import kotlin.random.Random
 
 class FakeWorkbenchStateHolder(
     private val engine: FakeMangaSourceEngine = FakeMangaSourceEngine(),
+    /** The demo saves its placeholder pages to a throwaway folder, never to the real library. */
+    library: DownloadLibrary = DownloadLibrary(java.nio.file.Files.createTempDirectory("shiori-demo-library")),
 ) : shiori.app.WorkbenchController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val demoExporter = object : Exporter {
@@ -84,7 +89,6 @@ class FakeWorkbenchStateHolder(
             return ExportResult(written.map(ExportedFile::path), writtenFiles = written)
         }
     }
-    private val exportJobManager = ExportJobManager(scope, demoExporter)
     private val initialSources = engine.sources()
     private val initialRepositories = initialSources.map { source ->
         RepositoryItem(
@@ -115,7 +119,23 @@ class FakeWorkbenchStateHolder(
     )
     private val demoCoverBitmaps = ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
-    private val appearanceController = shiori.app.ExportAppearanceController(scope, _state, engine, ::demoCoverBytes)
+    private val appearanceController: shiori.app.ExportAppearanceController = shiori.app.ExportAppearanceController(scope, _state, engine, ::demoCoverBytes)
+    private val downloadsController: DownloadsController = DownloadsController(
+        scope = scope,
+        state = _state,
+        engine = engine,
+        library = library,
+        onOpenManga = {
+            appearanceController.close()
+            _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
+            searchJob?.cancel()
+            requestJob?.cancel()
+        },
+        openFolders = false,
+        demoPage = ::demoCoverBytes,
+    )
+    override val readerSource: ReaderSource? get() = downloadsController.readerSource
+    private val exportJobManager = ExportJobManager(scope, downloadsController.libraryAware(demoExporter))
 
     private var requestJob: Job? = null
     private var searchJob: Job? = null
@@ -237,7 +257,8 @@ class FakeWorkbenchStateHolder(
             }
             is WorkbenchEvent.ShowExportJobInFolder -> Unit
             WorkbenchEvent.RequestWindowClose -> {
-                val active = exportJobManager.jobs.value.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
+                val active = downloadsController.hasActiveDownloads ||
+                    exportJobManager.jobs.value.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
                 _state.update { it.copy(showCloseWithExportsWarning = active, closeWindowRequested = !active) }
             }
             WorkbenchEvent.KeepExportsRunning -> _state.update { it.copy(showCloseWithExportsWarning = false) }
@@ -245,6 +266,7 @@ class FakeWorkbenchStateHolder(
                 _state.update { it.copy(showCloseWithExportsWarning = false) }
                 closeAfterExportsJob = scope.launch {
                     exportJobManager.cancelAllAndJoin()
+                    downloadsController.cancelAllAndJoin()
                     _state.update { it.copy(closeWindowRequested = true) }
                 }
             }
@@ -254,7 +276,12 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
-            is WorkbenchEvent.SetSection -> _state.update { it.copy(section = event.section) }
+            is WorkbenchEvent.SetSection, is WorkbenchEvent.SetRightPaneMode, WorkbenchEvent.DownloadSelectedChapters,
+            is WorkbenchEvent.CancelDownload, is WorkbenchEvent.DismissDownload, is WorkbenchEvent.OpenReader,
+            WorkbenchEvent.CloseReader, is WorkbenchEvent.SelectShelfManga, is WorkbenchEvent.OpenSavedManga,
+            WorkbenchEvent.CloseSavedManga, is WorkbenchEvent.RemoveSavedManga, is WorkbenchEvent.DownloadMissingChapters,
+            is WorkbenchEvent.ShowMangaFolder -> downloadsController.handle(event)
+            is WorkbenchEvent.SetKeepChaptersAfterExport -> _state.update { it.copy(keepChaptersAfterExport = event.enabled) }
             is WorkbenchEvent.SetReaderTwoPages -> _state.update { it.copy(readerTwoPages = event.enabled) }
             is WorkbenchEvent.SetReaderRightToLeft -> _state.update { it.copy(readerRightToLeft = event.enabled) }
             WorkbenchEvent.ShowDownloadsFolder -> Unit
@@ -267,6 +294,7 @@ class FakeWorkbenchStateHolder(
         searchJob?.cancel()
         exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
             .forEach { exportJobManager.cancel(it.id) }
+        downloadsController.close()
         closeAfterExportsJob?.cancel()
         demoKindleCopyJobs.values.forEach(Job::cancel)
         demoKindleCopyJobs.clear()
@@ -384,6 +412,7 @@ class FakeWorkbenchStateHolder(
             val chapters = engine.chapters(mangaId)
             _state.update {
                 it.copy(
+                    openedSavedMangaId = null,
                     selectedManga = manga,
                     chapters = chapters,
                     chapterRevision = it.chapterRevision + 1,

@@ -17,6 +17,8 @@ import shiori.app.ui.LocalAppWindow
 import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
+import shiori.app.ui.reader.ReaderSettings
+import shiori.app.ui.reader.ReaderWindow
 import shiori.app.ui.registerInterFonts
 import java.awt.Dimension
 import java.awt.EventQueue
@@ -78,6 +80,17 @@ fun main(args: Array<String>) {
             CompositionLocalProvider(LocalAppWindow provides window.takeIf { MacWindowAppearance.windowButtonsInsetDp > 0 }) {
                 WorkbenchScreen(state = state, onEvent = stateHolder::onEvent)
             }
+        }
+        val readerRequest = state.reader
+        val readerSource = stateHolder.readerSource
+        if (readerRequest != null && readerSource != null) {
+            ReaderWindow(
+                source = readerSource,
+                initialChapterId = readerRequest.chapterId,
+                settings = ReaderSettings(twoPages = state.readerTwoPages, rightToLeft = state.readerRightToLeft),
+                darkTheme = dark,
+                onClose = { stateHolder.onEvent(WorkbenchEvent.CloseReader) },
+            )
         }
     }
 }

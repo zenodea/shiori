@@ -2,6 +2,8 @@ package shiori.app.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import shiori.app.device.KindleDeviceStatus
+import shiori.app.library.DownloadJob
+import shiori.app.library.LibraryState
 import shiori.core.Chapter
 import shiori.core.ExportAppearance
 import shiori.app.CoverPreviewSource
@@ -34,6 +36,15 @@ enum class AppSection {
     BROWSE,
     DOWNLOADS,
 }
+
+/** What the right pane does with the selected chapters. */
+enum class RightPaneMode {
+    EXPORT,
+    SAVE,
+}
+
+/** The reader window is open on this chapter of this manga. */
+data class ReaderRequest(val mangaId: String, val chapterId: String)
 
 enum class ExtensionStatus {
     AVAILABLE,
@@ -176,6 +187,16 @@ data class WorkbenchUiState(
     val readerTwoPages: Boolean = false,
     val readerRightToLeft: Boolean = true,
     val downloadsDirectory: String = "~/Documents/Shiori",
+    val library: LibraryState = LibraryState(),
+    val downloadJobs: List<DownloadJob> = emptyList(),
+    /** Saved chapters of [selectedManga]. */
+    val savedChapterIds: Set<String> = emptySet(),
+    val rightPaneMode: RightPaneMode = RightPaneMode.EXPORT,
+    val keepChaptersAfterExport: Boolean = true,
+    val shelfSelectedMangaId: String? = null,
+    /** Set while [selectedManga] and [chapters] hold a manga opened from the Downloads shelf. */
+    val openedSavedMangaId: String? = null,
+    val reader: ReaderRequest? = null,
 )
 
 sealed interface WorkbenchEvent {
@@ -257,4 +278,21 @@ sealed interface WorkbenchEvent {
     data class SetReaderTwoPages(val enabled: Boolean) : WorkbenchEvent
     data class SetReaderRightToLeft(val enabled: Boolean) : WorkbenchEvent
     data object ShowDownloadsFolder : WorkbenchEvent
+    data class SetRightPaneMode(val mode: RightPaneMode) : WorkbenchEvent
+    /** Saves the selected chapters of the open manga to the library. */
+    data object DownloadSelectedChapters : WorkbenchEvent
+    data class CancelDownload(val jobId: String) : WorkbenchEvent
+    data class DismissDownload(val jobId: String) : WorkbenchEvent
+    /** Opens the reader window. A null [chapterId] starts at the first chapter. */
+    data class OpenReader(val mangaId: String, val chapterId: String? = null) : WorkbenchEvent
+    data object CloseReader : WorkbenchEvent
+    data class SelectShelfManga(val mangaId: String?) : WorkbenchEvent
+    /** Loads a saved manga and its saved chapters into selectedManga/chapters, all selected. Works offline. */
+    data class OpenSavedManga(val mangaId: String) : WorkbenchEvent
+    data object CloseSavedManga : WorkbenchEvent
+    data class RemoveSavedManga(val mangaId: String) : WorkbenchEvent
+    data class DownloadMissingChapters(val mangaId: String) : WorkbenchEvent
+    /** Shows the manga's folder in the file manager. Null means the open manga. */
+    data class ShowMangaFolder(val mangaId: String? = null) : WorkbenchEvent
+    data class SetKeepChaptersAfterExport(val enabled: Boolean) : WorkbenchEvent
 }

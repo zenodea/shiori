@@ -21,7 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
+import shiori.app.library.sanitiseFileName
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -36,6 +39,117 @@ import androidx.compose.ui.unit.dp
 import shiori.core.Chapter
 import shiori.core.ExportPlan
 import shiori.core.ExportRoute
+
+/**
+ * The right pane: "Export to Kindle | Save to <device>" on top, then the export controls or the
+ * download summary. A manga opened from the Downloads shelf is already saved, so it gets the
+ * export controls alone.
+ */
+@Composable
+internal fun WorkbenchRightPane(
+    state: WorkbenchUiState,
+    onEvent: (WorkbenchEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    kindlePickerInitiallyExpanded: Boolean = false,
+) {
+    val palette = LocalShioriPalette.current
+    val exportOnly = state.openedSavedMangaId != null
+    val mode = if (exportOnly) RightPaneMode.EXPORT else state.rightPaneMode
+    Column(modifier) {
+        if (!exportOnly) {
+            SegmentedTrack(
+                selectedIndex = if (mode == RightPaneMode.EXPORT) 0 else 1,
+                optionCount = 2,
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp),
+                trackColor = palette.surface,
+                height = 44.dp,
+            ) {
+                SegmentedOption("Export to Kindle", mode == RightPaneMode.EXPORT, { onEvent(WorkbenchEvent.SetRightPaneMode(RightPaneMode.EXPORT)) }, Modifier.weight(1f))
+                SegmentedOption("Save to $thisDeviceName", mode == RightPaneMode.SAVE, { onEvent(WorkbenchEvent.SetRightPaneMode(RightPaneMode.SAVE)) }, Modifier.weight(1f))
+            }
+        }
+        if (mode == RightPaneMode.SAVE) SaveToDevicePane(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+        else GroupedExportPane(state, onEvent, Modifier.weight(1f).fillMaxWidth(), kindlePickerInitiallyExpanded)
+    }
+}
+
+/** SAVE mode: where the selected chapters go, how many are already there, and the Download button. */
+@Composable
+private fun SaveToDevicePane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalShioriPalette.current
+    val manga = state.selectedManga
+    val selectedCount = state.selectedChapterIds.size
+    val alreadySaved = state.selectedChapterIds.count { it in state.savedChapterIds }
+    val toDownload = selectedCount - alreadySaved
+    val savedFolder = manga?.let { open -> state.library.manga.firstOrNull { it.manga.id == open.id } }?.folder?.takeUnless { state.isFakeMode }
+    val path = when {
+        savedFolder != null -> displayOutputPath(savedFolder.toString())
+        manga != null -> "${state.downloadsDirectory.trimEnd('/')}/${sanitiseFileName(manga.title)}"
+        else -> state.downloadsDirectory
+    }
+    val pink = if (palette.isDark) palette.pillTintText else palette.accent
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                WText("Download", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.text)
+                WText("$selectedCount ${if (selectedCount == 1) "chapter" else "chapters"} selected", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted)
+            }
+            ExportSection("Saved in") {
+                ExportControlCard {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ShioriIcon(ShioriIcons.Folder, size = 16.dp, tint = palette.textMuted)
+                        // The path wraps onto more lines; it is never cut.
+                        SelectionContainer(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            WText(path, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = palette.text2)
+                        }
+                        Box(
+                            Modifier.heightIn(min = 44.dp).widthIn(min = 52.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { onEvent(WorkbenchEvent.ShowMangaFolder(manga?.id)) }
+                                .semantics { contentDescription = "Show folder $path" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WText("Show", style = MaterialTheme.typography.labelLarge, color = pink)
+                        }
+                    }
+                }
+            }
+            ExportSection("Chapters") {
+                ExportControlCard(radius = 16.dp) {
+                    Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SaveCountRow(ShioriIcons.Check, pink, "Already on $thisDeviceName", alreadySaved)
+                        SaveCountRow(ShioriIcons.Download, palette.textMuted, "To download", toDownload)
+                    }
+                }
+            }
+            PrimaryButton(
+                "Download $toDownload ${if (toDownload == 1) "chapter" else "chapters"}",
+                { onEvent(WorkbenchEvent.DownloadSelectedChapters) },
+                Modifier.fillMaxWidth(),
+                enabled = manga != null && toDownload > 0,
+                height = 50.dp,
+            )
+        }
+        VerticalOverflowFades(scroll.canScrollBackward, scroll.canScrollForward, palette.bg, Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun SaveCountRow(icon: ImageVector, iconTint: Color, label: String, count: Int) {
+    val palette = LocalShioriPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(palette.raised).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ShioriIcon(icon, size = 14.dp, tint = iconTint)
+        WText(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        WText(count.toString(), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted)
+    }
+}
 
 /** Layout A: surface controls on a transparent pane, with a flexible file list. */
 @Composable
@@ -69,7 +183,8 @@ internal fun GroupedExportPane(
         val helpHeight = if (help == null) 0.dp else with(density) {
             measurer.measure(help, smallText, constraints = Constraints(maxWidth = (maxWidth - 24.dp).roundToPx())).size.height.toDp() + 8.dp
         }
-        val minimumHeight = 820.dp + (pathHeight + 12.dp - 46.dp).coerceAtLeast(0.dp) + helpHeight
+        // 98dp is the "After export" section: label, 52dp row and the gap above it.
+        val minimumHeight = 918.dp + (pathHeight + 12.dp - 46.dp).coerceAtLeast(0.dp) + helpHeight
         val contentHeight = maxHeight.coerceAtLeast(minimumHeight)
         val paneScroll = rememberScrollState()
         Box(Modifier.fillMaxSize()) {
@@ -139,6 +254,14 @@ internal fun GroupedExportPane(
                                 ) {
                                     WText("Choose…", style = MaterialTheme.typography.labelLarge, color = if (palette.isDark) palette.pillTintText else palette.accent)
                                 }
+                            }
+                        }
+                    }
+                    ExportSection("After export") {
+                        ExportControlCard {
+                            Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                WText("Keep chapters on $thisDeviceName", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                ToggleSwitch(state.keepChaptersAfterExport, "Keep chapters on $thisDeviceName") { onEvent(WorkbenchEvent.SetKeepChaptersAfterExport(it)) }
                             }
                         }
                     }

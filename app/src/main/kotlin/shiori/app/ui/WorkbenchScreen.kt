@@ -172,7 +172,9 @@ fun WorkbenchScreen(
                 .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         ) {
             TopBar(state, onEvent)
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (state.section == AppSection.DOWNLOADS) {
+                DownloadsSection(state, onEvent, Modifier.weight(1f).fillMaxWidth())
+            } else BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (maxWidth >= 1100.dp) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -938,6 +940,7 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
     val manga = state.selectedManga ?: return
     val palette = LocalShioriPalette.current
     val sourceName = state.sources.firstOrNull { it.id == manga.sourceId }?.name ?: "Unknown source"
+    val savedCount = state.chapters.count { it.id in state.savedChapterIds }
     val orderedChapters = remember(state.chapters, state.sortAscending) {
         state.chapters.sortedWith(
             if (state.sortAscending) compareBy<Chapter> { it.number } else compareByDescending<Chapter> { it.number },
@@ -974,6 +977,10 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
                     WText(sourceName, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
                     WText("·", color = palette.textMuted)
                     WText("${state.chapters.size} chapters", style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                    if (savedCount > 0) {
+                        WText("·", color = palette.textMuted)
+                        WText("$savedCount on $thisDeviceName", style = MaterialTheme.typography.bodySmall, color = if (palette.isDark) palette.pillTintText else palette.accent, maxLines = 1)
+                    }
                 }
                 WText(
                     manga.description ?: "No synopsis available.",
@@ -1029,7 +1036,13 @@ private fun MangaDetailPane(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
             ) {
                 items(orderedChapters, key = Chapter::id) { chapter ->
                     Box(Modifier.fillMaxWidth().revealItem(reveals.chapters, chapter.id, reveals.reducedMotion)) {
-                        ChapterRow(chapter, chapter.id in state.selectedChapterIds) {
+                        ChapterRow(
+                            chapter = chapter,
+                            selected = chapter.id in state.selectedChapterIds,
+                            saved = chapter.id in state.savedChapterIds,
+                            reserveSavedSlot = savedCount > 0,
+                            onRead = { onEvent(WorkbenchEvent.OpenReader(manga.id, chapter.id)) },
+                        ) {
                             onEvent(WorkbenchEvent.ToggleChapter(chapter.id))
                         }
                     }
@@ -1076,16 +1089,27 @@ private fun FlatBackButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChapterRow(chapter: Chapter, selected: Boolean, onToggle: () -> Unit) {
+private fun ChapterRow(
+    chapter: Chapter,
+    selected: Boolean,
+    saved: Boolean,
+    /** Keeps a 32dp column at the right so the checks line up once any chapter of the manga is saved. */
+    reserveSavedSlot: Boolean,
+    onRead: () -> Unit,
+    onToggle: () -> Unit,
+) {
     val palette = LocalShioriPalette.current
+    val interactions = remember { MutableInteractionSource() }
+    val hovered by interactions.collectIsHoveredAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) palette.rowSelected else androidx.compose.ui.graphics.Color.Transparent)
+            .hoverable(interactions)
             .clickable(role = Role.Checkbox, onClick = onToggle)
-            .padding(start = 3.dp, end = 14.dp),
+            .padding(start = 3.dp, end = if (reserveSavedSlot) 8.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
@@ -1107,6 +1131,28 @@ private fun ChapterRow(chapter: Chapter, selected: Boolean, onToggle: () -> Unit
         chapter.scanlator?.let { scanlator ->
             WText(scanlator, modifier = Modifier.widthIn(max = 118.dp), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (hovered) {
+            Box(
+                Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(palette.accent)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(role = Role.Button, onClick = onRead)
+                    .semantics { contentDescription = "Read ${chapter.name}" }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                WText("Read", style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = palette.onAccent, maxLines = 1)
+            }
+        }
+        if (saved) {
+            Box(Modifier.size(32.dp).semantics { contentDescription = "On $thisDeviceName" }, contentAlignment = Alignment.Center) {
+                ShioriIcon(ShioriIcons.Check, size = 14.dp, tint = if (palette.isDark) palette.pillTintText else palette.accent)
+            }
+        } else if (reserveSavedSlot) {
+            Spacer(Modifier.size(32.dp))
+        }
     }
 }
 
@@ -1117,7 +1163,7 @@ private fun ExportPane(
     modifier: Modifier = Modifier,
     kindlePickerInitiallyExpanded: Boolean = false,
 ) {
-    GroupedExportPane(state, onEvent, modifier, kindlePickerInitiallyExpanded)
+    WorkbenchRightPane(state, onEvent, modifier, kindlePickerInitiallyExpanded)
 }
 
 @Composable

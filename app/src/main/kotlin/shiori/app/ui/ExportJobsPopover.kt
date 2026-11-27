@@ -27,11 +27,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import shiori.app.device.KindleDeviceStatus
+import shiori.app.library.DownloadJob
+import shiori.app.library.DownloadStatus
 
 @Composable
 internal fun ExportsControl(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
-    val activeCount = state.exportJobs.count { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
+    val activeCount = state.exportJobs.count { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING } +
+        state.downloadJobs.count { it.isActive }
     Box {
         Surface(Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onEvent(WorkbenchEvent.ToggleExportsPopover) }.semantics { contentDescription = if (activeCount > 0) "Activity, $activeCount running" else "Activity" }, color = if (state.showExportsPopover) palette.raised else Color.Transparent) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -55,14 +58,20 @@ internal fun ExportJobsPanel(state: WorkbenchUiState, onEvent: (WorkbenchEvent) 
     val palette = LocalShioriPalette.current
     val observeSize = LocalPopoverSizeObserver.current
     val jobs = state.exportJobs
+    val downloads = state.downloadJobs
+    val rowCount = jobs.size + downloads.size
     val scroll = rememberLazyListState()
     // Fixed row/footer geometry avoids any first-frame flash from font metrics or scroll measurement.
-    Surface(Modifier.width(348.dp).height((jobs.size.coerceAtLeast(1) * 65 + 60).coerceAtMost(420).dp).onSizeChanged { observeSize("exports", it) }.shadow(24.dp, RoundedCornerShape(16.dp)), shape = RoundedCornerShape(16.dp), color = palette.surface, border = BorderStroke(1.dp, palette.controlBorder)) {
+    Surface(Modifier.width(348.dp).height((rowCount.coerceAtLeast(1) * 65 + 60).coerceAtMost(420).dp).onSizeChanged { observeSize("exports", it) }.shadow(24.dp, RoundedCornerShape(16.dp)), shape = RoundedCornerShape(16.dp), color = palette.surface, border = BorderStroke(1.dp, palette.controlBorder)) {
         Column(Modifier.padding(8.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (jobs.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                if (rowCount == 0) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                     WText("No exports yet", Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium, color = palette.textMuted)
                 } else LazyColumn(state = scroll, modifier = Modifier.fillMaxSize()) {
+                    items(downloads, key = { "download-${it.id}" }) { job ->
+                        DownloadJobRow(job, state, onEvent)
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.divider))
+                    }
                     items(jobs, key = { it.id }) { job ->
                         ExportJobRow(job, state, onEvent)
                         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.divider))
@@ -75,9 +84,50 @@ internal fun ExportJobsPanel(state: WorkbenchUiState, onEvent: (WorkbenchEvent) 
                 Box(Modifier.size(6.dp).clip(CircleShape).background(if (connected != null) palette.accent else palette.textFaint))
                 WText(connected?.let { "${it.device.name} connected" } ?: "No Kindle connected", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val finished = jobs.filter { it.status !in listOf(ExportUiStatus.RUNNING, ExportUiStatus.QUEUED) && state.kindleCopyStates[it.id]?.status != KindleCopyStatus.COPYING }
-                ExportAction("Clear finished", { finished.forEach { onEvent(WorkbenchEvent.DismissExportJob(it.id)) } }, enabled = finished.isNotEmpty())
+                val finishedDownloads = downloads.filterNot { it.isActive }
+                ExportAction("Clear finished", {
+                    finished.forEach { onEvent(WorkbenchEvent.DismissExportJob(it.id)) }
+                    finishedDownloads.forEach { onEvent(WorkbenchEvent.DismissDownload(it.id)) }
+                }, enabled = finished.isNotEmpty() || finishedDownloads.isNotEmpty())
             }
         }
+    }
+}
+
+internal fun downloadRowStatus(job: DownloadJob): String = when (job.status) {
+    DownloadStatus.QUEUED -> "Queued"
+    DownloadStatus.RUNNING -> "Downloading ${(job.chaptersDone + 1).coerceAtMost(job.chapterTotal)} of ${job.chapterTotal}"
+    DownloadStatus.COMPLETE -> "${job.chapterTotal} ${if (job.chapterTotal == 1) "chapter" else "chapters"} saved"
+    DownloadStatus.CANCELLED -> "Download cancelled"
+    DownloadStatus.FAILED -> job.error ?: "Download failed"
+}
+
+/** Share of the job that is on disk, counting the pages of the chapter in progress. */
+internal fun downloadProgress(job: DownloadJob): Float {
+    val currentChapter = if (job.currentPageCount > 0) job.currentPage.toFloat() / job.currentPageCount else 0f
+    return ((job.chaptersDone + currentChapter.coerceIn(0f, 1f)) / job.chapterTotal.coerceAtLeast(1)).coerceIn(0f, 1f)
+}
+
+@Composable
+private fun DownloadJobRow(job: DownloadJob, state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
+    val palette = LocalShioriPalette.current
+    val running = job.status == DownloadStatus.RUNNING
+    val progress = downloadProgress(job)
+    // The cover tile only needs the manga's id, title and cover.
+    val cover = remember(job.manga) { ExportJobUiState(job.id, job.manga.id, job.manga.title, ExportUiStatus.QUEUED, "", coverUrl = job.manga.coverUrl) }
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExportCover(cover, state.remoteImages, onEvent, 34.dp, 48.dp, 6.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            WText(job.manga.title, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val status = downloadRowStatus(job)
+                WText(status, Modifier.weight(1f).semantics { contentDescription = status }, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (running) WText("${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = palette.textMuted)
+            }
+            if (running) ExportProgressBar(progress)
+        }
+        if (job.isActive) ExportAction("×", { onEvent(WorkbenchEvent.CancelDownload(job.id)) }, description = "Cancel download ${job.manga.title}")
+        else ExportAction("×", { onEvent(WorkbenchEvent.DismissDownload(job.id)) }, description = "Dismiss download ${job.manga.title}")
     }
 }
 

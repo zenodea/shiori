@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import shiori.app.device.KindleDeviceTransferCoordinator
+import shiori.app.library.DownloadLibrary
+import shiori.app.ui.reader.ReaderSource
 import shiori.app.ui.BrowseMode
 import shiori.app.ui.ExportJobUiState
 import shiori.app.ui.ExportUiStatus
@@ -66,26 +68,10 @@ class WorkbenchStateHolder internal constructor(
     private val settingsStore: WorkbenchSettingsStore = WorkbenchSettingsStore(),
     private val calibre: CalibreConverter = CalibreConverter(),
     private val imageProcessor: ImageProcessor = ImageProcessor(),
+    library: DownloadLibrary = DownloadLibrary(),
 ) : WorkbenchController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val savedSettings = settingsStore.load()
-    private val exporter: Exporter = KindleExporter(
-        pageProvider = PageProvider { chapter -> engine.pages(chapter.id) },
-        pageFetcher = PageFetcher { page ->
-            try {
-                engine.fetchPageImage(page)
-            } catch (error: EngineException) {
-                throw PageFetchException(
-                    message = error.displayMessage(),
-                    cause = error,
-                    retryAfterMillis = error.retryAfter?.toMillis(),
-                    rateLimited = error.error == EngineError.RateLimited,
-                )
-            }
-        },
-        imageProcessor = imageProcessor,
-        calibre = calibre,
-    )
     private val _state = MutableStateFlow(
         WorkbenchUiState(
             engineState = engine.state.value,
@@ -96,11 +82,47 @@ class WorkbenchStateHolder internal constructor(
             cropPageMargins = savedSettings.cropPageMargins,
             readerTwoPages = savedSettings.readerTwoPages,
             readerRightToLeft = savedSettings.readerRightToLeft,
+            keepChaptersAfterExport = savedSettings.keepChaptersAfterExport,
+            downloadsDirectory = shiori.app.ui.displayOutputPath(library.root.toString()),
         ),
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
+    private val downloadsController: DownloadsController = DownloadsController(
+        scope = scope,
+        state = _state,
+        engine = engine,
+        library = library,
+        onOpenManga = {
+            appearanceController.close()
+            _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
+            searchJob?.cancel()
+            requestJob?.cancel()
+        },
+    )
+    // Saved chapters are read from disk, so they are never downloaded twice.
+    private val libraryEngine: shiori.core.MangaSourceEngine = downloadsController.libraryEngine
+    override val readerSource: ReaderSource? get() = downloadsController.readerSource
+    private val exporter: Exporter = downloadsController.libraryAware(
+        KindleExporter(
+            pageProvider = PageProvider { chapter -> libraryEngine.pages(chapter.id) },
+            pageFetcher = PageFetcher { page ->
+                try {
+                    libraryEngine.fetchPageImage(page)
+                } catch (error: EngineException) {
+                    throw PageFetchException(
+                        message = error.displayMessage(),
+                        cause = error,
+                        retryAfterMillis = error.retryAfter?.toMillis(),
+                        rateLimited = error.error == EngineError.RateLimited,
+                    )
+                }
+            },
+            imageProcessor = imageProcessor,
+            calibre = calibre,
+        ),
+    )
     private val exportJobManager = ExportJobManager(scope, exporter)
-    private val appearanceController = ExportAppearanceController(scope, _state, engine)
+    private val appearanceController: ExportAppearanceController = ExportAppearanceController(scope, _state, libraryEngine)
     private val kindleTransferCoordinator = KindleDeviceTransferCoordinator(
         scope = scope,
         onDeviceStatus = { status -> _state.update { it.copy(kindleDeviceStatus = status) } },
@@ -319,7 +341,12 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
-            is WorkbenchEvent.SetSection -> _state.update { it.copy(section = event.section) }
+            is WorkbenchEvent.SetSection, is WorkbenchEvent.SetRightPaneMode, WorkbenchEvent.DownloadSelectedChapters,
+            is WorkbenchEvent.CancelDownload, is WorkbenchEvent.DismissDownload, is WorkbenchEvent.OpenReader,
+            WorkbenchEvent.CloseReader, is WorkbenchEvent.SelectShelfManga, is WorkbenchEvent.OpenSavedManga,
+            WorkbenchEvent.CloseSavedManga, is WorkbenchEvent.RemoveSavedManga, is WorkbenchEvent.DownloadMissingChapters,
+            is WorkbenchEvent.ShowMangaFolder -> downloadsController.handle(event)
+            is WorkbenchEvent.SetKeepChaptersAfterExport -> updateSettings { copy(keepChaptersAfterExport = event.enabled) }
             is WorkbenchEvent.SetReaderTwoPages -> updateSettings { copy(readerTwoPages = event.enabled) }
             is WorkbenchEvent.SetReaderRightToLeft -> updateSettings { copy(readerRightToLeft = event.enabled) }
             WorkbenchEvent.ShowDownloadsFolder -> showDownloadsFolder()
@@ -334,6 +361,7 @@ class WorkbenchStateHolder internal constructor(
         previewJob?.cancel()
         exportJobManager.jobs.value.filter { it.status == ExportUiStatus.RUNNING || it.status == ExportUiStatus.QUEUED }
             .forEach { exportJobManager.cancel(it.id) }
+        downloadsController.close()
         closeAfterExportsJob?.cancel()
         imageJobs.values.forEach(Job::cancel)
         imageJobs.clear()
@@ -590,10 +618,11 @@ class WorkbenchStateHolder internal constructor(
         requestJob = scope.launch {
             _state.update { it.copy(isLoading = true, isLoadingSource = false, loadingMangaId = mangaId, error = null, errorDetails = null, selectedManga = null, chapters = emptyList()) }
             try {
-                val manga = engine.details(mangaId)
-                val chapters = engine.chapters(mangaId)
+                val manga = libraryEngine.details(mangaId)
+                val chapters = libraryEngine.chapters(mangaId)
                 _state.update {
                     it.copy(
+                        openedSavedMangaId = null,
                         selectedManga = manga,
                         mangaResults = it.mangaResults.map { item -> if (item.id == manga.id) item.copy(author = manga.author) else item },
                         chapters = chapters,
@@ -736,7 +765,7 @@ class WorkbenchStateHolder internal constructor(
         previewJob = scope.launch {
             try {
                 val model = _state.value.kindleModel
-                val allPages = engine.pages(chapter.id).sortedBy(Page::index)
+                val allPages = libraryEngine.pages(chapter.id).sortedBy(Page::index)
                 if (allPages.isEmpty()) throw IllegalStateException("Chapter ${chapter.name} has no pages")
                 _state.update { current ->
                     current.copy(chapters = current.chapters.map { item ->
@@ -744,7 +773,7 @@ class WorkbenchStateHolder internal constructor(
                     })
                 }
                 val processed = allPages.take(PREVIEW_PAGE_LIMIT).map { page ->
-                    val raw = engine.fetchPageImage(page)
+                    val raw = libraryEngine.fetchPageImage(page)
                     withContext(Dispatchers.Default) {
                         imageProcessor.previewPage(raw, model, ImageProcessingOptions(
                             rightToLeft = true,
@@ -837,7 +866,8 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private fun requestWindowClose() {
-        val hasActiveJobs = exportJobManager.jobs.value.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
+        val hasActiveJobs = downloadsController.hasActiveDownloads ||
+            exportJobManager.jobs.value.any { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
         if (hasActiveJobs) _state.update { it.copy(showCloseWithExportsWarning = true) }
         else _state.update { it.copy(closeWindowRequested = true) }
     }
@@ -847,6 +877,7 @@ class WorkbenchStateHolder internal constructor(
         _state.update { it.copy(showCloseWithExportsWarning = false) }
         closeAfterExportsJob = scope.launch {
             exportJobManager.cancelAllAndJoin()
+            downloadsController.cancelAllAndJoin()
             _state.update { it.copy(closeWindowRequested = true) }
         }
     }
@@ -866,7 +897,7 @@ class WorkbenchStateHolder internal constructor(
     }
 
     private fun showDownloadsFolder() {
-        val directory = defaultDownloadsDirectory()
+        val directory = downloadsController.library.root
         scope.launch(Dispatchers.IO) {
             runCatching {
                 Files.createDirectories(directory)
@@ -921,6 +952,7 @@ class WorkbenchStateHolder internal constructor(
                 cropPageMargins = updated.cropPageMargins,
                 readerTwoPages = updated.readerTwoPages,
                 readerRightToLeft = updated.readerRightToLeft,
+                keepChaptersAfterExport = updated.keepChaptersAfterExport,
             ),
         )
     }
