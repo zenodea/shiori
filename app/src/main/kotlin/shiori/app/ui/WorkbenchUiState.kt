@@ -30,6 +30,11 @@ enum class ThemePreference {
     DARK,
 }
 
+enum class AppSection {
+    BROWSE,
+    DOWNLOADS,
+}
+
 enum class ExtensionStatus {
     AVAILABLE,
     INSTALLED,
@@ -166,6 +171,11 @@ data class WorkbenchUiState(
     val calibreHelpText: String? = null,
     val sortAscending: Boolean = true,
     val synopsisExpanded: Boolean = false,
+    val section: AppSection = AppSection.BROWSE,
+    val downloadedMangaCount: Int = 0,
+    val readerTwoPages: Boolean = false,
+    val readerRightToLeft: Boolean = true,
+    val downloadsDirectory: String = "~/Documents/Shiori",
 )
 
 sealed interface WorkbenchEvent {
@@ -243,4 +253,8 @@ sealed interface WorkbenchEvent {
     data class SetThemePreference(val preference: ThemePreference) : WorkbenchEvent
     data object Retry : WorkbenchEvent
     data object ToggleSynopsis : WorkbenchEvent
+    data class SetSection(val section: AppSection) : WorkbenchEvent
+    data class SetReaderTwoPages(val enabled: Boolean) : WorkbenchEvent
+    data class SetReaderRightToLeft(val enabled: Boolean) : WorkbenchEvent
+    data object ShowDownloadsFolder : WorkbenchEvent
 }

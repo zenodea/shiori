@@ -254,6 +254,10 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
+            is WorkbenchEvent.SetSection -> _state.update { it.copy(section = event.section) }
+            is WorkbenchEvent.SetReaderTwoPages -> _state.update { it.copy(readerTwoPages = event.enabled) }
+            is WorkbenchEvent.SetReaderRightToLeft -> _state.update { it.copy(readerRightToLeft = event.enabled) }
+            WorkbenchEvent.ShowDownloadsFolder -> Unit
         }
     }
 

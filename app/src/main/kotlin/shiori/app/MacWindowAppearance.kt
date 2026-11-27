@@ -3,7 +3,7 @@ package shiori.app
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 
-/** Keep the native title bar usable until full-content drag/zoom is verified on a desktop.
+/** macOS window chrome: the app's top bar shares one row with the native window buttons.
  * NSApplication appearance applies only to this process, including its native dialogs.
  */
 internal object MacWindowAppearance {
@@ -15,6 +15,24 @@ internal object MacWindowAppearance {
     private fun objcClass(name: String): Pointer = runtime.getFunction("objc_getClass").invokePointer(arrayOf(name))
     private fun message(receiver: Pointer, name: String, vararg args: Any): Pointer? =
         runtime.getFunction("objc_msgSend").invokePointer(arrayOf(receiver, selector(name), *args))
+
+    /** Width the top bar keeps free at its left for the native window buttons; 0 off macOS. */
+    val windowButtonsInsetDp: Int get() = if (supported && MERGED_TITLE_BAR) 78 else 0
+
+    /** Set to false to go back to the separate native title bar: no merge, no inset, no top-bar dragging. */
+    const val MERGED_TITLE_BAR = true
+
+    /**
+     * Lets the content fill the whole window and hides the title bar's background and text, so
+     * the window buttons sit over the app's top bar. The frame keeps its title for Mission Control.
+     * Does nothing off macOS.
+     */
+    fun mergeTitleBar(window: javax.swing.JFrame) {
+        if (!supported || !MERGED_TITLE_BAR) return
+        window.rootPane.putClientProperty("apple.awt.fullWindowContent", true)
+        window.rootPane.putClientProperty("apple.awt.transparentTitleBar", true)
+        window.rootPane.putClientProperty("apple.awt.windowTitleVisible", false)
+    }
 
     fun apply(dark: Boolean): Result<Unit> = runCatching {
         if (!supported) return@runCatching

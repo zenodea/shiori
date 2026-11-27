@@ -1,6 +1,7 @@
 package shiori.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import shiori.app.fake.FakeWorkbenchStateHolder
+import shiori.app.ui.LocalAppWindow
 import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
@@ -72,7 +74,10 @@ fun main(args: Array<String>) {
                     AwtWindow.getWindows().filterIsInstance<Frame>().lastOrNull()?.minimumSize = Dimension(960, 640)
                 }
             }
-            WorkbenchScreen(state = state, onEvent = stateHolder::onEvent)
+            remember(window) { MacWindowAppearance.mergeTitleBar(window) }
+            CompositionLocalProvider(LocalAppWindow provides window.takeIf { MacWindowAppearance.windowButtonsInsetDp > 0 }) {
+                WorkbenchScreen(state = state, onEvent = stateHolder::onEvent)
+            }
         }
     }
 }

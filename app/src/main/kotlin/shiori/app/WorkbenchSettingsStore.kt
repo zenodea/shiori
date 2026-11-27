@@ -16,12 +16,16 @@ import java.nio.file.StandardCopyOption
 
 internal fun defaultOutputDirectory(): Path = Path.of(System.getProperty("user.home"), "Downloads", "Shiori")
 
+internal fun defaultDownloadsDirectory(): Path = Path.of(System.getProperty("user.home"), "Documents", "Shiori")
+
 internal data class WorkbenchSettings(
     val lastKindleModelId: String = KindlePresets.default.id,
     val lastRoute: ExportRoute = ExportRoute.SEND_TO_KINDLE,
     val chaptersPerFile: Int = 10,
     val outputDirectory: String = defaultOutputDirectory().toString(),
     val cropPageMargins: Boolean = true,
+    val readerTwoPages: Boolean = false,
+    val readerRightToLeft: Boolean = true,
 )
 
 internal class WorkbenchSettingsStore(
@@ -43,6 +47,8 @@ internal class WorkbenchSettingsStore(
                 outputDirectory = fields.string("outputDirectory")?.takeIf(String::isNotBlank)
                     ?: defaultOutputDirectory().toString(),
                 cropPageMargins = fields.bool("cropPageMargins") ?: true,
+                readerTwoPages = fields.bool("readerTwoPages") ?: false,
+                readerRightToLeft = fields.bool("readerRightToLeft") ?: true,
             )
         }.getOrDefault(WorkbenchSettings())
     }
@@ -54,6 +60,8 @@ internal class WorkbenchSettingsStore(
             put("chaptersPerFile", JsonPrimitive(settings.chaptersPerFile.coerceAtLeast(1)))
             put("outputDirectory", JsonPrimitive(settings.outputDirectory))
             put("cropPageMargins", JsonPrimitive(settings.cropPageMargins))
+            put("readerTwoPages", JsonPrimitive(settings.readerTwoPages))
+            put("readerRightToLeft", JsonPrimitive(settings.readerRightToLeft))
         }
         runCatching {
             Files.createDirectories(path.toAbsolutePath().parent)

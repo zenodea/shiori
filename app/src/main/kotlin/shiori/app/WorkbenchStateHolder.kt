@@ -94,6 +94,8 @@ class WorkbenchStateHolder internal constructor(
             chaptersPerFile = savedSettings.chaptersPerFile,
             outputDirectory = savedSettings.outputDirectory,
             cropPageMargins = savedSettings.cropPageMargins,
+            readerTwoPages = savedSettings.readerTwoPages,
+            readerRightToLeft = savedSettings.readerRightToLeft,
         ),
     )
     override val state: StateFlow<WorkbenchUiState> = _state.asStateFlow()
@@ -317,6 +319,10 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.SetThemePreference -> _state.update { it.copy(themePreference = event.preference) }
             WorkbenchEvent.Retry -> retry()
             WorkbenchEvent.ToggleSynopsis -> _state.update { it.copy(synopsisExpanded = !it.synopsisExpanded) }
+            is WorkbenchEvent.SetSection -> _state.update { it.copy(section = event.section) }
+            is WorkbenchEvent.SetReaderTwoPages -> updateSettings { copy(readerTwoPages = event.enabled) }
+            is WorkbenchEvent.SetReaderRightToLeft -> updateSettings { copy(readerRightToLeft = event.enabled) }
+            WorkbenchEvent.ShowDownloadsFolder -> showDownloadsFolder()
         }
     }
 
@@ -859,6 +865,17 @@ class WorkbenchStateHolder internal constructor(
         }.onFailure { error -> _state.update { it.copy(exportError = "Could not open folder: ${error.message}") } }
     }
 
+    private fun showDownloadsFolder() {
+        val directory = defaultDownloadsDirectory()
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                Files.createDirectories(directory)
+                if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(directory.toFile())
+                else ProcessBuilder("xdg-open", directory.toString()).start()
+            }.onFailure { error -> System.err.println("Could not open the downloads folder: ${error.message}") }
+        }
+    }
+
     private fun WorkbenchUiState.withExportJob(job: ExportJobUiState): WorkbenchUiState = copy(
         exportStatus = job.status,
         exportTitle = job.mangaTitle,
@@ -902,6 +919,8 @@ class WorkbenchStateHolder internal constructor(
                 chaptersPerFile = updated.chaptersPerFile,
                 outputDirectory = updated.outputDirectory,
                 cropPageMargins = updated.cropPageMargins,
+                readerTwoPages = updated.readerTwoPages,
+                readerRightToLeft = updated.readerRightToLeft,
             ),
         )
     }

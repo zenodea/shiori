@@ -33,16 +33,17 @@ internal fun ExportsControl(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -
     val palette = LocalShioriPalette.current
     val activeCount = state.exportJobs.count { it.status == ExportUiStatus.QUEUED || it.status == ExportUiStatus.RUNNING }
     Box {
-        Surface(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onEvent(WorkbenchEvent.ToggleExportsPopover) }.semantics { contentDescription = "Exports" }, color = if (state.showExportsPopover) palette.raised else Color.Transparent) {
-            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                WText("Exports", style = MaterialTheme.typography.labelLarge, color = palette.text2)
-                if (activeCount > 0) Box(Modifier.size(18.dp).clip(CircleShape).background(palette.accent), contentAlignment = Alignment.Center) {
-                    WText(activeCount.toString(), style = MaterialTheme.typography.labelSmall, color = palette.onAccent)
+        Surface(Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) { onEvent(WorkbenchEvent.ToggleExportsPopover) }.semantics { contentDescription = if (activeCount > 0) "Activity, $activeCount running" else "Activity" }, color = if (state.showExportsPopover) palette.raised else Color.Transparent) {
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShioriIcon(ShioriIcons.Activity, size = 18.dp, tint = palette.text2)
+                WText("Activity", style = MaterialTheme.typography.labelLarge, color = palette.text2)
+                if (activeCount > 0) Box(Modifier.defaultMinSize(minWidth = 18.dp).height(18.dp).clip(CircleShape).background(palette.accent).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                    WText(activeCount.toString(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = palette.onAccent)
                 }
             }
         }
         if (state.showExportsPopover) {
-            Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, with(LocalDensity.current) { 44.dp.roundToPx() - 1 }), onDismissRequest = { onEvent(WorkbenchEvent.ToggleExportsPopover) }, properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)) {
+            Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, with(LocalDensity.current) { 40.dp.roundToPx() }), onDismissRequest = { onEvent(WorkbenchEvent.ToggleExportsPopover) }, properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)) {
                 ExportJobsPanel(state, onEvent)
             }
         }

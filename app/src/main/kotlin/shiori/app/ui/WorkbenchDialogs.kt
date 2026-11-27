@@ -2,6 +2,7 @@
 
 package shiori.app.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -551,31 +552,166 @@ private fun RunningExportsQuitDialog(onEvent: (WorkbenchEvent) -> Unit) {
 @Composable
 private fun SettingsDialog(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
+    val cardShape = RoundedCornerShape(12.dp)
     WorkbenchDialog(onDismissRequest = { onEvent(WorkbenchEvent.CloseSettings) }, maxWidth = 520.dp) {
-        Surface(shape = RoundedCornerShape(20.dp), color = palette.surface, contentColor = palette.text, shadowElevation = 12.dp) {
-            Column(Modifier.widthIn(min = 420.dp, max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = palette.surface,
+            contentColor = palette.text,
+            border = androidx.compose.foundation.BorderStroke(1.dp, palette.surfaceBorder),
+            shadowElevation = 12.dp,
+        ) {
+            Column(Modifier.widthIn(min = 420.dp, max = 520.dp).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    WText("Settings", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = palette.text)
-                    SmallAction("Close", { onEvent(WorkbenchEvent.CloseSettings) })
+                    WText("Settings", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), color = palette.text)
+                    Box(
+                        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(palette.sunken)
+                            .clickable(role = Role.Button) { onEvent(WorkbenchEvent.CloseSettings) }
+                            .semantics { contentDescription = "Close" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ShioriIcon(ShioriIcons.Close, size = 16.dp, tint = palette.text2)
+                    }
                 }
-                WText("Appearance", style = MaterialTheme.typography.labelLarge, color = palette.text)
-                val preferences = listOf(ThemePreference.SYSTEM, ThemePreference.LIGHT, ThemePreference.DARK)
-                SegmentedTrack(
-                    selectedIndex = preferences.indexOf(state.themePreference).coerceAtLeast(0),
-                    optionCount = preferences.size,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    preferences.forEach { preference ->
-                        SegmentedOption(
-                            text = preference.name.lowercase().replaceFirstChar { it.uppercase() },
-                            selected = state.themePreference == preference,
-                            onClick = { onEvent(WorkbenchEvent.SetThemePreference(preference)) },
-                            modifier = Modifier.weight(1f),
+
+                SettingsGroup("Appearance") {
+                    val preferences = listOf(
+                        Triple(ThemePreference.SYSTEM, "System", ShioriIcons.Monitor),
+                        Triple(ThemePreference.LIGHT, "Light", ShioriIcons.Sun),
+                        Triple(ThemePreference.DARK, "Dark", ShioriIcons.Moon),
+                    )
+                    SegmentedTrack(
+                        selectedIndex = preferences.indexOfFirst { it.first == state.themePreference }.coerceAtLeast(0),
+                        optionCount = preferences.size,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 44.dp,
+                    ) {
+                        preferences.forEach { (preference, label, icon) ->
+                            val selected = state.themePreference == preference
+                            val contentColor by animateColorAsState(
+                                if (selected) palette.onAccent else palette.textMuted,
+                                tween(durationMillis = 200),
+                                label = "appearance-option-color",
+                            )
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp))
+                                    .clickable(role = Role.RadioButton) { onEvent(WorkbenchEvent.SetThemePreference(preference)) }
+                                    .semantics { this.selected = selected },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ShioriIcon(icon, size = 15.dp, tint = contentColor)
+                                WText(label, style = MaterialTheme.typography.titleSmall, color = contentColor, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                SettingsGroup("Reading") {
+                    Column(Modifier.fillMaxWidth().clip(cardShape).background(palette.raised).border(1.dp, palette.surfaceBorder, cardShape)) {
+                        SettingsChoiceRow(
+                            label = "Pages shown",
+                            options = listOf("One page", "Two pages"),
+                            selectedIndex = if (state.readerTwoPages) 1 else 0,
+                            onSelect = { onEvent(WorkbenchEvent.SetReaderTwoPages(it == 1)) },
+                        )
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.surfaceBorder))
+                        SettingsChoiceRow(
+                            label = "Page order",
+                            options = listOf("Right to left", "Left to right"),
+                            selectedIndex = if (state.readerRightToLeft) 0 else 1,
+                            onSelect = { onEvent(WorkbenchEvent.SetReaderRightToLeft(it == 0)) },
                         )
                     }
                 }
-                TextDivider()
-                SecondaryButton("Manage repositories", { onEvent(WorkbenchEvent.OpenRepositoryManager) }, Modifier.fillMaxWidth())
+
+                SettingsGroup("Downloads") {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(cardShape).background(palette.raised).border(1.dp, palette.surfaceBorder, cardShape)
+                            .padding(start = 14.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ShioriIcon(ShioriIcons.Folder, size = 16.dp, tint = palette.textMuted)
+                        WText(state.downloadsDirectory, modifier = Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge, color = palette.text)
+                        Box(
+                            Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) { onEvent(WorkbenchEvent.ShowDownloadsFolder) }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WText("Show", style = MaterialTheme.typography.labelLarge, color = if (palette.isDark) Color(0xFFFFCAD4) else palette.accent)
+                        }
+                    }
+                }
+
+                SettingsGroup("Sources") {
+                    val repositoryCount = state.repositories.size
+                    val sourceCount = state.extensions.count { it.status != ExtensionStatus.AVAILABLE }
+                    Row(
+                        Modifier.fillMaxWidth().height(56.dp).clip(cardShape).background(palette.raised).border(1.dp, palette.surfaceBorder, cardShape)
+                            .clickable(role = Role.Button) { onEvent(WorkbenchEvent.OpenRepositoryManager) }
+                            .padding(start = 14.dp, end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            WText("Repositories and extensions", style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            WText(
+                                "$repositoryCount ${if (repositoryCount == 1) "repository" else "repositories"} · $sourceCount ${if (sourceCount == 1) "source" else "sources"} installed",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = palette.textFaint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ShioriIcon(ShioriIcons.ChevronRight, size = 16.dp, tint = palette.textMuted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WText(title, style = MaterialTheme.typography.labelLarge, color = LocalShioriPalette.current.textMuted)
+        content()
+    }
+}
+
+/** A 52px settings row: label at the left, a two-option segmented switch with a sliding rose thumb at the right. */
+@Composable
+private fun SettingsChoiceRow(label: String, options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    val palette = LocalShioriPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        WText(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = palette.text, maxLines = 1)
+        SegmentedTrack(
+            selectedIndex = selectedIndex,
+            optionCount = options.size,
+            modifier = Modifier.width((options.size * 104 + 10).dp),
+            height = 38.dp,
+        ) {
+            options.forEachIndexed { index, option ->
+                val selected = index == selectedIndex
+                val labelColor by animateColorAsState(
+                    if (selected) palette.onAccent else palette.textMuted,
+                    tween(durationMillis = 200),
+                    label = "settings-option-color",
+                )
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.RadioButton) { onSelect(index) }
+                        .semantics { this.selected = selected },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WText(option, style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
+                }
             }
         }
     }

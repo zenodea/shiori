@@ -3,6 +3,18 @@ package shiori.app.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import shiori.app.MacWindowAppearance
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -157,8 +169,7 @@ fun WorkbenchScreen(
                         radius = size.width * 0.75f,
                     ))
                 }
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         ) {
             TopBar(state, onEvent)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -202,41 +213,134 @@ fun WorkbenchScreen(
     }
 }
 
+/** The app's AWT window, so the top bar can drag it. Null in previews and screenshots. */
+val LocalAppWindow = staticCompositionLocalOf<java.awt.Window?> { null }
+
+/** Drags [window] from the element's empty areas; children that consume the press stay clickable. */
+private fun Modifier.windowDrag(window: java.awt.Window?): Modifier =
+    if (window == null) this else pointerInput(window) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = true)
+            val startPointer = java.awt.MouseInfo.getPointerInfo()?.location ?: return@awaitEachGesture
+            val startWindow = window.location
+            val maximized = (window as? java.awt.Frame)?.let { it.extendedState and java.awt.Frame.MAXIMIZED_BOTH != 0 } == true
+            drag(down.id) { change ->
+                change.consume()
+                val pointer = java.awt.MouseInfo.getPointerInfo()?.location
+                if (pointer != null && !maximized) {
+                    window.setLocation(startWindow.x + pointer.x - startPointer.x, startWindow.y + pointer.y - startPointer.y)
+                }
+            }
+        }
+    }
+
 @Composable
 private fun TopBar(state: WorkbenchUiState, onEvent: (WorkbenchEvent) -> Unit) {
     val palette = LocalShioriPalette.current
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .windowDrag(LocalAppWindow.current)
+            // The native window buttons sit over the bar's left end on macOS.
+            .padding(start = if (MacWindowAppearance.windowButtonsInsetDp > 0) (MacWindowAppearance.windowButtonsInsetDp - 12).dp else 4.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         androidx.compose.foundation.Image(
             painter = rememberShioriIconPainter(),
             contentDescription = "Shiori app icon",
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size(24.dp),
         )
-        WText("Shiori", style = MaterialTheme.typography.titleSmall, color = palette.text)
-        Spacer(Modifier.weight(1f))
-        SearchPill(
-            query = state.searchQuery,
-            isLoading = state.isLoading && !state.isLoadingSource && state.loadingMangaId == null,
-            onQueryChange = { onEvent(WorkbenchEvent.SearchChanged(it)) },
-            onSubmit = { onEvent(WorkbenchEvent.SubmitSearch) },
-            modifier = Modifier.widthIn(min = 220.dp, max = 460.dp).weight(1f),
-        )
-        Spacer(Modifier.weight(1f))
+        WText("Shiori", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = palette.text)
+        SectionSwitch(state.section, state.downloadedMangaCount, { onEvent(WorkbenchEvent.SetSection(it)) }, Modifier.padding(start = 12.dp))
+        // The pill is centred in the free space; the space around it stays empty so it drags the window.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            SearchPill(
+                query = state.searchQuery,
+                isLoading = state.isLoading && !state.isLoadingSource && state.loadingMangaId == null,
+                onQueryChange = { onEvent(WorkbenchEvent.SearchChanged(it)) },
+                onSubmit = { onEvent(WorkbenchEvent.SubmitSearch) },
+                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+            )
+        }
         ExportsControl(state, onEvent)
-        Surface(
+        Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Button) { onEvent(WorkbenchEvent.OpenSettings) }
                 .semantics { contentDescription = "Settings" },
-            color = androidx.compose.ui.graphics.Color.Transparent,
-            contentColor = palette.text2,
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                WText("☷", style = MaterialTheme.typography.titleMedium, color = palette.text2)
+            ShioriIcon(ShioriIcons.Sliders, size = 18.dp, tint = palette.text2)
+        }
+    }
+}
+
+/** "Browse | Downloads <count>": one rose thumb slides under the selected section. */
+@Composable
+private fun SectionSwitch(
+    section: AppSection,
+    downloadedCount: Int,
+    onSelect: (AppSection) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalShioriPalette.current
+    val density = LocalDensity.current
+    val reducedMotion = LocalWorkbenchReveals.current.reducedMotion
+    val trackShape = RoundedCornerShape(12.dp)
+    val sections = AppSection.entries
+    // Options hug their labels, so the thumb follows each option's measured position and width.
+    val bounds = remember { mutableStateMapOf<AppSection, Pair<Int, Int>>() }
+    val selectedBounds = bounds[section]
+    // The thumb snaps to its first measured place, then slides on later changes.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedBounds != null) {
+        if (selectedBounds != null) {
+            withFrameNanos { }
+            settled = true
+        }
+    }
+    val motion = tween<androidx.compose.ui.unit.Dp>(durationMillis = if (reducedMotion || !settled) 0 else 200)
+    val thumbOffset by animateDpAsState(with(density) { (selectedBounds?.first ?: 0).toDp() }, motion, label = "section-thumb-offset")
+    val thumbWidth by animateDpAsState(with(density) { (selectedBounds?.second ?: 0).toDp() }, motion, label = "section-thumb-width")
+    Box(
+        modifier
+            .controlShadow(palette, trackShape)
+            .height(36.dp)
+            .clip(trackShape)
+            .background(palette.surface)
+            .border(1.dp, palette.surfaceBorder, trackShape)
+            .padding(3.dp),
+    ) {
+        if (selectedBounds != null) {
+            Box(Modifier.offset(x = thumbOffset).width(thumbWidth).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(palette.accent))
+        }
+        Row(Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            sections.forEach { option ->
+                val selected = option == section
+                val labelColor by animateColorAsState(
+                    if (selected) palette.onAccent else palette.textMuted,
+                    tween(durationMillis = if (reducedMotion) 0 else 200),
+                    label = "section-label-color",
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .onGloballyPositioned { bounds[option] = it.positionInParent().x.toInt() to it.size.width }
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable(role = Role.Tab) { onSelect(option) }
+                        .semantics { this.selected = selected }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WText(if (option == AppSection.BROWSE) "Browse" else "Downloads", style = MaterialTheme.typography.labelLarge, color = labelColor, maxLines = 1)
+                    if (option == AppSection.DOWNLOADS && downloadedCount > 0) {
+                        WText(downloadedCount.toString(), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"), color = labelColor, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -257,7 +361,7 @@ internal fun SearchPill(
     Row(
         modifier = modifier
             .shadow(if (palette.isDark) 5.dp else 3.dp, searchShape, ambientColor = searchShadow, spotColor = searchShadow)
-            .height(44.dp)
+            .height(36.dp)
             .clip(searchShape)
             .background(palette.surface)
             .border(1.dp, palette.surfaceBorder, searchShape)
@@ -297,7 +401,7 @@ internal fun SearchPill(
             },
         )
         if (query.isNotEmpty()) {
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { onQueryChange("") }
+            Box(Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button) { onQueryChange("") }
                 .semantics { contentDescription = "Clear search" }, contentAlignment = Alignment.Center) {
                 WText("×", color = palette.textMuted, style = MaterialTheme.typography.titleMedium)
             }
@@ -493,7 +597,7 @@ internal fun SourceLanguageSelector(
     val fieldInteractions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val fieldShape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = if (expanded && multiple) 0.dp else 10.dp, bottomEnd = if (expanded && multiple) 0.dp else 10.dp)
     val fieldText = if (selected && !expanded) palette.onAccent else palette.text
-    val fieldWidth = 56.dp // Code, chevron/check and compact padding; identical field/menu width.
+    val fieldWidth = 60.dp // Code, chevron/check and compact padding; identical field/menu width.
     Box(
         Modifier.width(fieldWidth).height(44.dp)
             .clip(RoundedCornerShape(10.dp))
@@ -510,12 +614,22 @@ internal fun SourceLanguageSelector(
             border = if (selected && !expanded) null else androidx.compose.foundation.BorderStroke(1.dp, palette.controlBorder),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxSize().padding(start = if (multiple) 10.dp else 8.dp, end = 8.dp),
+                horizontalArrangement = if (multiple) Arrangement.SpaceBetween else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WText(activeSource.compactLanguageCode(), style = MaterialTheme.typography.labelSmall, color = fieldText, maxLines = 1)
-                if (multiple) WText("⌄", style = MaterialTheme.typography.labelSmall, color = fieldText)
+                if (multiple) {
+                    val reducedMotion = rememberReducedMotion()
+                    val chevronTurn by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 200),
+                        label = "language-chevron",
+                    )
+                    val chevron = remember { ShioriIcons.chevronDown(strokeWidth = 2.4f) }
+                    val chevronColor = if (selected && !expanded) palette.onAccent else if (palette.isDark) Color(0xFFFFCAD4) else palette.accent
+                    ShioriIcon(chevron, Modifier.graphicsLayer { rotationZ = chevronTurn }, size = 14.dp, tint = chevronColor)
+                }
             }
         }
         if (expanded && multiple) {
@@ -568,7 +682,7 @@ internal fun SourceLanguageSelector(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (isActive) WText("✓", Modifier.padding(end = 2.dp), style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                                if (isActive) ShioriIcon(remember { ShioriIcons.check(strokeWidth = 3f) }, Modifier.padding(end = 2.dp), size = 13.dp, tint = palette.accent)
                             }
                         }
                         }
