@@ -24,7 +24,7 @@ import shiori.app.ui.LocalAppWindow
 import shiori.app.ui.ThemePreference
 import shiori.app.ui.WorkbenchEvent
 import shiori.app.ui.WorkbenchScreen
-import shiori.app.ui.reader.ReaderContent
+import shiori.app.ui.reader.HostedReader
 import shiori.app.ui.reader.ReaderSettings
 import shiori.app.ui.reader.ReaderWindow
 import shiori.app.ui.reader.rememberReaderState
@@ -116,17 +116,20 @@ fun main(args: Array<String>) {
                     onDispose { hostedReaderKeys = null }
                 }
                 val mergedTitleBar = MacWindowAppearance.windowButtonsInsetDp > 0
-                ReaderContent(
+                HostedReader(
                     state = readerState,
+                    mangaId = readerRequest.mangaId,
+                    savedManga = state.library.manga.firstOrNull { it.manga.id == readerRequest.mangaId },
+                    downloadJobs = state.downloadJobs,
                     darkTheme = dark,
                     fullscreen = fullscreen,
                     onToggleFullscreen = toggleFullscreen,
                     onClose = closeReader,
+                    onEvent = stateHolder::onEvent,
                     // Takes every click, hover and scroll so nothing reaches the workbench underneath.
                     modifier = Modifier.pointerInput(Unit) {},
                     // macOS hides the window buttons in fullscreen, so the gap is only needed in a window.
                     leadingInset = if (mergedTitleBar && !fullscreen) MacWindowAppearance.windowButtonsInsetDp.dp else 0.dp,
-                    hostedTitle = readerSource.mangaTitle,
                     // With the merged title bar the top row is the only place to drag the window from.
                     topRowContainer = { row -> if (mergedTitleBar) WindowDraggableArea { row() } else row() },
                 )

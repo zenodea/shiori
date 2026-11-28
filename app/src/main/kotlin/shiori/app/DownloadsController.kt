@@ -116,6 +116,7 @@ internal class DownloadsController(
             WorkbenchEvent.CloseSavedManga -> state.update { if (it.openedSavedMangaId == null) it else it.withSavedMangaClosed() }
             is WorkbenchEvent.RemoveSavedManga -> removeSavedManga(event.mangaId)
             is WorkbenchEvent.DownloadMissingChapters -> downloadMissing(event.mangaId)
+            is WorkbenchEvent.DownloadChapters -> if (event.chapterIds.isNotEmpty()) downloadMissing(event.mangaId, event.chapterIds.toSet())
             is WorkbenchEvent.ShowMangaFolder -> showFolder(event.mangaId)
             else -> return false
         }
@@ -213,14 +214,16 @@ internal class DownloadsController(
         }
     }
 
-    private fun downloadMissing(mangaId: String) {
+    /** Queues the chapters of a manga that are not saved yet: all of them, or only those in [onlyIds]. */
+    private fun downloadMissing(mangaId: String, onlyIds: Set<String>? = null) {
         scope.launch {
             try {
                 library.awaitLoaded()
                 val manga = library.savedManga(mangaId)?.manga
                     ?: state.value.selectedManga?.takeIf { it.id == mangaId }
                     ?: engine.details(mangaId)
-                downloads.enqueue(manga, engine.chapters(mangaId).sortedWith(readingOrder))
+                val chapters = engine.chapters(mangaId).filter { onlyIds == null || it.id in onlyIds }
+                downloads.enqueue(manga, chapters.sortedWith(readingOrder))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

@@ -295,7 +295,7 @@ class FakeWorkbenchStateHolder(
             is WorkbenchEvent.CancelDownload, is WorkbenchEvent.DismissDownload, is WorkbenchEvent.OpenReader,
             WorkbenchEvent.CloseReader, is WorkbenchEvent.SelectShelfManga, is WorkbenchEvent.OpenSavedManga,
             WorkbenchEvent.CloseSavedManga, is WorkbenchEvent.RemoveSavedManga, is WorkbenchEvent.DownloadMissingChapters,
-            is WorkbenchEvent.ShowMangaFolder -> downloadsController.handle(event)
+            is WorkbenchEvent.DownloadChapters, is WorkbenchEvent.ShowMangaFolder -> downloadsController.handle(event)
             is WorkbenchEvent.SetKeepChaptersAfterExport -> _state.update { it.copy(keepChaptersAfterExport = event.enabled) }
             is WorkbenchEvent.SetReaderTwoPages -> _state.update { it.copy(readerTwoPages = event.enabled) }
             is WorkbenchEvent.SetReaderRightToLeft -> _state.update { it.copy(readerRightToLeft = event.enabled) }

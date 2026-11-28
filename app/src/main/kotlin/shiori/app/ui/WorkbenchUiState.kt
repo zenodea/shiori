@@ -295,6 +295,8 @@ sealed interface WorkbenchEvent {
     data object CloseSavedManga : WorkbenchEvent
     data class RemoveSavedManga(val mangaId: String) : WorkbenchEvent
     data class DownloadMissingChapters(val mangaId: String) : WorkbenchEvent
+    /** Saves these chapters of a manga to the library. The manga does not have to be the open one. */
+    data class DownloadChapters(val mangaId: String, val chapterIds: List<String>) : WorkbenchEvent
     /** Shows the manga's folder in the file manager. Null means the open manga. */
     data class ShowMangaFolder(val mangaId: String? = null) : WorkbenchEvent
     data class SetKeepChaptersAfterExport(val enabled: Boolean) : WorkbenchEvent

@@ -358,7 +358,7 @@ class WorkbenchStateHolder internal constructor(
             is WorkbenchEvent.CancelDownload, is WorkbenchEvent.DismissDownload, is WorkbenchEvent.OpenReader,
             WorkbenchEvent.CloseReader, is WorkbenchEvent.SelectShelfManga, is WorkbenchEvent.OpenSavedManga,
             WorkbenchEvent.CloseSavedManga, is WorkbenchEvent.RemoveSavedManga, is WorkbenchEvent.DownloadMissingChapters,
-            is WorkbenchEvent.ShowMangaFolder -> downloadsController.handle(event)
+            is WorkbenchEvent.DownloadChapters, is WorkbenchEvent.ShowMangaFolder -> downloadsController.handle(event)
             is WorkbenchEvent.SetKeepChaptersAfterExport -> updateSettings { copy(keepChaptersAfterExport = event.enabled) }
             is WorkbenchEvent.SetReaderTwoPages -> updateSettings { copy(readerTwoPages = event.enabled) }
             is WorkbenchEvent.SetReaderRightToLeft -> updateSettings { copy(readerRightToLeft = event.enabled) }

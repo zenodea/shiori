@@ -97,8 +97,9 @@ private val isMac = System.getProperty("os.name").contains("Mac", ignoreCase = t
 
 private val TrafficLightInset = 78.dp
 private val TopRowHeight = 48.dp
-private val HostedTopRowHeight = 52.dp
 private val PageShape = RoundedCornerShape(6.dp)
+private val HostedPageShape = RoundedCornerShape(4.dp)
+private val HostedPageSeam = Color(0xFFD9CFCB)
 private const val FALLBACK_PAGE_ASPECT = 410f / 584f
 
 /**
@@ -154,8 +155,7 @@ fun ReaderWindow(
 /**
  * All of the reader's UI, without a window. [leadingInset] keeps the top row clear of window
  * buttons; [topRowContainer] lets a host wrap the top row, for example to make it drag the window.
- * A non-null [hostedTitle] is for a reader shown inside another screen's window: the top row gets
- * a back button that calls [onClose], followed by that title.
+ * The reader that fills the main window is [HostedReader], not this.
  */
 @Composable
 fun ReaderContent(
@@ -166,7 +166,6 @@ fun ReaderContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     leadingInset: Dp = 0.dp,
-    hostedTitle: String? = null,
     topRowContainer: @Composable (row: @Composable () -> Unit) -> Unit = { row -> row() },
 ) {
     ShioriTheme(darkTheme = darkTheme) {
@@ -199,11 +198,7 @@ fun ReaderContent(
                 .onPreviewKeyEvent { state.handleKey(it, fullscreen, onToggleFullscreen, onClose) },
         ) {
             topRowContainer {
-                if (hostedTitle == null) {
-                    ReaderTopRow(state, fullscreen, onToggleFullscreen, leadingInset)
-                } else {
-                    HostedReaderTopRow(state, hostedTitle, fullscreen, onToggleFullscreen, onClose, leadingInset)
-                }
+                ReaderTopRow(state, fullscreen, onToggleFullscreen, leadingInset)
             }
             Column(
                 Modifier.fillMaxSize().padding(top = 18.dp, bottom = 16.dp),
@@ -232,55 +227,6 @@ private fun ReaderTopRow(state: ReaderState, fullscreen: Boolean, onToggleFullsc
             ChapterPicker(state)
         }
         FullscreenButton(fullscreen, onToggleFullscreen, Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(34.dp))
-    }
-}
-
-/**
- * Top row of a reader inside the main window: back button and manga title at the left, the
- * chapter picker centred, the fullscreen button at the right.
- */
-@Composable
-private fun HostedReaderTopRow(
-    state: ReaderState,
-    title: String,
-    fullscreen: Boolean,
-    onToggleFullscreen: () -> Unit,
-    onBack: () -> Unit,
-    leadingInset: Dp,
-) {
-    val palette = LocalShioriPalette.current
-    Row(
-        Modifier.fillMaxWidth().height(HostedTopRowHeight).padding(start = maxOf(leadingInset, 12.dp), end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Both sides take the same width, so the picker stays centred in the window.
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (palette.isDark) Color(0xFF21161A) else palette.sunken)
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = "Back to chapters" },
-                contentAlignment = Alignment.Center,
-            ) {
-                StrokeIcon(16.dp, palette.text, 2.2f) {
-                    moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f)
-                }
-            }
-            Text(
-                title,
-                modifier = Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.text2,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box(Modifier.widthIn(max = 360.dp)) {
-            ChapterPicker(state)
-        }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            FullscreenButton(fullscreen, onToggleFullscreen, Modifier.size(36.dp))
-        }
     }
 }
 
@@ -446,15 +392,16 @@ private fun rememberPageSlot(state: ReaderState, chapterId: String, index: Int):
     return PageSlot(index, load) { attempt++ }
 }
 
+/** [hosted] is the main-window look: radius 4, a 1dp seam between the pages of a spread, no border. */
 @Composable
-private fun ReaderPages(state: ReaderState) {
+internal fun ReaderPages(state: ReaderState, hosted: Boolean = false) {
     val chapterId = state.chapterId
     val shown = state.shownPages
     when (val chapterLoad = state.chapterLoad) {
-        ChapterLoad.Loading -> PageFrame(listOf(FALLBACK_PAGE_ASPECT)) { PageSpinner() }
-        ChapterLoad.Failed -> PageFrame(listOf(FALLBACK_PAGE_ASPECT)) { PageMessage("Couldn't open this chapter.", state::retryChapter) }
+        ChapterLoad.Loading -> PageFrame(listOf(FALLBACK_PAGE_ASPECT), hosted = hosted) { PageSpinner() }
+        ChapterLoad.Failed -> PageFrame(listOf(FALLBACK_PAGE_ASPECT), hosted = hosted) { PageMessage("Couldn't open this chapter.", state::retryChapter) }
         is ChapterLoad.Ready -> if (chapterLoad.pageCount == 0 || shown.isEmpty()) {
-            PageFrame(listOf(FALLBACK_PAGE_ASPECT)) { PageMessage("This chapter has no pages.", null) }
+            PageFrame(listOf(FALLBACK_PAGE_ASPECT), hosted = hosted) { PageMessage("This chapter has no pages.", null) }
         } else {
             val slots = shown.map { index -> key(chapterId, index) { rememberPageSlot(state, chapterId, index) } }
             // Right-to-left puts the earlier page on the right-hand side of the spread.
@@ -463,6 +410,7 @@ private fun ReaderPages(state: ReaderState) {
             PageFrame(
                 aspects = ordered.map { slot -> (slot.load as? PageLoad.Loaded)?.image?.let { it.width.toFloat() / it.height } ?: FALLBACK_PAGE_ASPECT },
                 modifier = Modifier.semantics { contentDescription = description },
+                hosted = hosted,
             ) { position ->
                 val slot = ordered[position]
                 when (val load = slot.load) {
@@ -483,17 +431,27 @@ private fun ReaderPages(state: ReaderState) {
 
 /** Fits one page, or a spread of pages of equal height, into the space it is given. */
 @Composable
-private fun PageFrame(aspects: List<Float>, modifier: Modifier = Modifier, page: @Composable (position: Int) -> Unit) {
+private fun PageFrame(
+    aspects: List<Float>,
+    modifier: Modifier = Modifier,
+    hosted: Boolean = false,
+    page: @Composable (position: Int) -> Unit,
+) {
     val palette = LocalShioriPalette.current
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val totalAspect = aspects.sum().coerceAtLeast(0.01f)
-        val height = minOf(maxHeight, maxWidth / totalAspect)
-        Row(
+        val seam = if (hosted && aspects.size > 1) 1.dp else 0.dp
+        val height = minOf(maxHeight, (maxWidth - seam) / totalAspect)
+        val frame = if (hosted) {
+            modifier.shadow(if (palette.isDark) 28.dp else 16.dp, HostedPageShape).clip(HostedPageShape).background(palette.surface)
+        } else {
             modifier.shadow(if (palette.isDark) 22.dp else 14.dp, PageShape).clip(PageShape)
                 .background(palette.surface)
-                .border(1.dp, if (palette.isDark) Color(0x0FFFF1F5) else palette.surfaceBorder, PageShape),
-        ) {
+                .border(1.dp, if (palette.isDark) Color(0x0FFFF1F5) else palette.surfaceBorder, PageShape)
+        }
+        Row(frame) {
             aspects.forEachIndexed { position, aspect ->
+                if (position > 0 && seam > 0.dp) Box(Modifier.width(seam).height(height).background(HostedPageSeam))
                 Box(Modifier.size(width = height * aspect, height = height), contentAlignment = Alignment.Center) {
                     page(position)
                 }
@@ -563,31 +521,39 @@ private fun ReaderToolbar(state: ReaderState) {
             rightToLeft = rightToLeft,
             onSeek = state::goToPage,
         )
-        val current = when {
-            shown.isEmpty() -> "–"
-            shown.size == 1 -> (shown.first() + 1).toString()
-            else -> "${shown.first() + 1}–${shown.last() + 1}"
-        }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = palette.text, fontWeight = FontWeight.SemiBold)) { append(current) }
-                append(" / ")
-                append(if (state.pageCount == null) "–" else count.toString())
-            },
-            modifier = Modifier.widthIn(min = if (state.settings.twoPages) 76.dp else 56.dp),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"),
-            color = palette.textMuted,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        PageCountText(state)
         ToolbarArrow(pointsLeft = false, label = if (rightToLeft) "Previous page" else "Next page") {
             if (rightToLeft) state.previousPage() else state.nextPage()
         }
     }
 }
 
+/** "12–13 / 23" in a spread, "12 / 23" for one page. */
 @Composable
-private fun ToolbarArrow(pointsLeft: Boolean, label: String, onClick: () -> Unit) {
+internal fun PageCountText(state: ReaderState) {
+    val palette = LocalShioriPalette.current
+    val shown = state.shownPages
+    val current = when {
+        shown.isEmpty() -> "–"
+        shown.size == 1 -> (shown.first() + 1).toString()
+        else -> "${shown.first() + 1}–${shown.last() + 1}"
+    }
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = palette.text, fontWeight = FontWeight.SemiBold)) { append(current) }
+            append(" / ")
+            append(state.pageCount?.toString() ?: "–")
+        },
+        modifier = Modifier.widthIn(min = if (state.settings.twoPages) 76.dp else 56.dp),
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"),
+        color = palette.textMuted,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+    )
+}
+
+@Composable
+internal fun ToolbarArrow(pointsLeft: Boolean, label: String, onClick: () -> Unit) {
     val palette = LocalShioriPalette.current
     Box(
         Modifier.size(36.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
@@ -604,7 +570,7 @@ private fun ToolbarArrow(pointsLeft: Boolean, label: String, onClick: () -> Unit
 }
 
 @Composable
-private fun PageSlider(count: Int, current: Int, rightToLeft: Boolean, onSeek: (Int) -> Unit) {
+internal fun PageSlider(count: Int, current: Int, rightToLeft: Boolean, trackWidth: Dp = 200.dp, onSeek: (Int) -> Unit) {
     val palette = LocalShioriPalette.current
     val reducedMotion = rememberReducedMotion()
     val target = if (count <= 1) (if (count == 1) 1f else 0f) else current.toFloat() / (count - 1)
@@ -617,7 +583,7 @@ private fun PageSlider(count: Int, current: Int, rightToLeft: Boolean, onSeek: (
     val thumbColor = if (palette.isDark) Color(0xFFFFF1F5) else Color(0xFFFFFAFB)
     val thumbRing = if (palette.isDark) Color.Transparent else palette.accent
     Canvas(
-        Modifier.padding(horizontal = 6.dp).width(200.dp).height(36.dp)
+        Modifier.padding(horizontal = 6.dp).width(trackWidth).height(36.dp)
             .pointerInput(Unit) {
                 fun seek(x: Float) {
                     val pages = latestCount
