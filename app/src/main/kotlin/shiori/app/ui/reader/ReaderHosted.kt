@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,11 +57,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -68,6 +69,8 @@ import kotlinx.coroutines.launch
 import shiori.app.library.DownloadJob
 import shiori.app.library.DownloadStatus
 import shiori.app.library.SavedManga
+import shiori.app.ui.FigtreeFamily
+import shiori.app.ui.IconActionButton
 import shiori.app.ui.LocalShioriPalette
 import shiori.app.ui.ShioriIcon
 import shiori.app.ui.ShioriIcons
@@ -203,25 +206,28 @@ fun HostedReader(
 private fun HostedTopRow(title: String, leadingInset: Dp, onBack: () -> Unit) {
     val palette = LocalShioriPalette.current
     Row(
-        Modifier.fillMaxWidth().height(HostedTopRowHeight).padding(start = maxOf(leadingInset, 16.dp), end = 16.dp),
+        Modifier.fillMaxWidth().height(HostedTopRowHeight).padding(start = maxOf(leadingInset, 16.dp) - 4.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.height(32.dp).clip(RoundedCornerShape(9.dp))
-                .clickable(role = Role.Button, onClickLabel = "Close the reader", onClick = onBack)
-                .padding(start = 8.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ShioriIcon(ShioriIcons.ChevronLeft, size = 14.dp, tint = palette.textMuted)
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        IconActionButton(
+            ShioriIcons.ChevronLeft,
+            "Back",
+            onClick = onBack,
+            tint = palette.text,
+            background = palette.surface,
+            border = if (palette.isDark) palette.controlBorder else null,
+        )
+        // 8dp after the 44dp target leaves 12dp between the 36dp button and the title.
+        Spacer(Modifier.width(8.dp))
+        Text(
+            title,
+            modifier = Modifier.weight(0.4f, fill = false),
+            style = TextStyle(fontFamily = FigtreeFamily, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+            color = palette.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.weight(0.6f))
     }
 }
 
@@ -380,10 +386,6 @@ private fun ChapterDrawer(
                 color = palette.text,
                 maxLines = 1,
             )
-            DrawerTextButton("Download all", 13.sp, Modifier.height(44.dp), enabled = missingIds.isNotEmpty()) {
-                markWaiting(missingIds)
-                onEvent(WorkbenchEvent.DownloadMissingChapters(mangaId))
-            }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -423,21 +425,37 @@ private fun ChapterDrawer(
 
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(palette.sunken)
-                .padding(start = 12.dp, end = 6.dp),
+                .padding(start = 12.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(palette.accent))
             val size = savedManga?.sizeBytes?.takeIf { savedCount > 0 }?.let { " · ${formatExportSize(it)}" }.orEmpty()
             Text(
                 "$savedCount of ${chapters.size} on $thisDeviceName$size",
-                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                modifier = Modifier.weight(1f).padding(start = 8.dp, top = 6.dp, end = 4.dp, bottom = 6.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textMuted,
             )
-            DrawerTextButton("Show folder", 12.sp, Modifier.height(32.dp)) {
-                onEvent(WorkbenchEvent.ShowMangaFolder(mangaId))
+            // 40dp targets: two of 44dp would not leave the text room in the 320dp drawer.
+            if (missingIds.isNotEmpty()) {
+                IconActionButton(
+                    ShioriIcons.Download,
+                    "Download all chapters",
+                    onClick = {
+                        markWaiting(missingIds)
+                        onEvent(WorkbenchEvent.DownloadMissingChapters(mangaId))
+                    },
+                    hoverTint = palette.link,
+                    targetSize = 40.dp,
+                )
             }
+            IconActionButton(
+                ShioriIcons.Folder,
+                "Show folder",
+                onClick = { onEvent(WorkbenchEvent.ShowMangaFolder(mangaId)) },
+                hoverTint = palette.link,
+                targetSize = 40.dp,
+            )
         }
     }
 }
@@ -506,21 +524,5 @@ private fun ChapterDrawerRow(
                 ShioriIcon(ShioriIcons.Download, size = 15.dp, tint = if (current) palette.onAccent else palette.textMuted)
             }
         }
-    }
-}
-
-@Composable
-private fun DrawerTextButton(text: String, fontSize: TextUnit, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val palette = LocalShioriPalette.current
-    Box(
-        modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = fontSize),
-            color = if (enabled) palette.link else palette.textFaint,
-            maxLines = 1,
-        )
     }
 }

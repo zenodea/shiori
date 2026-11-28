@@ -70,6 +70,17 @@ object ShioriIcons {
     val Folder: ImageVector by lazy {
         stroked("Folder", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
     }
+
+    /** A bin: lid, handle and a body with two lines. */
+    val Trash: ImageVector by lazy {
+        stroked(
+            "Trash",
+            "M4 7h16" +
+                "M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" +
+                "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" +
+                "M10 11v6M14 11v6",
+        )
+    }
     val Close: ImageVector by lazy { stroked("Close", "M6 6l12 12M18 6L6 18", 2.2f) }
 
     /** Four corner brackets. */

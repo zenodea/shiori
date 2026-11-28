@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +63,7 @@ import shiori.app.library.SavedManga
 import shiori.app.ui.CaptureRevealViewport
 import shiori.app.ui.EmptyHint
 import shiori.app.ui.FigtreeFamily
+import shiori.app.ui.IconActionButton
 import shiori.app.ui.LoadingBlock
 import shiori.app.ui.LocalShioriPalette
 import shiori.app.ui.PaneCard
@@ -79,6 +79,10 @@ import shiori.app.ui.rememberRevealBatch
 import shiori.app.ui.revealItem
 
 private const val DOUBLE_CLICK_MS = 400L
+
+/** Every cover on the shelf is this size (5:7), whatever the width of the shelf. */
+private val ShelfCoverWidth = 168.dp
+private val ShelfCoverHeight = 235.dp
 
 /**
  * The Downloads shelf: the "Downloaded" card with the grid of saved manga and, at its right,
@@ -148,7 +152,7 @@ private fun ShelfCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             WText("Downloaded", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.text, maxLines = 1)
-            TextAction("Show folder", { actions.showFolder(null) })
+            IconActionButton(ShioriIcons.Folder, "Show folder", { actions.showFolder(null) })
         }
         TextDivider()
         when {
@@ -186,11 +190,12 @@ private fun ShelfGrid(
     CaptureRevealViewport(reveal, gridState)
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(150.dp),
+            // Fixed cells: a wider or narrower shelf changes how many covers fit in a row, never their size.
+            columns = GridCells.FixedSize(ShelfCoverWidth),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.Start),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             items(items, key = { it.manga.id }) { saved ->
@@ -227,13 +232,14 @@ private fun ShelfItem(
     val ring = palette.accent
     Column(
         modifier = modifier
+            .width(ShelfCoverWidth)
             .pointerHoverIcon(PointerIcon.Hand)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(5f / 7f).drawWithContent {
+            Modifier.size(ShelfCoverWidth, ShelfCoverHeight).drawWithContent {
                 drawContent()
                 if (!selected) return@drawWithContent
                 // A 3dp rose ring drawn on the cover's own edge, so a selected cover is the same size as the others.
@@ -251,7 +257,7 @@ private fun ShelfItem(
             SavedCover(saved, Modifier.fillMaxSize(), radius = 14.dp, letterSize = 44.sp)
             if (job != null) DownloadingStrip(job, Modifier.align(Alignment.BottomCenter))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.width(ShelfCoverWidth), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             WText(
                 saved.manga.title,
                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = FigtreeFamily),
@@ -366,9 +372,15 @@ private fun ShelfDetail(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextAction("Show in folder", { actions.showFolder(mangaId) })
+            IconActionButton(ShioriIcons.Folder, "Show in folder", { actions.showFolder(mangaId) })
             Spacer(Modifier.weight(1f))
-            TextAction("Remove from $deviceName", onRemove, muted = true)
+            IconActionButton(
+                ShioriIcons.Trash,
+                "Remove from $deviceName",
+                onRemove,
+                tint = palette.textMuted,
+                hoverTint = if (palette.isDark) Color(0xFFFFCAD4) else palette.accent,
+            )
         }
     }
 }
