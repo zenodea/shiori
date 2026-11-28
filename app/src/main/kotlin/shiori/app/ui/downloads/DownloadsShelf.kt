@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -232,17 +233,18 @@ private fun ShelfItem(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(5f / 7f).drawBehind {
-                if (!selected) return@drawBehind
-                // A 2dp rose ring, 3dp outside the cover, so the card colour shows between them.
-                val outset = 4.dp.toPx()
-                val corner = 14.dp.toPx() + outset
+            Modifier.fillMaxWidth().aspectRatio(5f / 7f).drawWithContent {
+                drawContent()
+                if (!selected) return@drawWithContent
+                // A 3dp rose ring drawn on the cover's own edge, so a selected cover is the same size as the others.
+                val stroke = 3.dp.toPx()
+                val corner = 14.dp.toPx() - stroke / 2
                 drawRoundRect(
                     color = ring,
-                    topLeft = Offset(-outset, -outset),
-                    size = Size(size.width + outset * 2, size.height + outset * 2),
+                    topLeft = Offset(stroke / 2, stroke / 2),
+                    size = Size(size.width - stroke, size.height - stroke),
                     cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(2.dp.toPx()),
+                    style = Stroke(stroke),
                 )
             },
         ) {
