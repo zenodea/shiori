@@ -1,5 +1,8 @@
 package shiori.android.shell
 
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -72,7 +75,12 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
         entry<Route.Browse> {}
         entry<Route.Activity> {}
         entry<Route.Manga> { MangaScreen(container, navigator.from(it), it.manga) }
-        entry<Route.Reader> { ReaderRoute(container, navigator.from(it), it.manga, it.chapterId) }
+        // The reader rises towards you; everything else moves sideways.
+        entry<Route.Reader>(
+            metadata = NavDisplay.transitionSpec { readerTransition(reduced, opens = true) } +
+                NavDisplay.popTransitionSpec { readerTransition(reduced, opens = false) } +
+                NavDisplay.predictivePopTransitionSpec { readerTransition(reduced, opens = false) },
+        ) { ReaderRoute(container, navigator.from(it), it.manga, it.chapterId) }
         entry<Route.Settings> { SettingsScreen(container, navigator.from(it)) }
         entry<Route.Repositories> { RepositoriesScreen(container, navigator.from(it)) }
         entry<Route.Licences> { LicencesScreen(container, navigator.from(it)) }
@@ -129,9 +137,23 @@ private fun RestartDialog(onRestart: () -> Unit) {
 
 private fun transition(reduced: Boolean, forward: Boolean): ContentTransform {
     if (reduced) return EnterTransition.None togetherWith ExitTransition.None
-    val fade = Motion.spec<Float>(Motion.FADE_MS, false)
-    val slide = Motion.spec<androidx.compose.ui.unit.IntOffset>(Motion.PANEL_MS, false)
+    val slide = Motion.spec<androidx.compose.ui.unit.IntOffset>(SCREEN_MS, false)
     val sign = if (forward) 1 else -1
-    return (fadeIn(fade) + slideInHorizontally(slide) { sign * it / 12 }) togetherWith
-        (fadeOut(fade) + slideOutHorizontally(slide) { -sign * it / 12 })
+    // The old screen leaves before the new one is there, so their texts never lie on each other.
+    return (fadeIn(tween(240, delayMillis = 60, easing = Motion.ease)) + slideInHorizontally(slide) { sign * it / 10 }) togetherWith
+        (fadeOut(tween(110, easing = Motion.ease)) + slideOutHorizontally(slide) { -sign * it / 20 })
+}
+
+private const val SCREEN_MS = 400
+
+private fun readerTransition(reduced: Boolean, opens: Boolean): ContentTransform {
+    if (reduced) return EnterTransition.None togetherWith ExitTransition.None
+    val grow = Motion.spec<Float>(SCREEN_MS, false)
+    return if (opens) {
+        (fadeIn(tween(240, delayMillis = 40, easing = Motion.ease)) + scaleIn(grow, initialScale = 0.94f)) togetherWith
+            (fadeOut(tween(160, easing = Motion.ease)) + scaleOut(grow, targetScale = 1.03f))
+    } else {
+        (fadeIn(tween(220, delayMillis = 40, easing = Motion.ease)) + scaleIn(grow, initialScale = 1.03f)) togetherWith
+            (fadeOut(tween(160, easing = Motion.ease)) + scaleOut(grow, targetScale = 0.94f))
+    }
 }

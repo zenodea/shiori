@@ -1,5 +1,9 @@
 package shiori.android.design.parts
 
+import shiori.android.design.motion.Motion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,12 +75,13 @@ fun Cover(
     val colors = Shiori.colors
     val loader = LocalCoverLoader.current
     val (background, letter) = colors.avatar(source.title)
+    val ringColor by animateColorAsState(if (ring) colors.accent else colors.accent.copy(alpha = 0f), Motion.spec(Motion.THUMB_MS), label = "ring")
     BoxWithConstraints(
         modifier
             .aspectRatio(5f / 7f)
             .clip(shape)
             .background(background)
-            .then(if (ring) Modifier.border(3.dp, colors.accent, shape) else Modifier)
+            .border(3.dp, ringColor, shape)
             .clearAndSetSemantics { if (description != null) contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -89,10 +94,11 @@ fun Cover(
             loader.load(source, widthPx)?.let { image = it }
         }
         val bitmap = image
-        if (bitmap != null) {
-            Image(bitmap, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Text(firstLetter(source.title), color = letter, style = ShioriType.screenTitle)
-        }
+        // What was in memory is simply there; what had to be fetched fades in over the letter.
+        val shown = remember(source.title, loader) { Animatable(if (image != null) 1f else 0f) }
+        val fade = Motion.spec<Float>(Motion.PANEL_MS)
+        LaunchedEffect(bitmap != null) { if (bitmap != null) shown.animateTo(1f, fade) }
+        if (bitmap == null || shown.value < 1f) Text(firstLetter(source.title), color = letter, style = ShioriType.screenTitle)
+        if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }, contentScale = ContentScale.Crop)
     }
 }

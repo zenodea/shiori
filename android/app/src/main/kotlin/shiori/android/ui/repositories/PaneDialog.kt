@@ -1,5 +1,9 @@
 package shiori.android.ui.repositories
 
+import shiori.android.design.motion.Motion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import android.view.View
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -65,7 +69,16 @@ fun PaneDialog(
             hinge.isVertical -> Modifier.absolutePadding(left = hinge.bounds.right)
             else -> Modifier.padding(top = hinge.bounds.bottom)
         }
-        Box(Modifier.fillMaxSize()) {
+        val appear = remember { Animatable(0f) }
+        val come = Motion.spec<Float>(Motion.PANEL_MS)
+        LaunchedEffect(Unit) { appear.animateTo(1f, come) }
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = appear.value
+                scaleX = 0.95f + 0.05f * appear.value
+                scaleY = scaleX
+            },
+        ) {
             if (dismissOutside) {
                 Box(
                     Modifier.fillMaxSize().clearAndSetSemantics {}

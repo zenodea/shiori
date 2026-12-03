@@ -1,5 +1,7 @@
 package shiori.android.ui.manga
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -191,6 +193,7 @@ private fun ChapterItem(
     modifier: Modifier,
 ) {
     val colors = Shiori.colors
+    val haptics = LocalHapticFeedback.current
     val selecting = selection.active
     val picked = selecting && row.id in selection.ids
     fun hold() = if (selecting) selection.extendTo(row.id, order) else selection.start(row.id)
@@ -200,7 +203,14 @@ private fun ChapterItem(
         selected = picked,
         minHeight = rowHeight,
         titleLines = if (largeText()) 3 else 1,
-        onClick = { if (selecting) selection.toggle(row.id) else actions.read(row.id) },
+        onClick = {
+            if (selecting) {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                selection.toggle(row.id)
+            } else {
+                actions.read(row.id)
+            }
+        },
         onLongClick = ::hold,
         modifier = modifier.semantics {
             if (selecting) {

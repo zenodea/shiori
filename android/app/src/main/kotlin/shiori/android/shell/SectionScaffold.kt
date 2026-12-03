@@ -1,5 +1,10 @@
 package shiori.android.shell
 
+import shiori.android.design.motion.pressScale
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -182,6 +187,7 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
     val badge = if (item.route == Route.Activity) running else 0
     Column(
         modifier
+            .pressScale(0.94f)
             .clip(Radius.group)
             .selectable(selected, role = Role.Tab, onClick = onClick)
             .semantics(mergeDescendants = true) { if (badge > 0) stateDescription = "$badge running" }
@@ -200,7 +206,11 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
                 contentAlignment = Alignment.Center,
             ) { Icon(item.icon, null, Modifier.size(20.dp), tint = lerp(colors.textMuted, colors.onAccent, on)) }
             // Selected, the pill is rose too: the badge would not show on it.
-            if (badge > 0 && !selected) Badge(badge, Modifier.align(Alignment.TopEnd).clearAndSetSemantics {})
+            androidx.compose.animation.AnimatedVisibility(
+                badge > 0 && !selected, Modifier.align(Alignment.TopEnd),
+                enter = scaleIn(Motion.spec(Motion.FADE_MS)) + fadeIn(Motion.spec(Motion.FADE_MS)),
+                exit = scaleOut(Motion.spec(Motion.TAB_MS)) + fadeOut(Motion.spec(Motion.TAB_MS)),
+            ) { Badge(maxOf(badge, 1), Modifier.clearAndSetSemantics {}) }
         }
         // One word never breaks: with very large text it shrinks to fit instead.
         Text(

@@ -1,5 +1,6 @@
 package shiori.android.ui.shelf
 
+import shiori.android.design.motion.pressScale
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -224,6 +225,7 @@ private fun ShelfCover(saved: SavedManga, download: DownloadItem?, selected: Boo
     val colors = Shiori.colors
     Column(
         modifier
+            .pressScale()
             .clip(RoundedCornerShape(14.dp))
             .then(
                 if (selected == null) Modifier.clickable(role = Role.Button, onClick = onClick)

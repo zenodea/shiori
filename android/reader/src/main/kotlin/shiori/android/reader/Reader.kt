@@ -1,5 +1,7 @@
 package shiori.android.reader
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import shiori.android.design.theme.ShioriType
 import shiori.android.design.motion.Motion
 import kotlinx.coroutines.delay
@@ -198,6 +200,7 @@ fun Reader(
 @Composable
 private fun ChapterNotice(reader: ReaderState, hidden: Boolean, modifier: Modifier) {
     val chapter = reader.chapter
+    val haptics = LocalHapticFeedback.current
     var last by remember(reader) { mutableStateOf(chapter?.id) }
     var shown by remember(reader) { mutableStateOf<String?>(null) }
     LaunchedEffect(chapter?.id) {
@@ -205,6 +208,7 @@ private fun ChapterNotice(reader: ReaderState, hidden: Boolean, modifier: Modifi
         val changed = last != null && last != id
         last = id
         if (!changed) return@LaunchedEffect
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         shown = chapter.heading()
         delay(2_000)
         shown = null

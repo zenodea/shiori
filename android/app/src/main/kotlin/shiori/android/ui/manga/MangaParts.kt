@@ -1,5 +1,8 @@
 package shiori.android.ui.manga
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
@@ -93,6 +96,13 @@ internal fun stateChange(reducedMotion: Boolean): ContentTransform {
     )
 }
 
+/** The old mark shrinks away and the new one springs in. */
+private fun pop() = ContentTransform(
+    targetContentEnter = fadeIn(tween(140, delayMillis = 60)) + scaleIn(spring(dampingRatio = 0.5f, stiffness = 420f), initialScale = 0.5f),
+    initialContentExit = fadeOut(tween(90)) + scaleOut(tween(90), targetScale = 0.6f),
+    sizeTransform = null,
+)
+
 /** The end of a chapter row: download, percent with a cancel mark, or the check. */
 @Composable
 internal fun ChapterStateButton(state: ChapterState, spoken: String, onDownload: () -> Unit, onCancel: () -> Unit) {
@@ -100,7 +110,7 @@ internal fun ChapterStateButton(state: ChapterState, spoken: String, onDownload:
     AnimatedContent(
         targetState = state,
         contentKey = { it::class },
-        transitionSpec = { stateChange(reduced) },
+        transitionSpec = { if (reduced) stateChange(true) else pop() },
         contentAlignment = Alignment.Center,
         label = "chapter state",
     ) { shown ->

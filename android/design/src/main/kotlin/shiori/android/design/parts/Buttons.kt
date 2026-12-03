@@ -1,5 +1,6 @@
 package shiori.android.design.parts
 
+import shiori.android.design.motion.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +44,7 @@ fun PrimaryButton(
         text, icon, onClick, enabled,
         color = if (enabled) colors.onAccent else colors.textFaint,
         modifier = modifier
+            .pressScale(0.975f)
             .shadow(if (enabled) 10.dp else 0.dp, Radius.button, ambientColor = colors.accent, spotColor = colors.accent)
             .clip(Radius.button)
             .background(if (enabled) colors.accent else colors.track),
@@ -62,7 +64,7 @@ fun SecondaryButton(
     ButtonBody(
         text, icon, onClick, enabled,
         color = if (enabled) colors.text else colors.textFaint,
-        modifier = modifier.clip(Radius.button).border(1.dp, colors.controlBorder, Radius.button),
+        modifier = modifier.pressScale(0.975f).clip(Radius.button).border(1.dp, colors.controlBorder, Radius.button),
     )
 }
 
@@ -87,6 +89,7 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     val colors = Shiori.colors
     Box(
         modifier
+            .pressScale(0.95f)
             .clip(Radius.row)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
@@ -109,6 +112,7 @@ fun ShioriIconButton(
 ) {
     Box(
         modifier
+            .pressScale(0.88f)
             .size(48.dp)
             .clip(CircleShape)
             .background(background)

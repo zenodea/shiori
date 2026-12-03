@@ -1,5 +1,8 @@
 package shiori.android.design.parts
 
+import shiori.android.design.motion.Motion
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -51,11 +54,14 @@ fun ListRow(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = Shiori.colors
-    val background = when {
-        current -> colors.accent
-        selected -> colors.rowSelected
-        else -> Color.Transparent
-    }
+    val background by animateColorAsState(
+        when {
+            current -> colors.accent
+            selected -> colors.rowSelected
+            else -> colors.rowSelected.copy(alpha = 0f)
+        },
+        Motion.spec(Motion.TAB_MS), label = "row",
+    )
     val click = when {
         onClick == null -> Modifier
         onLongClick == null -> Modifier.clickable(role = Role.Button, onClick = onClick)

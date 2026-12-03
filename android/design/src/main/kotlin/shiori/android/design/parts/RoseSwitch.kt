@@ -1,5 +1,7 @@
 package shiori.android.design.parts
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -46,10 +48,14 @@ fun RoseSwitch(checked: Boolean, modifier: Modifier = Modifier) {
 /** A settings row whose whole width toggles the switch. */
 @Composable
 fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier
             .fillMaxWidth()
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(checked, role = Role.Switch) {
+                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onChange(it)
+            }
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

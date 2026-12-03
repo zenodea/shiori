@@ -1,5 +1,6 @@
 package shiori.android.ui.browse
 
+import shiori.android.design.motion.pressScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -169,7 +170,7 @@ internal fun AllSources(
                         is Found.Results -> LazyRow(contentPadding = edge, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(found.manga, key = { it.id }) { manga ->
                                 Column(
-                                    Modifier.width(104.dp).clickable(role = Role.Button, onClickLabel = "open") { onOpen(manga) },
+                                    Modifier.pressScale().width(104.dp).clickable(role = Role.Button, onClickLabel = "open") { onOpen(manga) },
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Cover(manga.coverSource(null), Modifier.sharedCover(manga.toRef()).width(104.dp), Radius.row)

@@ -1,5 +1,10 @@
 package shiori.android.ui.browse
 
+import shiori.android.ui.manga.stateChange
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import shiori.android.design.motion.LocalReducedMotion
+import shiori.android.design.motion.pressScale
 import shiori.android.design.parts.ShioriIconButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
@@ -87,9 +92,11 @@ internal fun SourceChips(
         ) {
             if (onAll != null) {
                 val on = selected == null
+                val fill by animateColorAsState(if (on) colors.accent else colors.surface, Motion.spec(Motion.THUMB_MS), label = "chip")
                 Row(
                     Modifier
-                        .surface(Radius.row, if (on) colors.accent else colors.surface, if (on) colors.accent else colors.surfaceBorder, elevation = 2.dp)
+                        .pressScale(0.96f)
+                        .surface(Radius.row, fill, if (on) colors.accent else colors.surfaceBorder, elevation = 2.dp)
                         .selectable(on, role = Role.Tab, onClick = onAll)
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 14.dp),
@@ -102,9 +109,12 @@ internal fun SourceChips(
             }
             groups.forEach { group ->
                 val on = group.key == selected?.key
+                val fill by animateColorAsState(if (on) colors.accent else colors.surface, Motion.spec(Motion.THUMB_MS), label = "chip")
+                val words by animateColorAsState(if (on) colors.onAccent else colors.text, Motion.spec(Motion.THUMB_MS), label = "chip text")
                 Row(
                     Modifier
-                        .surface(Radius.row, if (on) colors.accent else colors.surface, if (on) colors.accent else colors.surfaceBorder, elevation = 2.dp)
+                        .pressScale(0.96f)
+                        .surface(Radius.row, fill, if (on) colors.accent else colors.surfaceBorder, elevation = 2.dp)
                         .selectable(on, role = Role.Tab) { onSelect(group) }
                         .heightIn(min = 48.dp)
                         .padding(start = 8.dp, end = 14.dp),
@@ -112,7 +122,7 @@ internal fun SourceChips(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SourceIcon(group.name, group.iconUrl, onAccent = on)
-                    Text(group.name, color = if (on) colors.onAccent else colors.text, style = ShioriType.control, maxLines = 1)
+                    Text(group.name, color = words, style = ShioriType.control, maxLines = 1)
                 }
             }
         }
@@ -224,6 +234,7 @@ internal fun ResultCard(
     LaunchedEffect(manga.id, count == CountLine.Loading) { loadCount() }
     Row(
         modifier
+            .pressScale(0.98f)
             .fillMaxWidth()
             .surface(Radius.card)
             .clickable(role = Role.Button, onClickLabel = "open", onClick = onClick)
@@ -250,10 +261,13 @@ internal fun ResultCard(
             manga.author?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = colors.textMuted, style = ShioriType.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            when (count) {
-                CountLine.Loading -> Skeleton(Modifier.padding(vertical = 3.dp).size(84.dp, 12.dp).clearAndSetSemantics {})
-                is CountLine.Known -> Text(chapters(count.count), color = colors.textMuted, style = ShioriType.meta.tabular())
-                CountLine.None -> {}
+            val reduced = LocalReducedMotion.current
+            AnimatedContent(count, contentKey = { it::class }, transitionSpec = { stateChange(reduced) }, label = "count") { line ->
+                when (line) {
+                    CountLine.Loading -> Skeleton(Modifier.padding(vertical = 3.dp).size(84.dp, 12.dp).clearAndSetSemantics {})
+                    is CountLine.Known -> Text(chapters(line.count), color = colors.textMuted, style = ShioriType.meta.tabular())
+                    CountLine.None -> Spacer(Modifier)
+                }
             }
             if (saved != null && saved.chapters.isNotEmpty()) {
                 Spacer(Modifier.weight(1f))

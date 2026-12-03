@@ -1,5 +1,7 @@
 package shiori.android.ui.manga
 
+import shiori.android.design.motion.Motion
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,6 +68,7 @@ internal fun BulkBar(
         contentKey = { it::class },
         transitionSpec = { stateChange(reduced) },
         label = "bulk",
+        modifier = Modifier.animateContentSize(Motion.spec(Motion.FADE_MS)),
     ) { shown ->
         if (shown == Bulk.None) return@AnimatedContent
         Column(Modifier.fillMaxWidth()) {
