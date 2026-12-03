@@ -7,6 +7,10 @@ private const val MAX_SIDE = 10_000
 private const val MAX_PIXELS = 50_000_000L
 private const val MAX_SHOWN_SIDE = 2_048
 
+/** 0 when it is no picture. */
+internal fun pictureWidth(bytes: ByteArray): Int =
+    BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }.outWidth.coerceAtLeast(0)
+
 /**
  * A cover or icon at least [minWidth] wide where the picture is, and never more than 2,048 px on a side. Null when it
  * is no picture, or an absurd one: a few kilobytes can ask for hundreds of megabytes, and Android closes an app that
