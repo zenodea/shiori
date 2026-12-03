@@ -33,6 +33,12 @@ sealed interface EngineError {
     /** A Mihon-compatible extension failed while handling its source request. */
     data class ExtensionFailed(val message: String) : EngineError
 
+    /** The site wants a browser check. The app opens the challenge screen with these values, then retries. */
+    data class CloudflareChallenge(val url: String, val userAgent: String) : EngineError
+
+    /** The extension was built for an extension library this app cannot run. */
+    data class IncompatibleExtension(val libVersion: String) : EngineError
+
     /** The engine is not ready yet, or is no longer running. */
     data object ServerNotReady : EngineError
 
@@ -71,6 +77,9 @@ data class SourceExtension(
     val isObsolete: Boolean,
     val repositoryIndexUrl: String? = null,
     val iconUrl: String? = null,
+    val isNsfw: Boolean = false,
+    /** Set when the extension is installed but could not be loaded. */
+    val loadError: EngineError? = null,
 )
 
 /**

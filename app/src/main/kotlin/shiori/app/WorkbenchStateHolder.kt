@@ -1016,6 +1016,8 @@ class WorkbenchStateHolder internal constructor(
             EngineError.ServerNotReady -> "The local source engine is not ready yet."
             is EngineError.ExtensionFailed -> reason.message
             is EngineError.Other -> reason.message
+            // Only the Android engine reports these.
+            is EngineError.CloudflareChallenge, is EngineError.IncompatibleExtension -> reason.toString()
         }
         else -> message ?: "The operation failed. Try again."
     }
@@ -1026,6 +1028,8 @@ class WorkbenchStateHolder internal constructor(
         EngineError.ServerNotReady -> "The local Suwayomi server did not become ready."
         is EngineError.ExtensionFailed -> message
         is EngineError.Other -> message
+        // Only the Android engine reports these.
+        is EngineError.CloudflareChallenge, is EngineError.IncompatibleExtension -> toString()
     }
 
     private fun formatSize(bytes: Long): String = when {

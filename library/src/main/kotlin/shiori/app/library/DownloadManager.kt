@@ -64,6 +64,8 @@ class DownloadManager(
     private val engine: MangaSourceEngine,
     private val library: DownloadLibrary,
     private val scope: CoroutineScope,
+    /** How to fetch a manga's cover; its coverUrl is never blank here. */
+    private val fetchCover: suspend (Manga) -> ByteArray = { engine.fetchPageImage(Page(0, it.coverUrl!!)) },
 ) {
     private val lock = Any()
     private val runGate = Mutex()
@@ -312,10 +314,10 @@ class DownloadManager(
     }
 
     private suspend fun saveCoverIfMissing(manga: Manga) {
-        val coverUrl = manga.coverUrl?.takeIf { it.isNotBlank() } ?: return
+        if (manga.coverUrl.isNullOrBlank()) return
         if (library.hasCover(manga) || library.savedManga(manga) == null) return
         try {
-            val bytes = engine.fetchPageImage(Page(0, coverUrl))
+            val bytes = fetchCover(manga)
             withContext(Dispatchers.IO) { library.saveCover(manga, bytes) }
         } catch (_: CancellationException) {
             // Ours: stop. Someone else's (a timeout in the engine): same as any failed cover.
