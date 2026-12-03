@@ -113,7 +113,7 @@ internal class Zoom {
 
     private fun clamp(pan: Float, scale: Float, start: Float, end: Float, view: Float): Float {
         val length = (end - start) * scale
-        if (length > view) return pan.coerceIn(view - end * scale, -start * scale)
+        if (length > view) return pan.coerceIn(view - end * scale, 0f - start * scale)
         val centred = (start + end) / 2 - length / 2
         return centred.coerceIn(0f, view - length) - start * scale
     }

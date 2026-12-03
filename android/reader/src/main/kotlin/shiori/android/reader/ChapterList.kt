@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
@@ -123,9 +124,12 @@ internal fun BoxScope.ChapterPanel(
             else shown.animateTo(1f, Motion.spec(Motion.PANEL_MS, reduced))
         },
     )
+    // Newest first, as on the manga screen. Here, so folding keeps the place in the list.
+    val rows = remember(chapters) { chapters?.asReversed() }
+    val list = rememberLazyListState(remember { ((rows?.indexOfFirst { it.id == currentId } ?: 0) - 2).coerceAtLeast(0) })
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         Header(drawer, chapters, onClose, onDownload, dragToClose)
-        Chapters(chapters, error, currentId, padding, onOpenChapter, onDownload, onRetry)
+        Chapters(rows, list, error, currentId, padding, onOpenChapter, onDownload, onRetry)
     }
     val insets = readerInsets
     if (drawer) {
@@ -171,10 +175,10 @@ private fun sheetHeight(): Dp {
 }
 
 @Composable
-private fun Header(drawer: Boolean, chapters: List<ReaderChapter>?, onClose: () -> Unit, onDownload: (List<String>) -> Unit, drag: Modifier) {
+private fun Header(drawer: Boolean, chapters: List<ReaderChapter>?, onClose: () -> Unit, onDownload: (List<String>) -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
     val missing = chapters.orEmpty().filter { it.state == ChapterState.Missing }.map { it.id }
-    Column(drag.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         if (!drawer) {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(36.dp, 4.dp).background(colors.sheetHandle, Radius.pill))
@@ -194,7 +198,8 @@ private fun Header(drawer: Boolean, chapters: List<ReaderChapter>?, onClose: () 
 
 @Composable
 private fun Chapters(
-    chapters: List<ReaderChapter>?,
+    rows: List<ReaderChapter>?,
+    list: LazyListState,
     error: String?,
     currentId: String?,
     padding: PaddingValues,
@@ -202,15 +207,11 @@ private fun Chapters(
     onDownload: (List<String>) -> Unit,
     onRetry: () -> Unit,
 ) {
-    if (chapters == null) {
+    if (rows == null) {
         if (error != null) ErrorState("Couldn’t load the chapters", error, onAction = onRetry) else SkeletonRows(5, Modifier.padding(8.dp))
         return
     }
-    // Newest first, as on the manga screen.
-    val rows = remember(chapters) { chapters.asReversed() }
-    val start = remember { (rows.indexOfFirst { it.id == currentId } - 2).coerceAtLeast(0) }
-    val state = rememberLazyListState(start)
-    LazyColumn(Modifier.fillMaxSize().fadingEdges(state), state, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    LazyColumn(Modifier.fillMaxSize().fadingEdges(list), list, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(rows, key = { it.id }) { chapter -> ChapterRow(chapter, chapter.id == currentId, onOpenChapter, onDownload) }
     }
 }

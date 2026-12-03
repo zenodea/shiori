@@ -6,6 +6,7 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import java.io.IOException
@@ -58,6 +59,7 @@ internal object PageDecoder {
         return if (fitted.width >= image.width || fitted.height >= image.height) image else fitted
     }
 
+    @RequiresApi(28)
     private fun withImageDecoder(bytes: ByteArray, target: (IntSize) -> IntSize): DecodedPage {
         var full = IntSize.Zero
         // Throws when the file ends too early.
@@ -107,7 +109,7 @@ internal object PageDecoder {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.HARDWARE
         }
-        decoder?.decodeRegion(Rect(part.left, part.top, part.right, part.bottom), options).also { decoder?.recycle() }
+        decoder.decodeRegion(Rect(part.left, part.top, part.right, part.bottom), options).also { decoder.recycle() }
     } catch (_: IOException) {
         null // A format without partial decoding, such as GIF.
     }

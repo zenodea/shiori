@@ -263,7 +263,10 @@ private fun PageSlider(reader: ReaderState, pages: IntRange, modifier: Modifier,
             enabled = reader.count > 1,
             valueRange = 0f..last.toFloat(),
             steps = (last - 1).coerceAtLeast(0),
-            thumb = { Box(Modifier.size(18.dp).background(colors.accent, Radius.pill)) },
+            thumb = {
+                // As tall as a finger needs.
+                Box(Modifier.size(18.dp, 48.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(18.dp).background(colors.accent, Radius.pill)) }
+            },
             track = { state ->
                 val part = state.value / last
                 Box(
