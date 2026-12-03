@@ -6,7 +6,10 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.Response
 import okio.Buffer
 import shiori.android.sources.ChapterSanitizer.sanitize
@@ -17,12 +20,23 @@ import shiori.engine.EngineError
 import shiori.engine.SourcePage
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import eu.kanade.tachiyomi.source.model.Page as SourceApiPage
 
 /** Talks to one source at a time and turns its answers into Shiori's models. Callers run this under a timeout. */
 internal class SourceCalls(private val records: MangaRecords) {
     private val manga = lru<String, SManga>(2_000)
     private val chapters = lru<String, SChapter>(10_000)
+    private val updates = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * One at a time for one manga: extensions may refuse anything else ("getMangaUpdate must not be called concurrently
+     * for same manga"), and the manga screen, the counts in Browse and downloads all ask on their own.
+     */
+    private suspend fun update(source: Source, mangaId: String, known: SManga, details: Boolean, chapters: Boolean): SMangaUpdate =
+        updates.getOrPut(mangaId) { Mutex() }.withLock {
+            source.getMangaUpdate(known.copy(), emptyList(), fetchDetails = details, fetchChapters = chapters)
+        }
 
     fun page(source: Source, page: MangasPage): SourcePage<Manga> = SourcePage(
         page.mangas.distinctBy { it.url }.map { found ->
@@ -35,18 +49,13 @@ internal class SourceCalls(private val records: MangaRecords) {
 
     suspend fun details(source: Source, mangaId: String): Manga {
         val known = known(mangaId)
-        val fresh = source.getMangaUpdate(known.copy(), emptyList(), fetchDetails = true, fetchChapters = false).manga
+        val fresh = update(source, mangaId, known, details = true, chapters = false).manga
         return remember(mangaId, known, fresh).toManga(source, mangaId)
     }
 
     suspend fun chapters(source: Source, mangaId: String): List<Chapter> {
         val known = known(mangaId)
-        val update = source.getMangaUpdate(
-            known.copy(),
-            emptyList(),
-            fetchDetails = known.title.isEmpty(),
-            fetchChapters = true,
-        )
+        val update = update(source, mangaId, known, details = known.title.isEmpty(), chapters = true)
         val current = remember(mangaId, known, update.manga)
         val found = update.chapters.distinctBy { it.url }
         found.forEach { chapter ->
