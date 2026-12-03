@@ -13,24 +13,27 @@ import shiori.android.reader.Reader
 import shiori.android.reader.ReaderSettings
 import shiori.android.settings.PageOrder
 import shiori.android.settings.ShioriSettings
+import shiori.android.ui.manga.thisDevice
 
 /** Connects the reader module to the catalog, the downloads and the settings. */
 @Composable
 fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, chapterId: String?) {
     val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads) }
     val settings by container.settings.settings.collectAsStateWithLifecycle()
+    val savedLabel = "On ${thisDevice()}"
     Reader(
         content = content,
         initialChapterId = chapterId,
-        settings = remember(settings) { (settings ?: ShioriSettings()).forReader() },
+        settings = remember(settings, savedLabel) { (settings ?: ShioriSettings()).forReader(savedLabel) },
         onBack = navigator::back,
         onOpenSettings = { navigator.open(Route.Settings) },
     )
 }
 
-private fun ShioriSettings.forReader() = ReaderSettings(
+private fun ShioriSettings.forReader(savedLabel: String) = ReaderSettings(
     rightToLeft = pageOrder == PageOrder.RIGHT_TO_LEFT,
     twoPagesWhenWide = twoPagesWhenWide,
     volumeKeys = volumeKeysTurnPages,
     keepScreenOn = keepScreenOn,
+    savedLabel = savedLabel,
 )

@@ -253,7 +253,7 @@ private fun Titles(ui: MangaUi, title: TextStyle, detail: TextStyle, modifier: M
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(ui.manga.title, Modifier.semantics { heading() }, color = colors.text, style = title)
         if (ui.meta.isNotEmpty()) Text(ui.meta, color = colors.textMuted, style = detail)
-        val total = ui.rows?.size?.takeUnless { ui.loaded.onlySaved }
+        val total = ui.rows?.size?.takeUnless { ui.onlySaved }
         val count = if (ui.rows == null && ui.saved == null) "" else onDevice(ui.savedCount, total)
         val waiting = ui.states.waitingFor?.text()
         AnimatedContent(listOfNotNull(count.ifEmpty { null }, waiting).joinToString(" · "), transitionSpec = { stateChange(reduced) }, label = "count") {

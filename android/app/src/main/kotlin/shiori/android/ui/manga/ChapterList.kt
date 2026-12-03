@@ -143,7 +143,7 @@ internal fun ChapterList(
             stickyHeader("heading", contentType = "heading") { ChaptersHeading(ui, shown, selection, actions, sheet) }
             val failure = ui.loaded.failure
             if (rows != null && failure != null) {
-                item("notice", contentType = "notice") { Notice(failure, ui.loaded.onlySaved, actions.refresh, Modifier.moving(this)) }
+                item("notice", contentType = "notice") { Notice(failure, ui.onlySaved, actions.refresh, Modifier.moving(this)) }
             }
             when {
                 rows == null && failure != null -> item("error") {

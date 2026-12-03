@@ -6,12 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
-import shiori.android.catalog.isSame
 import shiori.android.catalog.numberText
-import shiori.android.downloads.DownloadItem
 import shiori.android.downloads.WaitReason
-import shiori.android.reader.ChapterState
-import shiori.app.library.LibraryState
 import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Source
@@ -35,23 +31,6 @@ internal fun chapterRows(chapters: List<Chapter>): List<ChapterRow> {
     val counts = unique.filter { it.number >= 0 }.groupingBy { it.number }.eachCount()
     return unique.map { chapter ->
         ChapterRow(chapter, chapter.numberText(), chapter.scanlator?.takeIf { it.isNotBlank() && (counts[chapter.number] ?: 0) > 1 })
-    }
-}
-
-/** The same answers as `chapterState`, for long lists: one lookup per chapter instead of a search. */
-@Immutable
-class ChapterStates(manga: Manga, library: LibraryState, items: List<DownloadItem>) {
-    private val saved = library.manga.firstOrNull { it.manga.isSame(manga) }?.chapters.orEmpty().mapTo(HashSet()) { it.chapter.id }
-    private val item = items.firstOrNull { it.isActive && it.manga.isSame(manga) }
-
-    val waitingFor: WaitReason? get() = item?.waitingFor
-
-    operator fun get(chapter: Chapter): ChapterState = when {
-        chapter.id in saved -> ChapterState.Saved
-        item == null -> ChapterState.Missing
-        chapter.id == item.currentChapterId -> ChapterState.Downloading(item.currentChapterPercent)
-        chapter.id in item.queuedChapterIds -> ChapterState.Queued
-        else -> ChapterState.Missing
     }
 }
 

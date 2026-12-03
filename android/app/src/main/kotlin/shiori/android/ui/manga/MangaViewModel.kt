@@ -20,22 +20,22 @@ import kotlinx.coroutines.withContext
 import shiori.android.catalog.MangaRef
 import shiori.android.catalog.forUser
 import shiori.android.catalog.isSame
+import shiori.android.catalog.readingOrder
 import shiori.android.di.AppContainer
 import shiori.android.downloads.DownloadItem
 import shiori.android.reader.ChapterState
+import shiori.android.readerhost.ChapterStates
 import shiori.app.library.LibraryState
 import shiori.app.library.SavedManga
 import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Source
 
-/** What came from the source or the device. */
+/** What came from the source. */
 internal data class LoadedManga(
     val manga: Manga,
-    /** Newest first; null until loaded. */
-    val rows: List<ChapterRow>? = null,
-    /** The source failed and [rows] are only the chapters on the device. */
-    val onlySaved: Boolean = false,
+    /** As the source lists them; null until it has answered. */
+    val listed: List<Chapter>? = null,
     /** Why the last load failed; a sentence. */
     val failure: String? = null,
     val refreshing: Boolean = false,
@@ -44,17 +44,21 @@ internal data class LoadedManga(
 @Immutable
 internal data class MangaUi(
     val loaded: LoadedManga,
+    /** The source's and the saved chapters, newest first; null until loaded. */
+    val rows: List<ChapterRow>?,
     val saved: SavedManga?,
     val states: ChapterStates,
     val meta: String,
 ) {
     val manga: Manga get() = loaded.manga
-    val rows: List<ChapterRow>? get() = loaded.rows
+
+    /** The source failed, so [rows] are only the chapters on the device. */
+    val onlySaved: Boolean = loaded.listed == null && rows != null
     val order: List<String> = rows.orEmpty().map { it.id }
 
     /** In reading order, so the first chapter is saved first. */
     val missing: List<Chapter> = chaptersThat { it == ChapterState.Missing }
-    val savedCount: Int = if (rows == null || loaded.onlySaved) saved?.chapters.orEmpty().size else chaptersThat { it == ChapterState.Saved }.size
+    val savedCount: Int = if (rows == null || onlySaved) saved?.chapters.orEmpty().size else chaptersThat { it == ChapterState.Saved }.size
     val activeCount: Int = chaptersThat { it == ChapterState.Queued || it is ChapterState.Downloading }.size
 
     /** Nothing can be read: no chapters, or none could be loaded. */
@@ -68,6 +72,7 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
     private val manga = ref.toManga()
     private val downloads = container.downloads
     private val loaded = MutableStateFlow(LoadedManga(manga))
+    private val rows = Rows()
     private var loading: Job? = null
 
     val ui: StateFlow<MangaUi> =
@@ -84,12 +89,16 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
         load()
     }
 
-    private fun ui(loaded: LoadedManga, library: LibraryState, items: List<DownloadItem>, sources: List<Source>?) = MangaUi(
-        loaded = loaded,
-        saved = library.manga.firstOrNull { it.manga.isSame(manga) },
-        states = ChapterStates(manga, library, items),
-        meta = metaLine(loaded.manga, sources),
-    )
+    private fun ui(loaded: LoadedManga, library: LibraryState, items: List<DownloadItem>, sources: List<Source>?): MangaUi {
+        val saved = library.manga.firstOrNull { it.manga.isSame(manga) }
+        val rows = when {
+            !library.loaded -> null
+            loaded.listed != null -> rows.of(loaded.listed, saved)
+            loaded.failure != null && saved != null -> rows.of(emptyList(), saved)
+            else -> null
+        }
+        return MangaUi(loaded, rows, saved, ChapterStates(manga, library, items), metaLine(loaded.manga, sources))
+    }
 
     fun refresh() {
         if (loading?.isActive == true) return
@@ -104,15 +113,8 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
             }
             attempt { container.catalog.chapterList(manga) }
                 .onSuccess { list ->
-                    val rows = withContext(Dispatchers.Default) { chapterRows(list.chapters) }
-                    loaded.update {
-                        when {
-                            list.failure == null -> it.copy(rows = rows, onlySaved = false, failure = null)
-                            // What the source listed earlier says more than the saved copy.
-                            it.rows != null && !it.onlySaved -> it.copy(failure = list.failure.forUser())
-                            else -> it.copy(rows = rows, onlySaved = true, failure = list.failure.forUser())
-                        }
-                    }
+                    // What the source listed earlier says more than nothing.
+                    loaded.update { if (list.failure == null) it.copy(listed = list.listed, failure = null) else it.copy(failure = list.failure.forUser()) }
                 }
                 .onFailure { error -> loaded.update { it.copy(failure = error.forUser()) } }
             loaded.update { it.copy(refreshing = false) }
@@ -132,6 +134,17 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
 
     fun removeAll() {
         viewModelScope.launch { withContext(NonCancellable) { attempt { downloads.removeManga(manga) } } }
+    }
+}
+
+/** Download progress changes the state many times a second, but not the rows. */
+private class Rows {
+    private var made: Triple<List<Chapter>, SavedManga?, List<ChapterRow>>? = null
+
+    @Synchronized fun of(listed: List<Chapter>, saved: SavedManga?): List<ChapterRow> {
+        made?.let { (forListed, forSaved, rows) -> if (forListed === listed && forSaved === saved) return rows }
+        val chapters = readingOrder(listed, saved?.chapters.orEmpty().map { it.chapter })
+        return chapterRows(chapters.asReversed()).also { made = Triple(listed, saved, it) }
     }
 }
 

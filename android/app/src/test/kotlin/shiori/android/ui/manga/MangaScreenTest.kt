@@ -34,10 +34,13 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,7 +63,9 @@ import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.engine.EngineError
 import shiori.engine.EngineException
+import shiori.engine.ExtensionNotTrustedException
 import shiori.engine.SourcesFacade
+import shiori.engine.TrustCheck
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -114,6 +119,10 @@ class MangaScreenTest {
     private fun box(text: String) = wait(isToggleable() and hasText(text))
 
     private fun scrollTo(text: String) = compose.onNodeWithTag("chapters").performScrollToNode(hasText(text))
+
+    private fun nothingSaved() {
+        downloads.library.value = downloads.library.value.copy(manga = emptyList())
+    }
 
     private fun saved() = downloads.library.value.manga.first { it.manga == Demo.harbor }.chapters.size
 
@@ -222,6 +231,66 @@ class MangaScreenTest {
         compose.saveScreenshot("manga-back-online")
     }
 
+    @Test @Config(qualifiers = Screens.COVER) fun `saved chapters the source dropped stay and can be read`() {
+        val sources = Listing(FakeSources(), Demo.chapters(Demo.harbor).filter { it.number > 29 })
+        start(Screens.cover, container(sources))
+        text("30 of 42 on this phone").assertIsDisplayed()
+        scrollTo("007")
+        row("007").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:7"), navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a dropped chapter goes when it is deleted`() {
+        start(Screens.cover, container(Listing(FakeSources(), Demo.chapters(Demo.harbor).filter { it.number > 1 })))
+        text("30 of 42 on this phone").assertIsDisplayed()
+        compose.runOnIdle { runBlocking { downloads.removeChapters(Demo.harbor, listOf("${Demo.harbor.id}:1")) } }
+        text("29 of 41 on this phone").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `without its extension a saved manga is still read`() {
+        for (failure in listOf(
+            ExtensionNotTrustedException(TrustCheck.Rejected("Not trusted.")),
+            NoSuchElementException(),
+        )) {
+            val catalog = container(object : SourcesFacade by FakeSources() {
+                override suspend fun details(mangaId: String): Manga = throw failure
+                override suspend fun chapters(mangaId: String): List<Chapter> = throw failure
+            }).catalog
+            assertEquals(30, runBlocking { catalog.chapters(Demo.harbor) }.size)
+        }
+        start(Screens.cover, container(object : SourcesFacade by FakeSources() {
+            override suspend fun details(mangaId: String): Manga = throw NoSuchElementException()
+            override suspend fun chapters(mangaId: String): List<Chapter> = throw NoSuchElementException()
+        }))
+        text("30 on this phone").assertIsDisplayed()
+        text("Read").assertIsEnabled()
+        row("030").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a source that lists the oldest first looks the same`() {
+        start(Screens.cover, container(Listing(FakeSources(), Demo.chapters(Demo.harbor).reversed())))
+        row("042").assertIsDisplayed()
+        text("Download the other 11").performClick()
+        assertEquals((32..42).map { "${Demo.harbor.id}:$it" }, queued().toList())
+    }
+
+    private fun savedOn(layout: WindowLayout, hingeSensor: Boolean = false): String {
+        org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.content.Context>().packageManager)
+            .setSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE, hingeSensor)
+        var said = ""
+        compose.setContent { TestWindow(layout) { said = thisDevice() } }
+        compose.waitForIdle()
+        return said
+    }
+
+    private val large = WindowLayout(DpSize(800.dp, 1280.dp))
+
+    @Test fun `a large device that does not fold is a tablet`() = assertEquals("this tablet", savedOn(large))
+
+    @Test fun `an unfolded phone is a phone`() = assertEquals("this phone", savedOn(Screens.inner))
+
+    @Test fun `half of a foldable's screen is a phone`() = assertEquals("this phone", savedOn(large, hingeSensor = true))
+
     @Test @Config(qualifiers = Screens.COVER) fun `nothing saved and offline can be tried again`() {
         val sources = FakeSources().apply { failure = EngineException(EngineError.NetworkUnavailable) }
         start(Screens.cover, container(sources), Demo.engine)
@@ -249,6 +318,7 @@ class MangaScreenTest {
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `several scanlators, decimals and no numbers`() {
+        nothingSaved()
         val list = listOf(
             Chapter("e", Demo.harbor.id, 1000.5, "Between", "Hoshi Scans"),
             Chapter("d", Demo.harbor.id, 1000.0, "Thousand", "Hoshi Scans"),
@@ -266,6 +336,7 @@ class MangaScreenTest {
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `two thousand chapters`() {
+        nothingSaved()
         val list = (2000 downTo 1).map { Chapter("c$it", Demo.harbor.id, it.toDouble(), "Chapter $it") }
         start(Screens.cover, container(Listing(FakeSources(), list)))
         row("2000")

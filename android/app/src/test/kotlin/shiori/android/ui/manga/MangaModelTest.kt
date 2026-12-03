@@ -1,9 +1,6 @@
 package shiori.android.ui.manga
 
 import org.junit.Test
-import shiori.android.fake.Demo
-import shiori.android.fake.FakeDownloads
-import shiori.android.readerhost.chapterState
 import shiori.core.Chapter
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,16 +22,6 @@ class MangaModelTest {
     @Test fun `what TalkBack says`() {
         val rows = chapterRows(listOf(chapter("a", 10.5), chapter("b", 0.0), chapter("c", 0.5), chapter("d", -1.0)))
         assertEquals(listOf("chapter 10.5", "chapter 0", "chapter 0.5", "Name d"), rows.map { it.spoken })
-    }
-
-    @Test fun `states are the ones the reader shows`() {
-        val downloads = FakeDownloads.demo()
-        for (manga in Demo.manga) {
-            val states = ChapterStates(manga, downloads.library.value, downloads.items.value)
-            for (chapter in Demo.chapters(manga)) {
-                assertEquals(chapterState(manga, chapter, downloads.library.value, downloads.items.value), states[chapter])
-            }
-        }
     }
 
     @Test fun `a range goes both ways and adds to what is ticked`() {

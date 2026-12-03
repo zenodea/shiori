@@ -45,7 +45,7 @@ internal fun bulk(ui: MangaUi, selection: ChapterSelection, device: String): Bul
         }
     }
     return when {
-        ui.loaded.onlySaved -> Bulk.None
+        ui.onlySaved -> Bulk.None
         ui.missing.isNotEmpty() -> Bulk.Rest(ui.missing, all = ui.missing.size == ui.order.size)
         ui.activeCount > 0 -> Bulk.Note("Downloading ${chapterCount(ui.activeCount)}")
         else -> Bulk.Note("All chapters on $device")

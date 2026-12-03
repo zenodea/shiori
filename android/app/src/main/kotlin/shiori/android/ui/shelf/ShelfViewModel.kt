@@ -10,14 +10,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import shiori.android.catalog.MangaCatalog
 import shiori.android.ui.manga.key
+import shiori.core.Chapter
 import shiori.core.Manga
 
-/** How many chapters the source lists, for the manga selected on a wide window. */
+/** Which chapters the source lists, for the manga selected on a wide window. */
 internal class ShelfViewModel(private val catalog: MangaCatalog) : ViewModel() {
-    private val _listed = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    private val _listed = MutableStateFlow<Map<String, List<Chapter>>>(emptyMap())
 
-    /** Chapter ids by manga key. Nothing while loading or offline. */
-    val listed: StateFlow<Map<String, Set<String>>> = _listed.asStateFlow()
+    /** The source's chapters by manga key. Nothing while loading or offline. */
+    val listed: StateFlow<Map<String, List<Chapter>>> = _listed.asStateFlow()
     private val asked = HashSet<String>()
 
     fun need(manga: Manga) {
@@ -27,7 +28,7 @@ internal class ShelfViewModel(private val catalog: MangaCatalog) : ViewModel() {
             try {
                 val list = catalog.chapterList(manga)
                 if (list.failure == null) {
-                    _listed.update { it + (key to list.chapters.mapTo(HashSet()) { chapter -> chapter.id }) }
+                    _listed.update { it + (key to list.listed) }
                 } else {
                     asked -= key
                 }

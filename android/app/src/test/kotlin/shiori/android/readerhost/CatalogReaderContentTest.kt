@@ -1,0 +1,167 @@
+package shiori.android.readerhost
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import shiori.android.catalog.MangaCatalog
+import shiori.android.downloads.DownloadsFacade
+import shiori.android.fake.Demo
+import shiori.android.fake.FakeDownloads
+import shiori.android.fake.FakeSources
+import shiori.android.reader.ChapterState
+import shiori.android.reader.ReaderChapter
+import shiori.app.library.DownloadLibrary
+import shiori.app.library.LibraryState
+import shiori.app.library.SavedChapter
+import shiori.app.library.SavedManga
+import shiori.core.Chapter
+import shiori.core.Manga
+import shiori.core.Page
+import shiori.engine.EngineError
+import shiori.engine.EngineException
+import shiori.engine.ExtensionNotTrustedException
+import shiori.engine.SourcesFacade
+import shiori.engine.TrustCheck
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CatalogReaderContentTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val manga = Demo.harbor
+
+    @Before fun setMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun resetMain() = Dispatchers.resetMain()
+
+    private fun chapter(number: Int, id: String = "c$number", name: String = "Chapter $number", team: String? = null) = Chapter(id, manga.id, number.toDouble(), name, team)
+
+    private fun sources(list: suspend () -> List<Chapter>): SourcesFacade = object : SourcesFacade by FakeSources() {
+        override suspend fun chapters(mangaId: String) = list()
+        override suspend fun pages(chapterId: String): List<Page> = error("Not from the source")
+    }
+
+    /** What is on disk, as the app reads it. */
+    private fun onDisk(vararg chapters: Chapter, saved: Manga = manga): DownloadsFacade {
+        val library = DownloadLibrary(folder.root.toPath())
+        runBlocking { library.awaitLoaded() }
+        chapters.forEach { chapter -> library.openChapterWriter(saved, chapter).apply { writePage(0, byteArrayOf(-1, -40, -1, 1)) }.commit(1) }
+        return object : DownloadsFacade by FakeDownloads() {
+            override val library get() = library.state
+            override suspend fun savedPages(manga: Manga, chapter: Chapter) = library.localPages(manga, chapter)
+            override suspend fun readSavedPage(page: Page): ByteArray = File(java.net.URI(page.imageUrl)).readBytes()
+        }
+    }
+
+    private fun content(sources: SourcesFacade, downloads: DownloadsFacade) = CatalogReaderContent(manga, MangaCatalog(sources, downloads), downloads)
+
+    private fun CatalogReaderContent.list(): List<ReaderChapter> = runBlocking { withTimeout(10_000) { chapters.filterNotNull().first() } }
+
+    private fun CatalogReaderContent.opens(id: String) = runBlocking { loadImage(loadPages(id).single()).size == 4 }
+
+    @Test fun `saved chapters open whatever the source says`() {
+        val downloads = onDisk(chapter(1), chapter(2))
+        val failures = listOf(
+            EngineException(EngineError.NetworkUnavailable),
+            EngineException(EngineError.Other("This manga or chapter is no longer known.")),
+            ExtensionNotTrustedException(TrustCheck.Rejected("Not trusted")),
+            NoSuchElementException("uninstalled"),
+        )
+        for (failure in failures) {
+            val content = content(sources { throw failure }, downloads)
+            assertEquals(listOf("c1", "c2"), content.list().map { it.id })
+            assertTrue(content.opens("c1") && content.opens("c2"))
+        }
+        val empty = content(sources { emptyList() }, downloads)
+        assertEquals(listOf("c1", "c2"), empty.list().map { it.id })
+        assertTrue(empty.opens("c2"))
+    }
+
+    @Test fun `saved chapters the source dropped or renumbered or moved open too`() {
+        val downloads = onDisk(chapter(1), chapter(2), chapter(3, id = "old"), chapter(4))
+        val content = content(sources { listOf(chapter(6), chapter(9, id = "c4"), chapter(3, id = "new"), chapter(1)) }, downloads)
+        assertEquals(listOf("c1", "c2", "old", "c4", "c6"), content.list().map { it.id })
+        assertEquals(List(4) { ChapterState.Saved } + ChapterState.Missing, content.list().map { it.state })
+        for (id in listOf("c1", "c2", "old", "c4")) assertTrue(content.opens(id), id)
+    }
+
+    @Test fun `another manga with the same id is not this one`() {
+        val downloads = onDisk(chapter(1), saved = manga.copy(url = "/elsewhere"))
+        val content = content(sources { listOf(chapter(2)) }, downloads)
+        assertEquals(listOf("c2"), content.list().map { it.id })
+    }
+
+    @Test fun `the first chapter and the next one follow the rule`() {
+        val listed = listOf(chapter(1, "1a", team = "a"), chapter(1, "1b", team = "b"), chapter(2, "2a", team = "a"), chapter(2, "2b", team = "b"))
+        for (list in listOf(listed, listed.reversed())) {
+            val content = content(sources { list }, FakeDownloads())
+            assertEquals(1.0, listed.first { it.id == content.list().first().id }.number)
+            assertEquals("2b", content.neighbour("1b", forward = true))
+            assertEquals("1a", content.neighbour("2a", forward = false))
+            assertEquals(null, content.neighbour("2a", forward = true))
+        }
+    }
+
+    @Test fun `downloads are queued first chapter first`() {
+        val asked = ArrayList<String>()
+        val downloads = object : DownloadsFacade by FakeDownloads() {
+            override fun enqueue(manga: Manga, chapters: List<Chapter>) {
+                asked += chapters.map { it.id }
+            }
+        }
+        val content = content(sources { listOf(chapter(1), chapter(2), chapter(3)) }, downloads)
+        content.list()
+        content.download(listOf("c3", "c1"))
+        assertEquals(listOf("c1", "c3"), asked)
+    }
+
+    @Test fun `the list waits for the first look at the library`() {
+        val downloads = FakeDownloads()
+        downloads.library.value = LibraryState(loaded = false)
+        val content = content(sources { listOf(chapter(2)) }, downloads)
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Any?>()
+        val collecting = CoroutineScope(Dispatchers.Default).launch { content.chapters.collect { seen += it } }
+        Thread.sleep(200)
+        assertEquals(listOf<Any?>(null), seen.toList())
+        collecting.cancel()
+        downloads.save(manga, listOf(chapter(1)))
+        downloads.library.value = downloads.library.value.copy(loaded = true)
+        assertEquals(listOf("c1", "c2"), content.list().map { it.id })
+    }
+
+    /** Counts reads instead of time: one pass over 2000 chapters is thousands of reads, one pass each would be millions. */
+    private class Counted<T>(private val list: List<T>) : AbstractList<T>() {
+        @Volatile var reads = 0L
+        override val size get() = list.size
+        override fun get(index: Int): T {
+            reads++
+            return list[index]
+        }
+    }
+
+    @Test fun `two thousand saved chapters are looked at a few times each`() {
+        val all = (1..2000).map { chapter(it) }
+        val saved = Counted(all.map { SavedChapter(it, 1, 1, it.name) })
+        val listed = Counted(all.reversed())
+        val downloads = FakeDownloads(listOf(SavedManga(manga, null, saved, 0, File("/demo").toPath())))
+        val content = content(sources { listed }, downloads)
+        assertEquals(2000, content.list().size)
+        assertEquals("c1001", content.neighbour("c1000", forward = true))
+        assertTrue(saved.reads < 50_000, "saved: ${saved.reads}")
+        assertTrue(listed.reads < 50_000, "listed: ${listed.reads}")
+    }
+}
