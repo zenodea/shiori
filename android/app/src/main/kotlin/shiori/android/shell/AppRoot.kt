@@ -1,0 +1,101 @@
+package shiori.android.shell
+
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import shiori.android.design.motion.LocalReducedMotion
+import shiori.android.design.motion.Motion
+import shiori.android.design.parts.LocalCoverLoader
+import shiori.android.design.theme.ShioriWindow
+import shiori.android.di.AppContainer
+import shiori.android.nav.LocalSharedTransitionScope
+import shiori.android.nav.Navigator
+import shiori.android.nav.Route
+import shiori.android.nav.rememberNavigator
+import shiori.android.readerhost.ReaderRoute
+import shiori.android.ui.activity.ActivityScreen
+import shiori.android.ui.browse.BrowseScreen
+import shiori.android.ui.manga.MangaScreen
+import shiori.android.ui.repositories.RepositoriesScreen
+import shiori.android.ui.settings.LicencesScreen
+import shiori.android.ui.settings.SettingsScreen
+import shiori.android.ui.shelf.ShelfScreen
+import shiori.app.library.DownloadStatus
+
+/** Every screen of the app and how they follow each other. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator()) {
+    val reduced = LocalReducedMotion.current
+    val items by container.downloads.items.collectAsStateWithLifecycle()
+    val running = items.count { it.status == DownloadStatus.RUNNING }
+
+    val entries = entryProvider<NavKey> {
+        entry<Route.Shelf> { SectionScaffold(navigator, Route.Shelf, running) { ShelfScreen(container, navigator) } }
+        entry<Route.Browse> { SectionScaffold(navigator, Route.Browse, running) { BrowseScreen(container, navigator) } }
+        entry<Route.Activity> { SectionScaffold(navigator, Route.Activity, running) { ActivityScreen(container, navigator) } }
+        entry<Route.Manga> { MangaScreen(container, navigator, it.manga) }
+        entry<Route.Reader> { ReaderRoute(container, navigator, it.manga, it.chapterId) }
+        entry<Route.Settings> { SettingsScreen(container, navigator) }
+        entry<Route.Repositories> { RepositoriesScreen(container, navigator) }
+        entry<Route.Licences> { LicencesScreen(container, navigator) }
+    }
+    // Every stack stays decorated, so a section that is not showing keeps its state.
+    val decorated: List<List<NavEntry<NavKey>>> = navigator.stacks.map { stack ->
+        rememberDecoratedNavEntries(
+            backStack = stack,
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                rememberViewModelStoreNavEntryDecorator<NavKey>(),
+            ),
+            entryProvider = entries,
+        )
+    }
+    val visible = navigator.visibleStacks.flatMap { decorated[navigator.stacks.indexOf(it)] }
+
+    ShioriWindow {
+        SharedTransitionLayout {
+            CompositionLocalProvider(
+                LocalSharedTransitionScope provides this,
+                LocalCoverLoader provides container.covers,
+            ) {
+                NavDisplay(
+                    entries = visible,
+                    onBack = navigator::back,
+                    sharedTransitionScope = this,
+                    transitionSpec = { transition(reduced, forward = true) },
+                    popTransitionSpec = { transition(reduced, forward = false) },
+                    predictivePopTransitionSpec = { transition(reduced, forward = false) },
+                )
+            }
+        }
+    }
+}
+
+private fun transition(reduced: Boolean, forward: Boolean): ContentTransform {
+    if (reduced) return EnterTransition.None togetherWith ExitTransition.None
+    val fade = Motion.spec<Float>(Motion.FADE_MS, false)
+    val slide = Motion.spec<androidx.compose.ui.unit.IntOffset>(Motion.PANEL_MS, false)
+    val sign = if (forward) 1 else -1
+    return (fadeIn(fade) + slideInHorizontally(slide) { sign * it / 12 }) togetherWith
+        (fadeOut(fade) + slideOutHorizontally(slide) { -sign * it / 12 })
+}
