@@ -3,27 +3,24 @@ package shiori.android.sources
 import android.content.Context
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import mihon.data.dalvik.DelegateLastClassLoaderCompat
 import shiori.engine.EngineError
 
-/** A running extension. [dispatcher] caps its threads, so a stuck one cannot starve the others. */
+/** A running extension; everything it does runs in [scope]. */
 internal class LoadedExtension(
     val record: InstallRecord,
     val classLoader: ClassLoader,
-    val dispatcher: CoroutineDispatcher,
+    val scope: CoroutineScope,
 ) {
     var sources: List<Source> = emptyList()
 }
 
 internal object ExtensionLoader {
-    private const val THREADS_PER_EXTENSION = 6
-
-    fun prepare(context: Context, staged: ExtensionFiles.Staged, record: InstallRecord) = LoadedExtension(
+    fun prepare(context: Context, staged: ExtensionFiles.Staged, record: InstallRecord, scope: CoroutineScope) = LoadedExtension(
         record,
         DelegateLastClassLoaderCompat(staged.file.path, null, context.classLoader),
-        Dispatchers.IO.limitedParallelism(THREADS_PER_EXTENSION, record.packageName),
+        scope,
     )
 
     /** Creates the sources. This is the first moment extension code runs. */

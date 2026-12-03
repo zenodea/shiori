@@ -2,7 +2,12 @@ package shiori.android.sources.live
 
 import android.app.Activity
 import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.kanade.tachiyomi.network.GET
@@ -45,6 +50,9 @@ class CloudflareTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 userAgents += request.headers["User-Agent"].orEmpty()
+                if (request.headers["Host"].orEmpty().startsWith("127.0.0.1")) {
+                    return MockResponse.Builder().addHeader("Content-Type", "text/html").body("<p>another site</p>").build()
+                }
                 val passed = request.headers["Cookie"].orEmpty().contains("cf_clearance=passed")
                 val answer = MockResponse.Builder().addHeader("Server", "cloudflare").addHeader("Content-Type", "text/html")
                 return if (passed) {
@@ -71,6 +79,35 @@ class CloudflareTest {
         }
         assertEquals("the browser and the client must look the same", 1, userAgents.toSet().size)
     }
+
+    @Test
+    fun theChallengeScreenNamesTheSiteItShows() {
+        challengePage = "<p>a page without a challenge</p>"
+        val first = server.url("/page")
+        val activity = instrumentation.startActivitySync(
+            ChallengeActivity.intent(instrumentation.targetContext, first.toString(), "test").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        waitForTitle(activity, first.host)
+        challengePage = "<script>location.href = 'http://127.0.0.1:${server.port}/login'</script>"
+        instrumentation.runOnMainSync { views(activity.window.decorView).filterIsInstance<WebView>().single().reload() }
+        waitForTitle(activity, "127.0.0.1")
+        instrumentation.runOnMainSync { activity.finish() }
+    }
+
+    private fun waitForTitle(activity: Activity, host: String) {
+        val end = System.currentTimeMillis() + 10_000
+        var title = ""
+        while (!title.endsWith(" $host") && System.currentTimeMillis() < end) {
+            Thread.sleep(100)
+            instrumentation.runOnMainSync {
+                title = views(activity.window.decorView).filterIsInstance<TextView>().first { it !is Button }.text.toString()
+            }
+        }
+        assertTrue("$title does not name $host", title.endsWith(" $host"))
+    }
+
+    private fun views(view: View): List<View> =
+        listOf(view) + (view as? ViewGroup)?.let { group -> (0 until group.childCount).flatMap { views(group.getChildAt(it)) } }.orEmpty()
 
     @Test
     fun aChallengeThatNeedsTheUserIsOfferedVisiblyAndThenRetried() {
