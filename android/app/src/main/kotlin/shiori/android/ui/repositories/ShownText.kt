@@ -3,6 +3,8 @@ package shiori.android.ui.repositories
 import java.net.IDN
 
 private const val NAME = 100
+private const val ISOLATE = '\u2068'
+private const val END = '\u2069'
 
 /**
  * A name from an index as the interface shows it: one line, no control or direction characters, not long, and isolated
@@ -31,7 +33,7 @@ internal fun String.shownName(): String {
     }
     val text = clean.replace(Regex(" +"), " ").trim()
     val cut = if (text.length <= NAME) text else text.take(NAME - 1).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it } + "…"
-    return if (cut.isEmpty()) "" else "⁨$cut⁩"
+    return if (cut.isEmpty()) "" else buildString { append(ISOLATE).append(cut).append(END) }
 }
 
 /** Host and the rest, as the address is asked for: nothing but plain characters, so none can pretend to be another. */
