@@ -35,6 +35,7 @@ class StressTest {
 
     private fun flingThrough(chapter: String, pageWidth: Int, pageHeight: Int) {
         GeneratedContent(File(context.cacheDir, "pages")).prepare(chapter, pageWidth, pageHeight)
+        GeneratedContent.lastLoaded = 0
         val intent = Intent(context, ReaderActivity::class.java).putExtra("chapter", chapter)
         ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
             waitFor("Page 1 of 200")
@@ -60,15 +61,9 @@ class StressTest {
 
             val peak = Peak().apply { start() }
             val started = SystemClock.uptimeMillis()
-            // Unfolded each fling turns two pages. The last ones wait, so as not to open the next chapter.
             var flings = 0
-            val perFling = if (width > height) 2 else 1
-            while (flings < 400) {
-                val last = flings * perFling >= 190
-                if (last) {
-                    SystemClock.sleep(400)
-                    if (shows("Page 200 of 200") || shows("Pages 199 and 200") || shows("Pages 200")) break
-                }
+            // The last page is asked for two sheets ahead, so this never reaches the next chapter.
+            while (GeneratedContent.lastLoaded < 199 && flings < 400) {
                 fling(width * 0.3f, width * 0.7f, height * 0.6f)
                 flings++
                 SystemClock.sleep(60)

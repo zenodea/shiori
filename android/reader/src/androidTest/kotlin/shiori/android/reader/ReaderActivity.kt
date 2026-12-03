@@ -86,6 +86,7 @@ class GeneratedContent(private val dir: File) : ReaderContent {
 
     override suspend fun loadImage(page: ReaderPage): ByteArray {
         val (chapter, index, width, height) = page.key.split(' ')
+        lastLoaded = maxOf(lastLoaded, index.toInt())
         val broken = if (chapter == "c5") index.toInt() else 0
         if (broken == 3) throw IOException()
         val file = File(dir, page.key.replace(' ', '-') + ".jpg")
@@ -141,4 +142,9 @@ class GeneratedContent(private val dir: File) : ReaderContent {
     }
 
     override fun describe(error: Throwable) = "Check your connection and try again."
+
+    companion object {
+        /** The highest page asked for, for the stress test. */
+        @Volatile var lastLoaded = 0
+    }
 }

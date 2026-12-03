@@ -42,6 +42,7 @@ import shiori.android.design.motion.LocalReducedMotion
 import shiori.android.design.parts.EmptyState
 import shiori.android.design.parts.ErrorState
 import shiori.android.design.parts.ScreenHeader
+import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
 import shiori.android.design.theme.Shiori
 
@@ -125,7 +126,7 @@ fun Reader(
             .onKeyEvent(::onKey),
     ) {
         if (reader.chapter == null) {
-            NoChapter(reader, content, loaded = chapters != null, error, onBack)
+            NoChapter(reader, content, loaded = chapters != null, error, onBack, onOpenSettings)
         } else {
             Box(if (listOpen) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 // The half of a bent screen without pages.
@@ -159,11 +160,13 @@ fun Reader(
 }
 
 @Composable
-private fun NoChapter(reader: ReaderState, content: ReaderContent, loaded: Boolean, error: String?, onBack: () -> Unit) {
+private fun NoChapter(reader: ReaderState, content: ReaderContent, loaded: Boolean, error: String?, onBack: () -> Unit, onOpenSettings: () -> Unit) {
     when {
         loaded -> Message(reader) { EmptyState(ShioriIcons.Book, "No chapters", "The source lists no chapters for this manga.") }
         error != null -> Message(reader) { ErrorState("Couldn’t load the chapters", error, onAction = content::retryChapters) }
         else -> Loading("Loading chapters")
     }
-    ScreenHeader(content.mangaTitle, onBack = onBack)
+    ScreenHeader(content.mangaTitle, onBack = onBack, actions = {
+        ShioriIconButton(ShioriIcons.Sliders, "Reading settings", onOpenSettings)
+    })
 }
