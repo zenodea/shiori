@@ -1,5 +1,6 @@
 package shiori.android.ui.manga
 
+import shiori.android.kept.ReadingPlace
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.animation.AnimatedContent
@@ -112,6 +113,7 @@ internal fun ChapterList(
     actions: ChapterActions,
     rowHeight: Dp,
     modifier: Modifier = Modifier,
+    reading: ReadingPlace? = null,
     hero: (@Composable () -> Unit)? = null,
 ) {
     val colors = Shiori.colors
@@ -167,7 +169,7 @@ internal fun ChapterList(
                 rows.isEmpty() -> item("empty") { ListMessage("No chapters yet", "The source lists no chapters for this manga.", "Try again", actions.refresh) }
                 else -> items(rows, key = { it.id }, contentType = { "row" }) { row ->
                     ChapterItem(
-                        row, ui.states[row.chapter], selection, actions, ui.order, numbers, rowHeight,
+                        row, ui.states[row.chapter], reading?.takeIf { it.chapterId == row.id && !it.finished }?.pageText, selection, actions, ui.order, numbers, rowHeight,
                         Modifier.moving(this).padding(horizontal = 8.dp, vertical = 1.dp).revealItem(reveal, row.id),
                     )
                 }
@@ -185,6 +187,8 @@ private fun Modifier.moving(scope: LazyItemScope): Modifier = with(scope) {
 private fun ChapterItem(
     row: ChapterRow,
     state: ChapterState,
+    /** Set on the chapter where reading stopped. */
+    stopped: String?,
     selection: ChapterSelection,
     actions: ChapterActions,
     order: List<String>,
@@ -199,7 +203,7 @@ private fun ChapterItem(
     fun hold() = if (selecting) selection.extendTo(row.id, order) else selection.start(row.id)
     ListRow(
         title = row.chapter.name,
-        detail = row.scanlator,
+        detail = listOfNotNull(stopped, row.scanlator).joinToString(" · ").ifEmpty { null },
         selected = picked,
         minHeight = rowHeight,
         titleLines = if (largeText()) 3 else 1,

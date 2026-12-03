@@ -1,5 +1,6 @@
 package shiori.android.readerhost
 
+import shiori.android.kept.ReadingPlace
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,7 @@ internal class CatalogReaderContent(
     /** The chapter the reader starts with; null for the first one. */
     start: String? = null,
     override val networkReturns: StateFlow<Int> = MutableStateFlow(0),
+    private val onPlace: (ReadingPlace) -> Unit = {},
 ) : ViewModel(), ReaderContent {
     private val listed = MutableStateFlow<List<Chapter>?>(null)
     private val _opened = MutableStateFlow(start)
@@ -121,6 +123,21 @@ internal class CatalogReaderContent(
 
     override fun opened(chapterId: String) {
         _opened.value = chapterId
+    }
+
+    override fun at(chapterId: String, pages: IntRange, count: Int) {
+        val chapters = ordered.value ?: return
+        val index = chapters.indexOfFirst { it.id == chapterId }
+        val chapter = chapters.getOrNull(index) ?: return
+        fun Chapter.known() = number.takeIf { it.isFinite() && it >= 0 }
+        onPlace(
+            ReadingPlace(
+                chapterId, chapter.name, chapter.known(), chapters.mapNotNull { it.known() }.maxOrNull(), index, chapters.size, pages.first, count,
+                // While only the saved chapters are known there can be more.
+                finished = listed.value != null && pages.last >= count - 1 && chapters.neighbour(chapterId, forward = true) == null,
+                at = System.currentTimeMillis(),
+            ),
+        )
     }
 
     override suspend fun loadPages(chapterId: String): List<ReaderPage> {

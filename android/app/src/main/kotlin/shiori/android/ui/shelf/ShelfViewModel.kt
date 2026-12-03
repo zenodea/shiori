@@ -25,9 +25,9 @@ internal class ShelfViewModel(private val catalog: MangaCatalog) : ViewModel() {
     private val asked = HashMap<String, Asked>()
 
     /** Loads them if that has not been done. Asks again when the network came back since: [returns] counts that. */
-    fun need(manga: Manga, returns: Int) {
+    fun need(manga: Manga, returns: Int): Job? {
         val key = manga.key()
-        if (key in _listed.value || asked[key]?.returns == returns) return
+        if (key in _listed.value || asked[key]?.returns == returns) return asked[key]?.job
         asked.remove(key)?.job?.cancel()
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -46,5 +46,9 @@ internal class ShelfViewModel(private val catalog: MangaCatalog) : ViewModel() {
         }
         asked[key] = Asked(returns, job)
         job.start()
+        return job
     }
+
+    /** One after the other: sources allow few requests. */
+    suspend fun needAll(manga: List<Manga>, returns: Int) = manga.forEach { need(it, returns)?.join() }
 }

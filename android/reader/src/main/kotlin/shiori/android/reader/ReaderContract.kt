@@ -66,6 +66,9 @@ interface ReaderContent {
     /** The reader shows this chapter now. [loadPages] is also called ahead of that. */
     fun opened(chapterId: String) {}
 
+    /** These [pages] of [count], from 0, are on screen. Not for the pages a chapter opens with. */
+    fun at(chapterId: String, pages: IntRange, count: Int) {}
+
     /** The pages of a chapter in reading order. Throws when they cannot be loaded. */
     suspend fun loadPages(chapterId: String): List<ReaderPage>
 

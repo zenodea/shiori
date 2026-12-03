@@ -1,5 +1,6 @@
 package shiori.android.shell
 
+import shiori.android.ui.home.HomeScreen
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.tween
@@ -62,25 +63,26 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
     val entries = entryProvider<NavKey> {
         // The sections are one screen, so the bar stays where it is and no section is built again.
         entry<Route.Shelf> {
-            BackHandler(navigator.backToShelf, navigator::back)
+            BackHandler(navigator.backToHome, navigator::back)
             SectionScaffold(navigator.from(navigator.section), navigator.section, running) { section ->
                 val own = navigator.from(section)
                 when (section) {
                     Route.Shelf -> ShelfScreen(container, own)
                     Route.Browse -> BrowseScreen(container, own)
-                    Route.Activity -> ActivityScreen(container, own)
+                    Route.Home -> HomeScreen(container, own)
                 }
             }
         }
         entry<Route.Browse> {}
-        entry<Route.Activity> {}
+        entry<Route.Home> {}
+        entry<Route.Activity> { ActivityScreen(container, navigator.from(it)) }
         entry<Route.Manga> { MangaScreen(container, navigator.from(it), it.manga) }
         // The reader rises towards you; everything else moves sideways.
         entry<Route.Reader>(
             metadata = NavDisplay.transitionSpec { readerTransition(reduced, opens = true) } +
                 NavDisplay.popTransitionSpec { readerTransition(reduced, opens = false) } +
                 NavDisplay.predictivePopTransitionSpec { readerTransition(reduced, opens = false) },
-        ) { ReaderRoute(container, navigator.from(it), it.manga, it.chapterId) }
+        ) { ReaderRoute(container, navigator.from(it), it.manga, it.chapterId, it.page) }
         entry<Route.Settings> { SettingsScreen(container, navigator.from(it)) }
         entry<Route.Repositories> { RepositoriesScreen(container, navigator.from(it)) }
         entry<Route.Licences> { LicencesScreen(container, navigator.from(it)) }

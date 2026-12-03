@@ -1,5 +1,11 @@
 package shiori.android.ui.manga
 
+import shiori.android.catalog.toRef
+import shiori.android.design.parts.SecondaryButton
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import shiori.android.backcover.privateKey
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,7 +85,7 @@ import shiori.android.ui.browse.rememberBrowserCheck
 /** px: scrolled further, the cover is not where it was. */
 private const val SCROLLED_AWAY = 60
 
-private enum class Asking { REMOVE_ALL, DELETE_SELECTED }
+private enum class Asking { REMOVE_ALL, DELETE_SELECTED, LEAVE_LIBRARY }
 
 /** One manga: what it is, and its chapters. */
 @Composable
@@ -94,9 +100,16 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reveal = rememberStaggeredReveal("chapters", ready = ui.rows != null)
     val openCheck = rememberBrowserCheck { passed -> if (passed) model.refresh() }
+    val kept by container.shelf.state.collectAsStateWithLifecycle()
+    val stored = remember(kept, manga) { kept?.get(manga) }
+    val reading by rememberUpdatedState(stored?.place)
+    val onDevice = ui.saved != null || ui.activeCount > 0
+    val inLibrary = stored?.inLibrary == true || onDevice
+    val total = ui.rows?.size?.takeUnless { ui.onlySaved }
+    LaunchedEffect(total, stored?.inLibrary) { if (total != null && stored?.inLibrary == true) container.shelf.counted(manga, total) }
     val actions = remember(model, navigator, openCheck) {
         ChapterActions(
-            read = { navigator.open(Route.Reader(manga, it)) },
+            read = { id -> navigator.open(Route.Reader(manga, id, reading?.takeIf { it.chapterId == id && !it.finished }?.page ?: 0)) },
             download = { model.download(listOf(it)) },
             cancel = { model.cancel(listOf(it)) },
             refresh = model::refresh,
@@ -140,7 +153,18 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
         if (!text.isNullOrBlank()) Description(text, expanded, { expanded = !expanded })
     }
     val read = @Composable { modifier: Modifier ->
-        PrimaryButton("Read", { navigator.open(Route.Reader(manga, ui.first)) }, modifier.fillMaxWidth(), ShioriIcons.Book, enabled = !ui.nothingToRead)
+        val from = remember(reading, ui.rows, ui.onlySaved) { reading?.resume(ui.rows?.asReversed()?.map { it.chapter }, complete = ui.rows != null && !ui.onlySaved) }
+        ReadAndKeep(
+            if (from == null) "Read" else "Continue", enabled = !ui.nothingToRead, inLibrary, modifier,
+            onRead = { navigator.open(if (from == null) Route.Reader(manga, ui.first) else Route.Reader(manga, from.chapterId, from.page)) },
+            onKeep = {
+                when {
+                    !inLibrary -> container.shelf.add(ui.manga.toRef())
+                    onDevice -> asking = Asking.LEAVE_LIBRARY
+                    else -> container.shelf.remove(manga)
+                }
+            },
+        )
     }
 
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -161,7 +185,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
                             .padding(start = 8.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)
                             .surface(Radius.pane),
                     ) {
-                        ChapterList(ui, list, place, reveal, selection, actions, rowHeight = 50.dp, Modifier.weight(1f))
+                        ChapterList(ui, list, place, reveal, selection, actions, rowHeight = 50.dp, Modifier.weight(1f), reading = reading)
                         bulk()
                     }
                 },
@@ -171,7 +195,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
             Column(Modifier.fillMaxSize()) {
                 TopBar(ui.manga.title.takeIf { scrolled }, ui.saved != null, navigator::back, privacy) { asking = Asking.REMOVE_ALL }
                 ChapterList(
-                    ui, list, place, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f),
+                    ui, list, place, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f), reading = reading,
                     hero = {
                         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             SideBySide(manga, ui) { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < SCROLLED_AWAY }
@@ -203,6 +227,17 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
             },
             onDismiss = { asking = null },
         )
+        Asking.LEAVE_LIBRARY -> ConfirmDialog(
+            title = "Remove from your library?",
+            message = "This also deletes ${chapterCount(ui.saved?.chapters.orEmpty().size)} of ${ui.manga.title} from $device and stops its downloads.",
+            confirm = "Remove",
+            onConfirm = {
+                asking = null
+                selection.stop()
+                model.leaveLibrary()
+            },
+            onDismiss = { asking = null },
+        )
         Asking.DELETE_SELECTED -> ConfirmDialog(
             title = "Delete ${chapterCount(selectedSaved.size)}?",
             message = "They are removed from $device. You can download them again while the source has them.",
@@ -214,6 +249,36 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
             },
             onDismiss = { asking = null },
         )
+    }
+}
+
+/** Side by side while the words fit, otherwise one below the other. */
+@Composable
+private fun ReadAndKeep(label: String, enabled: Boolean, inLibrary: Boolean, modifier: Modifier, onRead: () -> Unit, onKeep: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val read = @Composable { width: Modifier -> PrimaryButton(label, onRead, width, ShioriIcons.Book, enabled) }
+    val keep = @Composable { width: Modifier ->
+        SecondaryButton(
+            if (inLibrary) "In library" else "Add to library",
+            {
+                haptics.performHapticFeedback(if (inLibrary) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                onKeep()
+            },
+            width, if (inLibrary) ShioriIcons.Check else ShioriIcons.Plus,
+        )
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (largeText() || maxWidth < 340.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                read(Modifier.fillMaxWidth())
+                keep(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                read(Modifier.weight(1f))
+                keep(Modifier.weight(1.2f))
+            }
+        }
     }
 }
 

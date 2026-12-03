@@ -1,5 +1,6 @@
 package shiori.android.ui.shelf
 
+import shiori.android.kept.LibraryEntry
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,26 +54,28 @@ import shiori.android.ui.manga.largeText
 import shiori.android.ui.manga.numberWidth
 import shiori.android.ui.manga.onDevice
 import shiori.android.ui.manga.thisDevice
-import shiori.app.library.SavedManga
 import shiori.core.Chapter
 
 /** The selected manga beside the shelf: its saved chapters, newest first. */
 @Composable
 internal fun ShelfDetail(
-    saved: SavedManga,
+    entry: LibraryEntry,
     meta: String,
     /** The chapters the source lists; null when not known. Only for the counts: Read opens what is on the device. */
     listed: List<Chapter>?,
+    /** Null: wherever reading goes on. */
     onRead: (chapterId: String?) -> Unit,
     onOpen: () -> Unit,
 ) {
     val colors = Shiori.colors
     val list = rememberLazyListState()
-    val rows = remember(saved.chapters) { chapterRows(readingOrder(emptyList(), saved.chapters.map { it.chapter }).asReversed()) }
+    val chapters = entry.saved?.chapters.orEmpty()
+    val rows = remember(chapters) { chapterRows(readingOrder(emptyList(), chapters.map { it.chapter }).asReversed()) }
     val numbers = numberWidth(remember(rows) { rows.map { it.number } })
-    val order = remember(listed, saved.chapters) { readingOrder(listed.orEmpty(), saved.chapters.map { it.chapter }) }
-    val missing = order.size - saved.chapters.size
-    val more = if (missing > 0) "Get the other $missing" else "All chapters"
+    val order = remember(listed, chapters) { readingOrder(listed.orEmpty(), chapters.map { it.chapter }) }
+    val missing = order.size - chapters.size
+    val goesOn = entry.place?.resume(order.takeIf { listed != null }, complete = listed != null) != null
+    val more = if (missing > 0 && chapters.isNotEmpty()) "Get the other $missing" else "All chapters"
     Box(
         Modifier
             .fillMaxSize()
@@ -80,25 +83,25 @@ internal fun ShelfDetail(
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
             .padding(start = 8.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)
             .surface(Radius.pane)
-            .semantics { paneTitle = saved.manga.title },
+            .semantics { paneTitle = entry.manga.title },
     ) {
         LazyColumn(Modifier.fillMaxSize().fadingEdges(list).testTag("detail"), list, PaddingValues(bottom = 12.dp)) {
             item("header") {
                 Row(Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
                     Cover(
-                        saved.manga.coverSource(saved),
-                        Modifier.sharedCover(saved.manga.toRef()).width(92.dp),
+                        entry.manga.coverSource(entry.saved),
+                        Modifier.sharedCover(entry.manga.toRef()).width(92.dp),
                         RoundedCornerShape(12.dp),
                     )
                     Column(Modifier.weight(1f).padding(top = 4.dp), Arrangement.spacedBy(5.dp)) {
-                        Text(saved.manga.title, Modifier.semantics { heading() }, color = colors.text, style = ShioriType.screenTitle.copy(fontSize = 22.sp))
+                        Text(entry.manga.title, Modifier.semantics { heading() }, color = colors.text, style = ShioriType.screenTitle.copy(fontSize = 22.sp))
                         if (meta.isNotEmpty()) Text(meta, color = colors.textMuted, style = ShioriType.meta)
-                        Text(onDevice(saved.chapters.size, listed?.let { saved.chapters.size + missing }), color = colors.accentText, style = ShioriType.meta.tabular())
+                        Text(if (chapters.isEmpty()) entry.copy(total = listed?.let { order.size } ?: entry.total).countText() else onDevice(chapters.size, listed?.let { order.size }), color = colors.accentText, style = ShioriType.meta.tabular())
                     }
                 }
             }
             item("buttons") {
-                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(rows.lastOrNull()?.id) }, modifier, ShioriIcons.Book) }
+                val read = @Composable { modifier: Modifier -> PrimaryButton(if (goesOn) "Continue" else "Read", { onRead(if (goesOn) null else rows.lastOrNull()?.id) }, modifier, ShioriIcons.Book) }
                 val open = @Composable { modifier: Modifier -> SecondaryButton(more, onOpen, modifier) }
                 val modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
                 if (largeText()) {
@@ -113,7 +116,7 @@ internal fun ShelfDetail(
                     }
                 }
             }
-            item("heading") {
+            if (rows.isNotEmpty()) item("heading") {
                 Text(
                     "Chapters",
                     Modifier.padding(start = 20.dp, top = 10.dp, end = 20.dp, bottom = 6.dp).semantics { heading() },

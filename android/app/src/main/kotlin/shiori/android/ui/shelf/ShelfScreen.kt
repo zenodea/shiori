@@ -1,5 +1,30 @@
 package shiori.android.ui.shelf
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
+import shiori.android.ui.manga.onDevice
+import shiori.android.catalog.readingOrder
+import shiori.android.kept.libraryEntries
+import shiori.android.kept.LibraryEntry
+import shiori.android.design.parts.surface
+import shiori.android.design.parts.Radius
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.scaleIn
 import shiori.android.design.motion.pressScale
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -7,8 +32,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +90,6 @@ import shiori.android.design.motion.rememberStaggeredReveal
 import shiori.android.design.motion.revealItem
 import shiori.android.design.parts.Cover
 import shiori.android.design.parts.EmptyState
-import shiori.android.design.parts.ProgressBar
 import shiori.android.design.parts.ScreenHeader
 import shiori.android.design.parts.SearchField
 import shiori.android.design.parts.ShioriIcons
@@ -85,53 +107,75 @@ import shiori.android.shell.HeaderIcon
 import shiori.android.shell.HeaderSettingsButton
 import shiori.android.ui.manga.chapterCount
 import shiori.android.ui.manga.key
-import shiori.android.ui.manga.largeText
 import shiori.android.ui.manga.metaLine
 import shiori.android.ui.manga.stateChange
 import shiori.android.ui.manga.text
 import shiori.android.ui.manga.thisDevice
 import shiori.app.library.DownloadStatus
-import shiori.app.library.SavedManga
 
-/** Everything on the device. On wide windows the selected manga is shown beside the covers. */
+internal enum class LibraryFilter(val label: String) {
+    ALL("All"), DOWNLOADED("Downloaded"), NOT_DOWNLOADED("Not downloaded");
+
+    fun takes(entry: LibraryEntry): Boolean = when (this) {
+        ALL -> true
+        DOWNLOADED -> entry.savedCount > 0
+        NOT_DOWNLOADED -> entry.savedCount == 0
+    }
+}
+
+/** The user's manga, downloaded or not. On wide windows the selected one is shown beside the covers. */
 @Composable
 fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     val library by container.downloads.library.collectAsStateWithLifecycle()
     val items by container.downloads.items.collectAsStateWithLifecycle()
+    val kept by container.shelf.state.collectAsStateWithLifecycle()
     val sources by container.sources.installedSources.collectAsStateWithLifecycle()
     val model = viewModel { ShelfViewModel(container.catalog) }
     val listed by model.listed.collectAsStateWithLifecycle()
     val returns by container.networkReturns.collectAsStateWithLifecycle()
     val search = rememberTextFieldState()
     val grid = rememberLazyGridState()
-    val twoPane = LocalWindowLayout.current.twoPane && library.manga.isNotEmpty()
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    val known = remember(kept, library, items) { libraryEntries(kept, library, items) }
+    val entries = known.orEmpty()
+    val twoPane = LocalWindowLayout.current.twoPane && entries.isNotEmpty()
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = library.manga.firstOrNull { it.manga.key() == selectedKey } ?: library.manga.firstOrNull()
-    val shown by rememberUpdatedState(library.manga)
-    val found by remember { derivedStateOf { shown.matching(search.text.toString()) } }
+    val selected = entries.firstOrNull { it.manga.key() == selectedKey } ?: entries.firstOrNull()
+    val shown by rememberUpdatedState(entries)
+    val found by remember { derivedStateOf { shown.filter { filter.takes(it) }.matching(search.text.toString()) } }
     // Everything below is remembered outside the panes, so folding does not lose it.
-    val reveal = rememberStaggeredReveal("shelf", ready = library.manga.isNotEmpty())
+    val reveal = rememberStaggeredReveal("shelf", ready = entries.isNotEmpty())
     val details = rememberSaveableStateHolder()
-    val active = items.filter { it.isActive }
 
     if (twoPane && selected != null) LaunchedEffect(selected.manga.key(), returns) { model.need(selected.manga, returns) }
+    // Another choice starts at its top.
+    LaunchedEffect(grid) { snapshotFlow { search.text.toString() to filter }.drop(1).collect { grid.requestScrollToItem(0) } }
+    // A check mark needs to know how many chapters there are. The selected one has been asked for.
+    val uncounted = entries.filter { it.total == null && !(twoPane && it.manga == selected?.manga) }.map { it.manga }
+    LaunchedEffect(uncounted.map { it.key() }, returns) {
+        container.covers.awaitIdle()
+        model.needAll(uncounted, returns)
+    }
+    LaunchedEffect(listed, entries) {
+        entries.forEach { entry ->
+            val source = listed[entry.manga.key()] ?: return@forEach
+            val total = readingOrder(source, entry.saved?.chapters.orEmpty().map { it.chapter }).size
+            if (total != entry.total) container.shelf.counted(entry.manga.toRef(), total)
+        }
+    }
 
     val shelf = @Composable {
         Column(Modifier.fillMaxSize()) {
             // Beside the rail, the title lines up with the search field.
-            ScreenHeader("Downloaded", if (twoPane) Modifier.offset(x = (-16).dp) else Modifier, leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+            ScreenHeader("Library", if (twoPane) Modifier.offset(x = (-16).dp) else Modifier, leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
             when {
-                !library.loaded -> Unit
-                library.manga.isEmpty() && active.isNotEmpty() -> EmptyState(
-                    ShioriIcons.Shelf, "Nothing downloaded yet", "Your first chapter appears here when it is done.",
-                    actionLabel = "Show downloads", onAction = { navigator.select(Route.Activity) },
-                )
-                library.manga.isEmpty() -> EmptyState(
-                    ShioriIcons.Shelf, "Nothing downloaded yet", "Find something in Browse and download a chapter.",
+                known == null -> Unit
+                entries.isEmpty() -> EmptyState(
+                    ShioriIcons.Shelf, "Your library is empty", "Find something in Browse and add it, or download a chapter.",
                     actionLabel = "Browse", onAction = { navigator.select(Route.Browse) },
                 )
                 else -> Covers(
-                    found, search, grid, reveal, active,
+                    found, search, filter, { filter = it }, grid, reveal,
                     selected = selected.takeIf { twoPane },
                     onOpen = { if (twoPane) selectedKey = it.manga.key() else navigator.open(Route.Manga(it.manga.toRef())) },
                 )
@@ -151,14 +195,25 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
                 contentKey = { it.manga.key() },
                 transitionSpec = { stateChange(reduced) },
                 label = "detail",
-            ) { saved ->
-                details.SaveableStateProvider(saved.manga.key()) {
+            ) { entry ->
+                val ref = entry.manga.toRef()
+                val source = listed[entry.manga.key()]
+                details.SaveableStateProvider(entry.manga.key()) {
                     ShelfDetail(
-                        saved,
-                        meta = metaLine(saved.manga, sources),
-                        listed = listed[saved.manga.key()],
-                        onRead = { chapterId -> navigator.open(Route.Reader(saved.manga.toRef(), chapterId)) },
-                        onOpen = { navigator.open(Route.Manga(saved.manga.toRef())) },
+                        entry,
+                        meta = metaLine(entry.manga, sources),
+                        listed = source,
+                        onRead = { chapterId ->
+                            val from = entry.place?.resume(source?.let { readingOrder(it, entry.saved?.chapters.orEmpty().map { saved -> saved.chapter }) }, complete = source != null)
+                            navigator.open(
+                                when {
+                                    from != null && chapterId == null -> Route.Reader(ref, from.chapterId, from.page)
+                                    from != null && chapterId == from.chapterId -> Route.Reader(ref, chapterId, from.page)
+                                    else -> Route.Reader(ref, chapterId)
+                                },
+                            )
+                        },
+                        onOpen = { navigator.open(Route.Manga(ref)) },
                     )
                 }
             }
@@ -166,7 +221,7 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     )
 }
 
-internal fun List<SavedManga>.matching(query: String): List<SavedManga> {
+internal fun List<LibraryEntry>.matching(query: String): List<LibraryEntry> {
     val text = query.trim()
     if (text.isEmpty()) return this
     return filter { it.manga.title.contains(text, ignoreCase = true) || it.manga.author?.contains(text, ignoreCase = true) == true }
@@ -174,25 +229,35 @@ internal fun List<SavedManga>.matching(query: String): List<SavedManga> {
 
 @Composable
 private fun Covers(
-    manga: List<SavedManga>,
+    manga: List<LibraryEntry>,
     search: TextFieldState,
+    filter: LibraryFilter,
+    onFilter: (LibraryFilter) -> Unit,
     grid: LazyGridState,
     reveal: StaggeredReveal,
-    active: List<DownloadItem>,
-    selected: SavedManga?,
-    onOpen: (SavedManga) -> Unit,
+    selected: LibraryEntry?,
+    onOpen: (LibraryEntry) -> Unit,
 ) {
     RevealViewport(reveal, grid)
     val side = if (selected == null) 16.dp else 4.dp
     // The bar takes the inset itself; beside the rail the grid reaches the bottom of the window.
     val bottom = if (LocalWindowLayout.current.useRail) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
     Column(Modifier.fillMaxSize()) {
-        SearchField(search, "Search downloads", Modifier.padding(start = side, end = 16.dp, bottom = 8.dp))
+        SearchField(search, "Search your library", Modifier.padding(start = side, end = 16.dp, bottom = 10.dp))
+        Filters(filter, onFilter, side)
         if (manga.isEmpty()) {
-            EmptyState(
-                ShioriIcons.Search, "No match", "No manga on ${thisDevice()} matches “${search.text}”.",
-                actionLabel = "Clear search", onAction = { search.clearText() },
-            )
+            if (search.text.isBlank()) {
+                EmptyState(
+                    ShioriIcons.Shelf, if (filter == LibraryFilter.DOWNLOADED) "Nothing downloaded yet" else "Everything is downloaded",
+                    if (filter == LibraryFilter.DOWNLOADED) "Open a manga and download a chapter." else "Every manga here has chapters on ${thisDevice()}.",
+                    actionLabel = "Show all", onAction = { onFilter(LibraryFilter.ALL) },
+                )
+            } else {
+                EmptyState(
+                    ShioriIcons.Search, "No match", "No manga here matches “${search.text}”.",
+                    actionLabel = "Clear search", onAction = { search.clearText() },
+                )
+            }
             return@Column
         }
         LazyVerticalGrid(
@@ -203,17 +268,40 @@ private fun Covers(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            items(manga, key = { it.manga.key() }) { saved ->
+            items(manga, key = { it.manga.key() }) { entry ->
                 ShelfCover(
-                    saved,
-                    download = active.firstOrNull { it.manga.isSame(saved.manga) },
-                    selected = selected?.let { it.manga.isSame(saved.manga) },
-                    onClick = { onOpen(saved) },
+                    entry,
+                    selected = selected?.let { it.manga.isSame(entry.manga) },
+                    onClick = { onOpen(entry) },
                     modifier = Modifier
                         .animateItem(Motion.spec(Motion.FADE_MS), Motion.spec(Motion.PANEL_MS), Motion.spec(Motion.FADE_MS))
-                        .revealItem(reveal, saved.manga.key()),
+                        .revealItem(reveal, entry.manga.key()),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun Filters(selected: LibraryFilter, onSelect: (LibraryFilter) -> Unit, side: Dp) {
+    val colors = Shiori.colors
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = side, end = 16.dp, bottom = 8.dp).selectableGroup(),
+        Arrangement.spacedBy(8.dp),
+    ) {
+        LibraryFilter.entries.forEach { filter ->
+            val on = filter == selected
+            val fill by animateColorAsState(if (on) colors.accent else colors.surface, Motion.spec(Motion.THUMB_MS), label = "chip")
+            val words by animateColorAsState(if (on) colors.onAccent else colors.text, Motion.spec(Motion.THUMB_MS), label = "chip text")
+            Box(
+                Modifier
+                    .pressScale(0.96f)
+                    .surface(Radius.row, fill, if (on) colors.accent else colors.surfaceBorder, elevation = 2.dp)
+                    .selectable(on, role = Role.RadioButton) { onSelect(filter) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(filter.label, color = words, style = ShioriType.control, maxLines = 1) }
         }
     }
 }
@@ -221,7 +309,7 @@ private fun Covers(
 /** [selected] null: a tap opens the manga. Otherwise it selects, and the detail owns the shared cover. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun ShelfCover(saved: SavedManga, download: DownloadItem?, selected: Boolean?, onClick: () -> Unit, modifier: Modifier) {
+private fun ShelfCover(entry: LibraryEntry, selected: Boolean?, onClick: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
     Column(
         modifier
@@ -236,60 +324,96 @@ private fun ShelfCover(saved: SavedManga, download: DownloadItem?, selected: Boo
     ) {
         Box {
             Cover(
-                saved.manga.coverSource(saved),
-                (if (selected == null) Modifier.sharedCover(saved.manga.toRef()) else Modifier).fillMaxWidth(),
+                entry.manga.coverSource(entry.saved),
+                (if (selected == null) Modifier.sharedCover(entry.manga.toRef()) else Modifier).fillMaxWidth(),
                 ring = selected == true,
             )
-            // A flying cover is drawn above everything, so the strip waits until it has landed.
+            // A flying cover is drawn above everything, so the mark waits until it has landed.
             val flying = LocalSharedTransitionScope.current?.isTransitionActive == true
-            DownloadStrip(download.takeUnless { flying }, Modifier.align(Alignment.BottomCenter))
+            SavedMark(entry, hidden = flying, Modifier.align(Alignment.TopEnd).padding(8.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(saved.manga.title, color = colors.text, style = ShioriType.coverTitle)
-            Text(chapterCount(saved.chapters.size), color = colors.textMuted, style = ShioriType.small)
+            Text(entry.manga.title, color = colors.text, style = ShioriType.coverTitle)
+            val count = entry.countText()
+            if (count.isNotEmpty()) Text(count, color = colors.textMuted, style = ShioriType.small)
         }
     }
 }
 
-@Composable
-private fun DownloadStrip(item: DownloadItem?, modifier: Modifier) {
-    val fade = Motion.spec<Float>(Motion.FADE_MS)
-    // Keeps its last text while it slides away.
-    val last = remember { mutableStateOf(item) }.apply { if (item != null) value = item }
-    AnimatedVisibility(
-        item != null,
-        modifier,
-        enter = fadeIn(fade) + slideInVertically(Motion.spec(Motion.FADE_MS)) { it / 2 },
-        exit = fadeOut(fade) + slideOutVertically(Motion.spec(Motion.FADE_MS)) { it / 2 },
-    ) { last.value?.let { StripBody(it) } }
+/** "42 chapters"; what the device has while the source has not said; empty when nothing is known. */
+internal fun LibraryEntry.countText(): String = when {
+    total != null -> chapterCount(total)
+    savedCount > 0 -> chapterCount(savedCount)
+    else -> ""
 }
 
+private enum class Mark { NONE, PART, ALL, ACTIVE }
+
+/** On a cover's corner: all saved, how many, or that chapters are being saved. Nothing when none are. */
 @Composable
-private fun StripBody(item: DownloadItem) {
-    val colors = Shiori.colors
-    val progress by animateFloatAsState(item.progress, Motion.spec(Motion.FADE_MS), label = "progress")
-    Column(
-        Modifier
-            .padding(8.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.overlay)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+private fun SavedMark(entry: LibraryEntry, hidden: Boolean, modifier: Modifier) {
+    val device = thisDevice()
+    val mark = when {
+        hidden -> Mark.NONE
+        entry.download != null -> Mark.ACTIVE
+        entry.allSaved -> Mark.ALL
+        entry.savedCount > 0 -> Mark.PART
+        else -> Mark.NONE
+    }
+    // Keeps what it said while it goes away.
+    val last = remember { mutableStateOf(mark to entry) }.apply { if (mark != Mark.NONE) value = mark to entry }
+    AnimatedVisibility(
+        mark != Mark.NONE, modifier,
+        enter = fadeIn(Motion.spec(Motion.FADE_MS)) + scaleIn(Motion.spec(Motion.FADE_MS), initialScale = 0.6f),
+        exit = fadeOut(Motion.spec(Motion.TAB_MS)),
     ) {
-        // "Downloading" does not fit on a narrow cover with large text.
-        Text(
-            item.stripText(short = largeText()),
-            Modifier.semantics { contentDescription = item.stripText() },
-            color = colors.text,
-            style = ShioriType.nav.tabular(),
-        )
-        ProgressBar(progress)
+        val (shown, of) = last.value
+        val colors = Shiori.colors
+        val part = when (shown) {
+            Mark.ACTIVE -> of.download?.progress ?: 0f
+            // Without a total there is no part to show.
+            Mark.PART -> of.total?.let { of.savedCount / it.toFloat() } ?: 0f
+            else -> 0f
+        }
+        val ring by animateFloatAsState(part, Motion.spec(Motion.FADE_MS), label = "ring")
+        val spoken = when (shown) {
+            Mark.ACTIVE -> of.download?.stripText().orEmpty()
+            Mark.ALL -> "All on $device"
+            else -> onDevice(of.savedCount, of.total)
+        }
+        val (fill, line) = if (shown == Mark.ACTIVE) colors.accent to colors.accent else colors.accentText to colors.accentText
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(if (shown == Mark.ALL) colors.accent else colors.overlay)
+                .drawBehind {
+                    if (shown == Mark.ALL) return@drawBehind
+                    val width = 3.dp.toPx()
+                    val inset = width / 2 + 1.5.dp.toPx()
+                    val stroke = Stroke(width, cap = StrokeCap.Round)
+                    val size = Size(size.width - 2 * inset, size.height - 2 * inset)
+                    drawArc(fill.copy(alpha = 0.25f), 0f, 360f, false, Offset(inset, inset), size, style = stroke)
+                    drawArc(line, -90f, 360f * ring, false, Offset(inset, inset), size, style = stroke)
+                }
+                .clearAndSetSemantics { contentDescription = spoken },
+            contentAlignment = Alignment.Center,
+        ) {
+            when (shown) {
+                Mark.ALL -> Icon(ShioriIcons.Check, null, Modifier.size(18.dp), tint = colors.onAccent)
+                Mark.ACTIVE -> Icon(ShioriIcons.Download, null, Modifier.size(15.dp), tint = colors.text)
+                // It stays inside its ring with any text size; the screen of the manga says the same.
+                else -> Text(
+                    if (of.savedCount > 999) "1k" else "${of.savedCount}",
+                    color = colors.text,
+                    style = ShioriType.badge.copy(fontSize = with(LocalDensity.current) { 11.dp.toSp() }),
+                )
+            }
+        }
     }
 }
 
-internal fun DownloadItem.stripText(short: Boolean = false): String {
+internal fun DownloadItem.stripText(): String {
     if (status != DownloadStatus.RUNNING) return waitingFor?.text() ?: "Queued"
-    val count = "${minOf(chaptersDone + 1, chapterTotal)} of $chapterTotal"
-    return if (short) count else "Downloading $count"
+    return "Downloading ${minOf(chaptersDone + 1, chapterTotal)} of $chapterTotal"
 }

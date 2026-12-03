@@ -53,7 +53,7 @@ class NavigationTest {
     }
 
     @Composable
-    private fun App(layout: WindowLayout, dark: Boolean = true, fontScale: Float = 1f) = TestWindow(layout, dark, fontScale) { AppRoot(container) }
+    private fun App(layout: WindowLayout, dark: Boolean = true, fontScale: Float = 1f) = TestWindow(layout, dark, fontScale) { AppRoot(container, rememberNavigator(Route.Shelf)) }
 
     private fun tab(name: String) = compose.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
 
@@ -68,9 +68,12 @@ class NavigationTest {
 
     private fun walk() {
         tab("Browse").performClick().assertIsSelected()
-        tab("Activity").performClick().assertIsSelected()
         back()
-        tab("Downloaded").assertIsSelected()
+        tab("Home").assertIsSelected()
+        compose.onNodeWithText("See all").performClick()
+        compose.onNodeWithText("Up next").assertExists()
+        back()
+        tab("Library").performClick().assertIsSelected()
         openHarbor()
         compose.onNodeWithText("Read").performClick()
         compose.onNodeWithContentDescription("Chapter 001 Low Water").assertExists()
@@ -83,7 +86,7 @@ class NavigationTest {
         compose.onNodeWithContentDescription("Reading settings").assertExists()
         back()
         back()
-        tab("Downloaded").assertIsSelected()
+        tab("Library").assertIsSelected()
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `every screen can be reached on the cover screen`() {
@@ -106,7 +109,7 @@ class NavigationTest {
         back()
         compose.onNodeWithText("Read").assertIsDisplayed()
         back()
-        tab("Downloaded").assertIsSelected()
+        tab("Library").assertIsSelected()
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun coverDark() = shots("cover-dark", Screens.cover)
@@ -151,7 +154,7 @@ class NavigationTest {
 
     private fun startNavigating(layout: WindowLayout = Screens.cover) {
         compose.setContent {
-            navigator = rememberNavigator()
+            navigator = rememberNavigator(Route.Shelf)
             TestWindow(layout) { AppRoot(container, navigator) }
         }
         compose.waitForIdle()
@@ -226,8 +229,8 @@ class NavigationTest {
 
     @Test @Config(qualifiers = Screens.COVER) fun `sections still follow quick taps`() {
         startNavigating()
-        quickly(tap(hasText("Browse")), tap(hasText("Activity")))
-        assertEquals(Route.Activity, navigator.current)
+        quickly(tap(hasText("Browse")), tap(hasText("Home")))
+        assertEquals(Route.Home, navigator.current)
     }
 
     @Test fun `the layout is not mirrored without translations`() {

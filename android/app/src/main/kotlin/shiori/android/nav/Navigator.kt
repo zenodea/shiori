@@ -1,5 +1,6 @@
 package shiori.android.nav
 
+import androidx.compose.runtime.key
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -37,8 +38,8 @@ class Navigator internal constructor(
     val current: Route get() = stacks[index].last() as Route
     internal val stack: NavBackStack<NavKey> get() = stacks[index]
 
-    /** At the root of another section: back leads to the shelf, not out of the app. */
-    internal val backToShelf: Boolean get() = index != 0 && stack.size == 1
+    /** At the root of another section: back leads Home, not out of the app. */
+    internal val backToHome: Boolean get() = index != HOME && stack.size == 1
 
     /**
      * For one screen: it does nothing once another screen is the current one. A screen stays there,
@@ -63,7 +64,7 @@ class Navigator internal constructor(
     }
 
     /**
-     * One screen back; from another section's root, to the shelf. The system handles the last one.
+     * One screen back; from another section's root, Home. The system handles the last one.
      * All back buttons are in one place, so a screen's own does nothing just after the screen came.
      */
     fun back() = backButton(::leave)
@@ -77,18 +78,21 @@ class Navigator internal constructor(
 
     private fun leave() {
         val stack = stacks[index]
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (index != 0) index = 0
+        if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (index != HOME) index = HOME
     }
 
     companion object {
         private const val PAUSE_MS = 400
-        val sections: List<Route.Section> = listOf(Route.Shelf, Route.Browse, Route.Activity)
+        val sections: List<Route.Section> = listOf(Route.Shelf, Route.Home, Route.Browse)
+        private val HOME = sections.indexOf(Route.Home)
     }
 }
 
 @Composable
-fun rememberNavigator(): Navigator {
-    val index = rememberSaveable { mutableIntStateOf(0) }
-    val stacks = Navigator.sections.map { rememberNavBackStack(it) }
-    return remember(index, *stacks.toTypedArray()) { Navigator(index, stacks) }
-}
+fun rememberNavigator(start: Route.Section = Route.Home): Navigator =
+    // Not what a version with other sections saved.
+    key("library, home, browse") {
+        val index = rememberSaveable { mutableIntStateOf(Navigator.sections.indexOf(start)) }
+        val stacks = Navigator.sections.map { rememberNavBackStack(it) }
+        remember(index, *stacks.toTypedArray()) { Navigator(index, stacks) }
+    }

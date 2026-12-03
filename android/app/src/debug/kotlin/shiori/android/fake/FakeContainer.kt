@@ -1,5 +1,6 @@
 package shiori.android.fake
 
+import shiori.android.kept.Shelf
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ class FakeContainer(
     override val downloads: DownloadsFacade = FakeDownloads.demo(),
     override val settings: SettingsStore = FakeSettings(),
     override val covers: CoverLoader = AppCoverLoader(fetch = sources::fetchCover),
+    override val shelf: Shelf = Shelf(),
 ) : AppContainer {
     override val catalog = MangaCatalog(sources, downloads)
     override val networkReturns = MutableStateFlow(0)

@@ -35,10 +35,9 @@ class SmokeTest {
         compose.waitUntilAtLeastOneExists(hasText("Harbor of Paper Lanterns"), 10_000)
         tab("Browse").performClick()
         tab("Browse").assertIsSelected()
-        tab("Activity").performClick()
-        tab("Activity").assertIsSelected()
         pressBack()
-        tab("Downloaded").assertIsSelected()
+        tab("Home").assertIsSelected()
+        tab("Library").performClick()
         compose.onNode(hasText("Harbor of Paper Lanterns") and hasAnyAncestor(hasTestTag("shelf"))).performClick()
         // Unfolded, the shelf shows the manga beside the covers; its second button opens the screen.
         if (compose.onAllNodesWithTag("detail").fetchSemanticsNodes().isNotEmpty()) {
@@ -53,13 +52,13 @@ class SmokeTest {
         pressBack()
         pressBack()
         pressBack()
-        tab("Downloaded").assertIsSelected()
+        tab("Library").assertIsSelected()
     }
 
     @Test fun keepsTheScreenWhenRecreated() {
         assumeTrue(BuildConfig.USE_FAKES)
         compose.waitUntilAtLeastOneExists(hasText("Moonlit Market"), 10_000)
-        compose.onNodeWithText("Moonlit Market").performClick()
+        compose.onNode(hasText("Moonlit Market") and hasAnyAncestor(hasTestTag("home"))).performClick()
         compose.onNodeWithText("Read").assertExists()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Read").assertExists()

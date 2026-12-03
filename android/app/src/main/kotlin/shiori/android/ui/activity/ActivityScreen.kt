@@ -60,10 +60,7 @@ import shiori.android.downloads.DownloadsFacade
 import shiori.android.downloads.WaitReason
 import shiori.android.nav.Navigator
 import shiori.android.nav.Route
-import shiori.android.shell.HeaderIcon
-import shiori.android.shell.HeaderSettingsButton
 import shiori.android.ui.browse.OPEN_BROWSER_CHECK
-import shiori.android.ui.browse.besideRail
 import shiori.android.ui.browse.rememberBrowserCheck
 import shiori.android.ui.manga.thisDevice
 import shiori.app.library.DownloadStatus
@@ -79,7 +76,7 @@ fun ActivityScreen(container: AppContainer, navigator: Navigator) {
     val secondScroll = rememberScrollState()
     val read = { item: DownloadItem -> navigator.open(Route.Reader(item.manga.toRef(), item.firstChapter(library))) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Activity", Modifier.besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+        ScreenHeader("Downloads", onBack = navigator::back)
         when {
             items.isEmpty() -> EmptyState(
                 ShioriIcons.Activity,
@@ -87,7 +84,7 @@ fun ActivityScreen(container: AppContainer, navigator: Navigator) {
                 "Chapters you download show up here while they are saved to ${thisDevice()}.",
             )
             LocalWindowLayout.current.twoPane -> TwoPane(
-                first = { Pane(scroll, inner = Modifier.padding(start = 4.dp, end = 16.dp)) { ActiveSections(items, library, downloads, large = true) } },
+                first = { Pane(scroll, inner = Modifier.padding(start = 20.dp, end = 16.dp)) { ActiveSections(items, library, downloads, large = true) } },
                 second = { Pane(secondScroll, inner = Modifier.padding(start = 16.dp, end = 20.dp)) { EndedSections(items, library, downloads, read, large = true) } },
                 modifier = Modifier.weight(1f),
             )

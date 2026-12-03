@@ -116,6 +116,11 @@ internal class ReaderState(
     /** The pages on screen, or the nearest ones on the sheets before and after the pages. */
     val visiblePages: IntRange get() = if (count == 0) 0..0 else sheet.first.coerceIn(0, count - 1)..sheet.last.coerceIn(0, count - 1)
 
+    data class Position(val chapterId: String, val pages: IntRange, val count: Int)
+
+    /** Null while no page is on screen. */
+    val position: Position? by derivedStateOf { chapter?.takeIf { showsPages }?.let { Position(it.id, visiblePages, count) } }
+
     fun place(sheet: IntRange): List<PlacedPage> = frame.place(sheet, rightToLeft) { images?.sizeOf(it) }
 
     /** The sheet after the current one is this far to the side, in widths. */

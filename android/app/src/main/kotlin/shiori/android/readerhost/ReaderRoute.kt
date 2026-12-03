@@ -29,10 +29,10 @@ import shiori.android.ui.manga.thisDevice
 
 /** Connects the reader module to the catalog, the downloads and the settings. */
 @Composable
-fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, chapterId: String?) {
+fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, chapterId: String?, page: Int = 0) {
     // The chapter to come back to after process death, when the list is loaded again.
     var opened by rememberSaveable { mutableStateOf(chapterId) }
-    val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads, opened, container.networkReturns) }
+    val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads, opened, container.networkReturns) { place -> container.shelf.read(manga, place) } }
     LaunchedEffect(content) { content.opened.collect { if (it != null) opened = it } }
     val openCheck = rememberBrowserCheck(content::checked)
     LaunchedEffect(content, openCheck) { content.browserChecks.collect { openCheck(it) } }
@@ -50,6 +50,7 @@ fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, 
                 settings = remember(settings, savedLabel) { (settings ?: ShioriSettings()).forReader(savedLabel) },
                 onBack = navigator::back,
                 onOpenSettings = { navigator.open(Route.Settings) },
+                initialPage = page,
             )
         }
         BackCover(

@@ -15,7 +15,7 @@ Read before starting work:
 UI rules that matter most:
 - Buttons, checkboxes and selected states are rose `#B4436A`, never brown or plum.
 - Text is plum `#3B2A30` in light mode and `#FFF1F5` in dark mode.
-- Keep the UI simple. The reader and the Downloads shelf are in scope since 2026-11-27. Don't add reading-progress tracking, a long-strip reading mode or a folder picker for downloads (see the brief §8).
+- Keep the UI simple. The reader and the Downloads shelf are in scope since 2026-11-27. Don't add reading-progress tracking, a long-strip reading mode or a folder picker for downloads (see the brief §8). Android only, since 2026-12-03: it has a library to add manga to, and remembers the chapter and page where reading stopped, on the device only.
 
 Android rules (2026-12-03):
 - Desktop must build and pass its tests without an Android SDK: check with `ANDROID_HOME= ANDROID_SDK_ROOT= ./gradlew build`.

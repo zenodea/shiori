@@ -1,5 +1,8 @@
 package shiori.android.reader
 
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import shiori.android.design.theme.ShioriType
@@ -74,6 +77,7 @@ fun Reader(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    initialPage: Int = 0,
 ) {
     var controls by rememberSaveable { mutableStateOf(true) }
     var listOpen by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +91,7 @@ fun Reader(
     val reader = rememberSaveable(
         content, initialChapterId,
         saver = listSaver(save = { listOf(it.wantedChapter, it.page) }, restore = { held.reader(content, initialChapterId, it[0] as String?, it[1] as Int) }),
-    ) { held.reader(content, initialChapterId, initialChapterId, 0) }
+    ) { held.reader(content, initialChapterId, initialChapterId, initialPage) }
     val animations = rememberCoroutineScope()
     reader.chapters = chapters
     reader.rightToLeft = settings.rightToLeft
@@ -102,6 +106,9 @@ fun Reader(
     }
     LaunchedEffect(reader, reader.loadKey) { reader.loadPages() }
     LaunchedEffect(reader, chapters) { reader.prepareAhead() }
+    LaunchedEffect(reader) {
+        snapshotFlow { reader.position }.filterNotNull().distinctUntilChanged().drop(1).collect { content.at(it.chapterId, it.pages, it.count) }
+    }
     LaunchedEffect(reader, returns) { reader.networkReturned(returns) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(reader, lifecycle) {

@@ -61,7 +61,7 @@ class ShelfScreenTest {
 
     @Composable
     private fun App(layout: WindowLayout, container: AppContainer, dark: Boolean = true, fontScale: Float = 1f) {
-        navigator = rememberNavigator()
+        navigator = rememberNavigator(Route.Shelf)
         TestWindow(layout, dark, fontScale) { AppRoot(container, navigator) }
     }
 
@@ -77,7 +77,9 @@ class ShelfScreenTest {
     @Test @Config(qualifiers = Screens.COVER) fun `shows what is saved and opens it`() {
         start(Screens.cover)
         compose.onNodeWithText("30 chapters", substring = true).assertIsDisplayed()
+        compose.onNode(hasTestTag("shelf")).performScrollToNode(hasContentDescription("Downloading 7 of 12", substring = true))
         compose.onNode(hasContentDescription("Downloading 7 of 12", substring = true)).assertExists()
+        compose.onNode(hasTestTag("shelf")).performScrollToNode(hasText("Moonlit Market"))
         cover("Moonlit Market").performClick()
         assertEquals(Route.Manga(Demo.market.toRef()), navigator.current)
     }
@@ -106,16 +108,28 @@ class ShelfScreenTest {
 
     @Test @Config(qualifiers = Screens.COVER) fun `an empty shelf leads to Browse`() {
         start(Screens.cover, FakeContainer(downloads = FakeDownloads()))
-        compose.onNodeWithText("Nothing downloaded yet").assertIsDisplayed()
+        compose.onNodeWithText("Your library is empty").assertIsDisplayed()
         compose.saveScreenshot("shelf-empty")
         compose.onNode(hasText("Browse") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
         assertEquals(Route.Browse, navigator.section)
     }
 
-    @Test @Config(qualifiers = Screens.COVER) fun `a first download is pointed out`() {
+    @Test @Config(qualifiers = Screens.COVER) fun `a first download is in the library at once`() {
         start(Screens.cover, FakeContainer(downloads = FakeDownloads(items = FakeDownloads.demo().items.value)))
-        compose.onNodeWithText("Show downloads").performClick()
-        assertEquals(Route.Activity, navigator.section)
+        compose.onNode(hasContentDescription("Downloading 7 of 12", substring = true)).assertExists()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `what was added is there without downloads, and the filters tell them apart`() {
+        val container = demo()
+        container.shelf.add(Demo.harbor.copy(id = "new", url = "/new", title = "Just Added").toRef())
+        start(Screens.cover, container)
+        cover("Just Added").assertExists()
+        compose.onNodeWithText("Not downloaded").performClick()
+        cover("Just Added").assertIsDisplayed()
+        compose.onAllNodesWithText("Moonlit Market", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Downloaded").performClick()
+        cover("Moonlit Market").assertIsDisplayed()
+        compose.onAllNodesWithText("Just Added", substring = true).assertCountEquals(0)
     }
 
     @Test @Config(qualifiers = Screens.INNER) fun `unfolded, a tap selects and the detail follows`() {
@@ -176,8 +190,9 @@ class ShelfScreenTest {
         val container = FakeContainer(object : SourcesFacade by base {
             var calls = 0
             override suspend fun chapters(mangaId: String): List<Chapter> =
+                if (mangaId != Demo.harbor.id) throw failure
                 // One that fails, one that hangs, then the answer.
-                when (calls++) { 0 -> throw failure; 1 -> awaitCancellation(); 2 -> base.chapters(mangaId); else -> error("Asked too often") }
+                else when (calls++) { 0 -> throw failure; 1 -> awaitCancellation(); 2 -> base.chapters(mangaId); else -> error("Asked too often") }
         })
         start(Screens.inner, container)
         compose.onNodeWithText("All chapters").assertIsDisplayed()

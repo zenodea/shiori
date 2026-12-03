@@ -25,7 +25,7 @@ class StatusBarTest {
     @After fun systemTheme() = use(ThemeMode.SYSTEM)
 
     @Test fun iconsFollowTheAppsThemeAfterARotation() {
-        compose.waitUntilAtLeastOneExists(hasText("Downloaded"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("Library"), 10_000)
         for ((theme, lightBars) in listOf(ThemeMode.DARK to false, ThemeMode.LIGHT to true)) {
             use(theme)
             compose.waitUntil(5_000) { hasLightBars() == lightBars }

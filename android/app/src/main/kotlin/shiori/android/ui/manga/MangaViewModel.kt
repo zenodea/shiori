@@ -77,7 +77,7 @@ internal data class MangaUi(
         rows.orEmpty().asReversed().mapNotNull { row -> row.chapter.takeIf { (ids == null || it.id in ids) && state(states[it]) } }
 }
 
-internal class MangaViewModel(ref: MangaRef, private val container: AppContainer) : ViewModel() {
+internal class MangaViewModel(private val ref: MangaRef, private val container: AppContainer) : ViewModel() {
     private val manga = ref.toManga()
     private val downloads = container.downloads
     private val loaded = MutableStateFlow(LoadedManga())
@@ -136,6 +136,13 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
     // Leaving the screen does not stop a removal half-way.
     fun remove(chapterIds: Collection<String>) {
         viewModelScope.launch { withContext(NonCancellable) { attempt { downloads.removeChapters(manga, chapterIds) } } }
+    }
+
+    /** What is on the device goes too, because that always belongs to the library. */
+    fun leaveLibrary() {
+        viewModelScope.launch {
+            withContext(NonCancellable) { attempt { downloads.removeManga(manga) }.onSuccess { container.shelf.remove(ref) } }
+        }
     }
 
     fun removeAll() {

@@ -25,7 +25,7 @@ class FoldTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun theSystemReportsAVerticalFoldInTheMiddle() {
-        compose.waitUntilAtLeastOneExists(hasText("Downloaded"), 10_000)
+        compose.waitUntilAtLeastOneExists(hasText("Library"), 10_000)
         val activity = compose.activity
         val fold = runBlocking {
             withTimeoutOrNull(5_000) {

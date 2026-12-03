@@ -81,9 +81,9 @@ import shiori.android.nav.Route
 private data class SectionItem(val route: Route.Section, val label: String, val icon: ImageVector)
 
 private val items = listOf(
-    SectionItem(Route.Shelf, "Downloaded", ShioriIcons.Shelf),
+    SectionItem(Route.Shelf, "Library", ShioriIcons.Shelf),
+    SectionItem(Route.Home, "Home", ShioriIcons.Home),
     SectionItem(Route.Browse, "Browse", ShioriIcons.Compass),
-    SectionItem(Route.Activity, "Activity", ShioriIcons.Activity),
 )
 
 /** The sections with the bar at the bottom (narrow) or the rail at the side (wide). */
@@ -184,13 +184,13 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
     val colors = Shiori.colors
     val on by animateFloatAsState(if (selected) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "tab")
     val color = lerp(colors.textMuted, colors.text, on)
-    val badge = if (item.route == Route.Activity) running else 0
+    val badge = if (item.route == Route.Home) running else 0
     Column(
         modifier
             .pressScale(0.94f)
             .clip(Radius.group)
             .selectable(selected, role = Role.Tab, onClick = onClick)
-            .semantics(mergeDescendants = true) { if (badge > 0) stateDescription = "$badge running" }
+            .semantics(mergeDescendants = true) { if (badge > 0) stateDescription = "$badge downloading" }
             .padding(vertical = 4.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
