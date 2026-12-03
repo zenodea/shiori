@@ -1,12 +1,15 @@
 package shiori.android.ui.activity
 
+import android.app.Activity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.annotation.Config
+import shiori.android.catalog.toRef
 import shiori.android.design.layout.WindowLayout
 import shiori.android.downloads.DownloadItem
 import shiori.android.downloads.WaitReason
@@ -16,7 +19,9 @@ import shiori.android.fake.FakeDownloads
 import shiori.android.nav.Route
 import shiori.android.testing.Screens
 import shiori.android.ui.ScreenTestBase
+import shiori.android.ui.answerCheck
 import shiori.app.library.DownloadStatus
+import shiori.engine.EngineError
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -50,6 +55,38 @@ class ActivityTest : ScreenTestBase() {
         assertEquals(DownloadStatus.QUEUED, status("failed"))
         compose.onNodeWithContentDescription("Read Moonlit Market").performScrollTo().performClick()
         assertTrue(navigator.current is Route.Reader)
+    }
+
+    @Test fun `Read opens the first chapter that was saved by this download`() {
+        val all = Demo.chapters(Demo.market)
+        downloads.items.value = listOf(
+            DownloadItem("market", Demo.market, DownloadStatus.COMPLETE, 2, 2, savedChapterIds = setOf("${Demo.market.id}:16", "${Demo.market.id}:15")),
+        )
+        start()
+        compose.onNodeWithContentDescription("Read Moonlit Market").performClick()
+        assertEquals(Route.Reader(Demo.market.toRef(), "${Demo.market.id}:15"), navigator.current)
+        // One that was deleted since does not count.
+        runBlocking { downloads.removeChapters(Demo.market, listOf("${Demo.market.id}:15")) }
+        assertEquals("${Demo.market.id}:16", downloads.items.value.single().firstChapter(downloads.library.value))
+        runBlocking { downloads.removeChapters(Demo.market, all.map { it.id } - "${Demo.market.id}:9") }
+        assertEquals("${Demo.market.id}:9", downloads.items.value.single().firstChapter(downloads.library.value))
+        runBlocking { downloads.removeManga(Demo.market) }
+        assertEquals(null, downloads.items.value.single().firstChapter(downloads.library.value))
+    }
+
+    @Test fun `a browser check is opened, and passing it tries again`() {
+        downloads.items.value = listOf(
+            DownloadItem(
+                "failed", Demo.market, DownloadStatus.FAILED, 2, error = "The source asks for a browser check.",
+                browserCheck = EngineError.CloudflareChallenge("https://example.org", "agent"),
+            ),
+        )
+        start()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.answerCheck(Activity.RESULT_CANCELED) { compose.onNodeWithText("Open browser check").performClick() }
+        assertEquals(DownloadStatus.FAILED, status("failed"))
+        compose.answerCheck(Activity.RESULT_OK) { compose.onNodeWithText("Open browser check").performClick() }
+        assertEquals(DownloadStatus.QUEUED, status("failed"))
     }
 
     @Test fun `clearing finished keeps running and failed downloads`() {

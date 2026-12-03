@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,7 +79,9 @@ import shiori.android.design.theme.Shiori
 import shiori.android.design.theme.ShioriType
 import shiori.android.design.theme.tabular
 import shiori.android.reader.ChapterState
+import shiori.android.ui.browse.OPEN_BROWSER_CHECK
 import shiori.core.Chapter
+import shiori.engine.EngineError
 
 /** What the rows can do. */
 internal class ChapterActions(
@@ -86,6 +89,7 @@ internal class ChapterActions(
     val download: (Chapter) -> Unit,
     val cancel: (chapterId: String) -> Unit,
     val refresh: () -> Unit,
+    val openCheck: (EngineError.CloudflareChallenge) -> Unit,
 )
 
 /**
@@ -145,12 +149,15 @@ internal fun ChapterList(
             item("hero", contentType = "hero") { if (hero != null) hero() else Spacer(Modifier.fillMaxWidth().height(6.dp)) }
             stickyHeader("heading", contentType = "heading") { ChaptersHeading(ui, shown, selection, actions, sheet) }
             val failure = ui.loaded.failure
+            val check = ui.loaded.browserCheck
+            val help = if (check == null) "Try again" else OPEN_BROWSER_CHECK
+            val onHelp = { if (check == null) actions.refresh() else actions.openCheck(check) }
             if (rows != null && failure != null) {
-                item("notice", contentType = "notice") { Notice(failure, ui.onlySaved, actions.refresh, Modifier.moving(this)) }
+                item("notice", contentType = "notice") { Notice(failure, ui.onlySaved, help, onHelp, Modifier.moving(this)) }
             }
             when {
                 rows == null && failure != null -> item("error") {
-                    ListMessage("Chapters could not be loaded", failure, "Try again", actions.refresh, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    ListMessage("Chapters could not be loaded", failure, help, onHelp, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 rows == null -> item("loading") { ChapterSkeletons(rowHeight) }
                 rows.isEmpty() -> item("empty") { ListMessage("No chapters yet", "The source lists no chapters for this manga.", "Try again", actions.refresh) }
@@ -288,19 +295,28 @@ private fun ChaptersHeading(ui: MangaUi, state: LazyListState, selection: Chapte
 }
 
 @Composable
-private fun Notice(failure: String, onlySaved: Boolean, onRetry: () -> Unit, modifier: Modifier) {
+private fun Notice(failure: String, onlySaved: Boolean, help: String, onHelp: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
-    Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val text = @Composable { width: Modifier ->
         Text(
             (if (onlySaved) "Showing only the chapters on ${thisDevice()}. " else "Not refreshed. ") + failure,
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            width.semantics { liveRegion = LiveRegionMode.Polite },
             color = colors.textMuted,
             style = ShioriType.meta,
         )
-        TextAction("Try again", onRetry)
+    }
+    val around = modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp)
+    if (largeText()) {
+        Column(around) {
+            text(Modifier.padding(end = 12.dp))
+            // Its text lines up with the one above.
+            TextAction(help, onHelp, Modifier.offset(x = (-12).dp))
+        }
+    } else {
+        Row(around, verticalAlignment = Alignment.CenterVertically) {
+            text(Modifier.weight(1f))
+            TextAction(help, onHelp)
+        }
     }
 }
 

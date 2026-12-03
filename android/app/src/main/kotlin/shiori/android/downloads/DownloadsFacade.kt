@@ -6,6 +6,7 @@ import shiori.app.library.LibraryState
 import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Page
+import shiori.engine.EngineError
 
 /** Why a queued download is not running. WIFI also when there is no network at all and only Wi-Fi may be used. */
 enum class WaitReason { WIFI, NETWORK, STORAGE }
@@ -27,6 +28,10 @@ data class DownloadItem(
     val waitingFor: WaitReason? = null,
     /** A sentence for the user when [status] is FAILED. */
     val error: String? = null,
+    /** The chapters this item has saved. */
+    val savedChapterIds: Set<String> = emptySet(),
+    /** Set when [status] is FAILED and only the user can help: the site's browser check, then a retry. */
+    val browserCheck: EngineError.CloudflareChallenge? = null,
 ) {
     val isActive: Boolean get() = status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING
 }

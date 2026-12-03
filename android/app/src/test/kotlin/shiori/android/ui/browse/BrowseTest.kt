@@ -3,6 +3,7 @@ package shiori.android.ui.browse
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -20,11 +22,13 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import shiori.android.design.layout.WindowLayout
+import shiori.android.fake.Demo
 import shiori.android.fake.FakeContainer
 import shiori.android.nav.Route
 import shiori.android.testing.Screens
 import shiori.android.ui.ScreenTestBase
 import shiori.android.ui.TestSources
+import shiori.android.ui.answerCheck
 import shiori.core.Manga
 import shiori.core.Source
 import shiori.engine.EngineError
@@ -132,6 +136,22 @@ class BrowseTest : ScreenTestBase() {
         compose.onNodeWithText("Manga 2-9").assertExists()
     }
 
+    @Test fun `a browser check before the next page is opened, and passing it loads the page`() {
+        var fail = true
+        sources.pages = { page ->
+            if (page == 2 && fail) throw EngineException(EngineError.CloudflareChallenge("https://example.org", "agent"))
+            SourcePage(List(10) { Manga("m$page-$it", "hoshi", "Manga $page-$it", url = "/$page/$it") }, hasNextPage = page == 1)
+        }
+        start()
+        compose.onNodeWithTag("results").performScrollToIndex(9)
+        compose.waitForIdle()
+        compose.onNodeWithTag("results").performScrollToIndex(10)
+        fail = false
+        compose.answerCheck(android.app.Activity.RESULT_OK) { compose.onNodeWithText("Open browser check").performClick() }
+        compose.onNodeWithTag("results").performScrollToIndex(19)
+        compose.onNodeWithText("Manga 2-9").assertExists()
+    }
+
     @Test fun `asks for at most two counts at a time`() {
         var running = 0
         var most = 0
@@ -154,6 +174,43 @@ class BrowseTest : ScreenTestBase() {
         start()
         assertTrue(sources.countCalls <= 2)
         compose.onNodeWithText("Harbor of Paper Lanterns").assertIsDisplayed()
+    }
+
+    @Test fun `counts come back after a short outage`() {
+        var down = true
+        sources.chapters = { id ->
+            if (down) throw EngineException(EngineError.NetworkUnavailable)
+            Demo.manga.first { it.id == id }.let(Demo::chapters)
+        }
+        start()
+        compose.onNodeWithText("42 chapters", useUnmergedTree = true).assertDoesNotExist()
+        down = false
+        ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS)
+        awaitText("42 chapters")
+    }
+
+    @Test fun `counts a source refused are asked for again with the next list`() {
+        var down = true
+        sources.chapters = { id ->
+            if (down) throw EngineException(EngineError.ExtensionFailed("The site answered with HTTP error 502."))
+            Demo.manga.first { it.id == id }.let(Demo::chapters)
+        }
+        start()
+        down = false
+        compose.onNodeWithText("Latest").performClick()
+        awaitText("34 chapters")
+    }
+
+    private fun awaitText(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `the language menu opens at the current language`() {
+        val codes = listOf("ar", "bg", "cs", "da", "de", "el", "es", "fi", "fr", "he", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "vi", "zh", "en")
+        sources.installed.value = codes.map { Source("a-$it", "Many Tongues", it, extensionPackageName = "demo.many") }
+        start()
+        compose.onNodeWithContentDescription("Language: English").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("English").assertIsDisplayed()
+        compose.onNodeWithText("Arabic").assertIsNotDisplayed()
     }
 
     @Test fun `offline says so and retries`() {

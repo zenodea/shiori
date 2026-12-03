@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import shiori.app.library.DownloadStatus
 import shiori.core.Chapter
 import shiori.core.Manga
+import shiori.engine.EngineError
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -63,6 +64,10 @@ internal data class StoredEntry(
     /** Set when the entry failed and waits for a retry. */
     val isFailed: Boolean,
     val error: String?,
+    // Added later: a file without them is read too.
+    val saved: List<String> = emptyList(),
+    val checkUrl: String? = null,
+    val checkUserAgent: String? = null,
 )
 
 @Serializable
@@ -93,12 +98,15 @@ internal fun List<QueueEntry>.toStored(): List<StoredEntry> =
         StoredEntry(
             entry.id, entry.manga.toStored(), entry.pending.map { it.toStored() }, entry.failed.map { it.toStored() },
             entry.total, entry.done, entry.status == DownloadStatus.FAILED, entry.error,
+            entry.saved.toList(), entry.browserCheck?.url, entry.browserCheck?.userAgent,
         )
     }
 
 private fun StoredEntry.toEntry() = QueueEntry(
     id, manga.toManga(), pending.map { it.toChapter() }, total, done, failed.map { it.toChapter() },
     if (isFailed) DownloadStatus.FAILED else DownloadStatus.QUEUED, error,
+    saved = saved.toSet(),
+    browserCheck = if (checkUrl != null && checkUserAgent != null) EngineError.CloudflareChallenge(checkUrl, checkUserAgent) else null,
 )
 
 private fun Manga.toStored() = StoredManga(id, sourceId, title, author, description, coverUrl, url)

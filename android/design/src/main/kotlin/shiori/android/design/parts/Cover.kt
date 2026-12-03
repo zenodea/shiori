@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +34,12 @@ import shiori.android.design.theme.ShioriType
  */
 data class CoverSource(val title: String, val file: String? = null, val remote: Any? = null)
 
-/** Loads and caches covers, scaled down to about [widthPx][load]. Null means show the letter tile. */
+/**
+ * Loads and caches covers, scaled down to about [widthPx][load]. Null means show the letter tile.
+ * [load] may take long, because it tries again while the network is away.
+ */
 interface CoverLoader {
-    /** The cover when it is already in memory. */
+    /** The cover when it is already in memory, in whatever size. */
     fun cached(source: CoverSource): ImageBitmap?
 
     suspend fun load(source: CoverSource, widthPx: Int): ImageBitmap?
@@ -72,8 +78,12 @@ fun Cover(
         contentAlignment = Alignment.Center,
     ) {
         val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
-        val image by produceState(loader.cached(source), source, loader) {
-            if (value == null) value = loader.load(source, widthPx)
+        // A copy in memory can be a small one: it shows until the one for this size is there.
+        // The same manga keeps its picture while another copy of it loads.
+        var image by remember(source.title, loader) { mutableStateOf(loader.cached(source)) }
+        LaunchedEffect(source, loader, widthPx) {
+            loader.cached(source)?.let { image = it }
+            loader.load(source, widthPx)?.let { image = it }
         }
         val bitmap = image
         if (bitmap != null) {

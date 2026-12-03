@@ -1,10 +1,5 @@
 package shiori.android.ui.browse
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,7 +13,6 @@ import shiori.android.design.parts.ErrorState
 import shiori.engine.EngineError
 import shiori.engine.EngineException
 import shiori.engine.ExtensionNotTrustedException
-import shiori.sourceapi.ChallengeActivity
 import java.io.IOException
 import java.time.Duration
 
@@ -27,7 +21,7 @@ internal data class SourceProblem(val title: String, val message: String, val he
     sealed interface Help {
         data object Retry : Help
         data class Wait(val millis: Long) : Help
-        data class Challenge(val url: String, val userAgent: String) : Help
+        data class Challenge(val check: EngineError.CloudflareChallenge) : Help
         data object Extensions : Help
     }
 }
@@ -46,7 +40,7 @@ internal fun Throwable.asProblem(sourceName: String): SourceProblem {
         is EngineError.CloudflareChallenge -> SourceProblem(
             "Browser check needed",
             "$sourceName wants to see that you are a person. Open the check, finish it, and Shiori carries on.",
-            SourceProblem.Help.Challenge(error.url, error.userAgent),
+            SourceProblem.Help.Challenge(error),
         )
         is EngineError.IncompatibleExtension -> SourceProblem("$sourceName needs an update", error.forUser(), SourceProblem.Help.Extensions)
         is EngineError.ExtensionFailed -> SourceProblem("$sourceName had a problem", error.forUser(), SourceProblem.Help.Retry)
@@ -72,13 +66,13 @@ internal fun SourceProblemState(
     onExtensions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val challenge = rememberLauncherForActivityResult(ChallengeContract()) { passed -> if (passed) onRetry() }
+    val openCheck = rememberBrowserCheck { passed -> if (passed) onRetry() }
     when (val help = problem.help) {
         SourceProblem.Help.Retry -> ErrorState(problem.title, problem.message, modifier, onAction = onRetry)
         SourceProblem.Help.Extensions ->
             ErrorState(problem.title, problem.message, modifier, "Open extensions", onExtensions)
         is SourceProblem.Help.Challenge ->
-            ErrorState(problem.title, problem.message, modifier, "Open browser check") { challenge.launch(help) }
+            ErrorState(problem.title, problem.message, modifier, OPEN_BROWSER_CHECK) { openCheck(help.check) }
         is SourceProblem.Help.Wait -> {
             val until = failedAt + help.millis
             var over by remember(until) { mutableStateOf(System.currentTimeMillis() >= until) }
@@ -93,12 +87,4 @@ internal fun SourceProblemState(
             }
         }
     }
-}
-
-/** Opens the browser check of :android:sourceapi; true when the site let the user through. */
-private class ChallengeContract : ActivityResultContract<SourceProblem.Help.Challenge, Boolean>() {
-    override fun createIntent(context: Context, input: SourceProblem.Help.Challenge): Intent =
-        ChallengeActivity.intent(context, input.url, input.userAgent)
-
-    override fun parseResult(resultCode: Int, intent: Intent?): Boolean = resultCode == Activity.RESULT_OK
 }

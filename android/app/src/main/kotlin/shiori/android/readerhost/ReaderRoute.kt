@@ -18,6 +18,7 @@ import shiori.android.reader.Reader
 import shiori.android.reader.ReaderSettings
 import shiori.android.settings.PageOrder
 import shiori.android.settings.ShioriSettings
+import shiori.android.ui.browse.rememberBrowserCheck
 import shiori.android.ui.manga.thisDevice
 
 /** Connects the reader module to the catalog, the downloads and the settings. */
@@ -27,6 +28,8 @@ fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, 
     var opened by rememberSaveable { mutableStateOf(chapterId) }
     val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads, opened) }
     LaunchedEffect(content) { content.opened.collect { if (it != null) opened = it } }
+    val openCheck = rememberBrowserCheck(content::checked)
+    LaunchedEffect(content, openCheck) { content.browserChecks.collect { openCheck(it) } }
     // The first chapter is the first one known when the reader opened, also when the source adds earlier ones.
     var start by rememberSaveable { mutableStateOf(chapterId) }
     val chapters by content.chapters.collectAsStateWithLifecycle()

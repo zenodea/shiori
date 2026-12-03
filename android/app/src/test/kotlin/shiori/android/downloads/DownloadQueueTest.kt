@@ -293,6 +293,51 @@ class DownloadQueueTest {
         assertEquals(DownloadStatus.COMPLETE, rig.entry().status)
     }
 
+    @Test fun `an item knows the chapters it saved, also after a retry and a restart`() = queueTest { rig ->
+        rig.queue.enqueue(Demo.harbor, chapters(1))
+        advanceUntilIdle()
+        rig.sources.pageList = { chapter -> if (chapter == id(4)) throw IllegalStateException() else 3 }
+        rig.queue.enqueue(Demo.harbor, chapters(1, 3, 4, 2))
+        advanceUntilIdle()
+        assertEquals(setOf(id(3), id(2)), rig.entry().saved)
+        val file = QueueFile(folder.root.resolve("queue.json"))
+        file.write(rig.queue.entries.value.toStored())
+        assertEquals(setOf(id(3), id(2)), file.read().single().saved)
+        rig.sources.pageList = { 3 }
+        rig.queue.retry(rig.entry().id)
+        advanceUntilIdle()
+        assertEquals(DownloadStatus.COMPLETE, rig.entry().status)
+        assertEquals(setOf(id(3), id(2), id(4)), rig.entry().toItem(Gate(open = true)).savedChapterIds)
+    }
+
+    @Test fun `a browser check is kept for the user until the retry`() = queueTest { rig ->
+        val check = EngineError.CloudflareChallenge("https://example.org", "agent")
+        rig.sources.fetch = { _, _ -> throw EngineException(check) }
+        rig.queue.enqueue(Demo.harbor, chapters(1, 2))
+        advanceUntilIdle()
+        assertEquals(check, rig.entry().toItem(Gate(open = true)).browserCheck)
+        val file = QueueFile(folder.root.resolve("queue.json"))
+        file.write(rig.queue.entries.value.toStored())
+        assertEquals(check, file.read().single().browserCheck)
+        rig.sources.fetch = { _, _ -> IMAGE }
+        rig.queue.retry(rig.entry().id)
+        assertEquals(null, rig.entry().browserCheck)
+        advanceUntilIdle()
+        assertEquals(setOf(id(1), id(2)), rig.saved())
+    }
+
+    @Test fun `a queue file from before these fields is read`() {
+        val file = folder.root.resolve("queue.json")
+        file.writeText(
+            """[{"id":"a","manga":{"id":"m","sourceId":"s","title":"T","author":null,"description":null,"coverUrl":null,"url":"/m"},""" +
+                """"pending":[{"id":"c","mangaId":"m","number":"1.0","name":"One","scanlator":null,"pageCount":null,"uploadDate":null}],""" +
+                """"failed":[],"total":1,"done":0,"isFailed":false,"error":null}]""",
+        )
+        val entry = QueueFile(file).read().single()
+        assertEquals(emptySet(), entry.saved)
+        assertEquals(null, entry.browserCheck)
+    }
+
     @Test fun `cancelling stops at once and leaves nothing half written`() = queueTest { rig ->
         rig.sources.fetch = { _, page -> if (page == 2) awaitCancellation() else IMAGE }
         rig.queue.enqueue(Demo.harbor, chapters(1, 2))
