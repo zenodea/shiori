@@ -134,6 +134,25 @@ val checkNotices = tasks.register<CheckNotices>("checkNotices") {
 }
 tasks.named("check") { dependsOn(checkNotices) }
 
+/** Fails while the app's code contains a marked stub. Builds with a version, which are the ones users get, run it. */
+abstract class CheckNoStubs : DefaultTask() {
+    @get:InputFiles abstract val sources: ConfigurableFileCollection
+
+    @TaskAction fun check() {
+        val stubs = sources.files.filter { "STUB, must not be released" in it.readText() }
+        check(stubs.isEmpty()) { "Stubs left, not for release:\n" + stubs.joinToString("\n") { "  $it" } }
+    }
+}
+
+val checkNoStubs = tasks.register<CheckNoStubs>("checkNoStubs") {
+    group = "verification"
+    description = "Checks that no marked stub is left in the app."
+    sources.from(rootProject.fileTree("android") { include("*/src/main/kotlin/**/*.kt", "*/src/release/kotlin/**/*.kt") })
+}
+if (providers.gradleProperty("shioriVersion").isPresent) {
+    tasks.configureEach { if (name == "preReleaseBuild") dependsOn(checkNoStubs) }
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":library"))

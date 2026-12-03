@@ -71,11 +71,12 @@ a network security configuration (Android plans to deprecate the attribute), and
 ## Checklist
 
 1. CI is green on the commit, and `docs/android/PLAN.md` "Release bar" holds.
-2. `./gradlew :android:app:checkNotices` passes; new licence texts are in `assets/licenses`.
-3. A real extension works in the minified build: add repository, trust, install, search, open, download, read offline.
-4. Install the signed APK **over** the previous release: downloads, settings and extensions are still there.
-5. Cover screen, unfolded and half-opened; light and dark; font size 200%.
-6. The fingerprint printed by `apksigner` is the one written down.
-7. Review the draft, save the mapping file, publish by hand.
+2. No `STUB, must not be released` is left: builds with `-PshioriVersion` refuse it (`checkNoStubs`).
+3. `./gradlew :android:app:checkNotices` passes; new licence texts are in `assets/licenses`.
+4. A real extension works in the minified build: add repository, trust, install, search, open, download, read offline.
+5. Install the signed APK **over** the previous release: downloads, settings and extensions are still there.
+6. Cover screen, unfolded and half-opened; light and dark; font size 200%.
+7. The fingerprint printed by `apksigner` is the one written down.
+8. Review the draft, save the mapping file, publish by hand.
 
 Not covered: Google Play (its policies on apps that download executable code need a decision first), F-Droid.
