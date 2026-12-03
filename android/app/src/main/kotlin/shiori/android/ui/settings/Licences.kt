@@ -6,8 +6,9 @@ internal data class Licence(val title: String, val licence: String, val asset: S
 private const val APACHE = "Apache-2.0.txt"
 
 /**
- * What the Android app contains. `LicencesTest` checks that the copies of LICENSE and
- * THIRD_PARTY_NOTICES.md in the assets are current.
+ * What the Android app contains. The build puts LICENSE, THIRD_PARTY_NOTICES.md and the Mihon notice into the assets
+ * (`packageNotices`) and checks that the notices name every library (`checkNotices`); `SettingsTest` checks that this
+ * list has everything the notices name.
  */
 internal val licences = listOf(
     Licence("Shiori", "Apache License 2.0", APACHE),
@@ -22,7 +23,7 @@ internal val licences = listOf(
     Licence("jsoup", "MIT License", "jsoup-MIT.txt"),
     Licence("JSpecify", "Apache License 2.0", APACHE),
     Licence("Kotlin and kotlinx libraries", "Apache License 2.0", APACHE),
-    Licence("Mihon extension interface", "Apache License 2.0", APACHE),
+    Licence("Mihon extension interface", "Apache License 2.0", "Mihon-NOTICE.md"),
     Licence("Noto Serif JP", "SIL Open Font License 1.1", "NotoSerifJP-OFL.txt"),
     Licence("OkHttp and Okio", "Apache License 2.0", APACHE),
     Licence("Protocol Buffers", "BSD 3-Clause License", "Protobuf-BSD.txt"),

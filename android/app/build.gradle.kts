@@ -77,7 +77,8 @@ abstract class PackageNotices : DefaultTask() {
         fs.sync {
             from(files) { into("licenses") }
             into(output)
-            rename("NOTICE.md", "Mihon-NOTICE.md")
+            rename("^NOTICE.md$", "Mihon-NOTICE.md")
+            rename("^LICENSE$", "Apache-2.0.txt")
         }
     }
 }

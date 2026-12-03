@@ -64,13 +64,20 @@ class SettingsTest : ScreenTestBase() {
         screenshot("licences-inner")
     }
 
-    @Test fun `every licence has its text, and the copies are current`() {
+    @Test fun `every licence has its text, and everything packaged or noticed is listed`() {
         val assets = ApplicationProvider.getApplicationContext<Context>().assets
         fun text(name: String) = assets.open("licenses/$name").bufferedReader().use { it.readText() }
         licences.forEach { assertTrue(paragraphs(text(it.asset)).isNotEmpty(), it.title) }
-        // The app shows copies of these two files: copy them again after changing them.
         assertEquals(File("../../LICENSE").readText(), text("Apache-2.0.txt"))
-        assertEquals(File("../../THIRD_PARTY_NOTICES.md").readText(), text("THIRD_PARTY_NOTICES.md"))
+        val notices = File("../../THIRD_PARTY_NOTICES.md").readText()
+        assertEquals(notices, text("THIRD_PARTY_NOTICES.md"))
+        assertEquals(File("../sourceapi/NOTICE.md").readText(), text("Mihon-NOTICE.md"))
+
+        val listed = licences.map { it.asset }.toSet()
+        assertEquals(assets.list("licenses")!!.toSet(), listed)
+        val android = notices.substringAfter("## Android app").substringBefore("\n## ")
+        val named = Regex("`([\\w.-]+\\.txt)`").findAll(android).map { it.groupValues[1] }.toSet()
+        assertEquals(named, listed.filter { it.endsWith(".txt") }.toSet())
     }
 
     @Test fun `hard line breaks are undone, lists are kept`() {

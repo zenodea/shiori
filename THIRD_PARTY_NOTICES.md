@@ -25,8 +25,8 @@ Linux AppImages additionally contain the [AppImage Type 2 runtime](https://githu
 ## Android app
 
 Everything the Android app contains, by Maven group. `./gradlew :android:app:checkNotices` fails when a library is
-missing here. The app ships this file, `LICENSE` (the Apache License 2.0 text) and the licence texts below in
-`assets/licenses/`.
+missing here. The app ships this file, the Apache License 2.0 (`Apache-2.0.txt`, a copy of `LICENSE`) and the licence
+texts below in `assets/licenses/`, and shows them in Settings.
 
 | What | Maven group or file | License |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ missing here. The app ships this file, `LICENSE` (the Apache License 2.0 text) a
 | Kotlin and kotlinx libraries — JetBrains and contributors | `org.jetbrains.kotlin`, `org.jetbrains.kotlinx`, `org.jetbrains` | Apache License 2.0 |
 | JSpecify annotations — The JSpecify Authors | `org.jspecify` | Apache License 2.0 |
 | Guava (`ListenableFuture` only) — Google | `com.google.guava` | Apache License 2.0 |
-| OkHttp, Okio — Square and contributors | `com.squareup.okhttp3`, `com.squareup.okio` | Apache License 2.0 |
+| OkHttp, Okio — Square and contributors; OkHttp contains the Public Suffix List — Mozilla Foundation and contributors | `com.squareup.okhttp3`, `com.squareup.okio` | Apache License 2.0; the list Mozilla Public License 2.0, `PublicSuffixList-MPL-2.0.txt` |
 | zstd-kmp — Square; contains Zstandard — Meta Platforms | `com.squareup.zstd` | Apache License 2.0; Zstandard BSD 3-Clause, `Zstandard-BSD.txt` |
 | Brotli decoder — the Brotli Authors | `org.brotli` | MIT, `Brotli-MIT.txt` |
 | jsoup — Jonathan Hedley | `org.jsoup` | MIT, `jsoup-MIT.txt` |
