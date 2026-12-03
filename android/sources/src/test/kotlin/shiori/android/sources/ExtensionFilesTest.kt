@@ -1,6 +1,18 @@
 package shiori.android.sources
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -16,6 +28,7 @@ import shiori.engine.ExtensionSigner
 import shiori.engine.TrustCheck
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 
 class ExtensionFilesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -52,6 +65,9 @@ class ExtensionFilesTest {
         ExtensionSigner(name, "One", "https://a.example/index.json", "A", key.fingerprint)
 
     private fun trust(key: TestApk.Key, name: String = "eu.example.one") = store.update { it.confirm(signer(key, name)) }
+
+    private suspend fun ExtensionFiles.check(offer: Catalog.Offer) = check(offer, download(offer))
+    private suspend fun ExtensionFiles.install(offer: Catalog.Offer) = install(offer, download(offer))
 
     private fun refused(block: suspend () -> Unit): TrustCheck =
         assertThrows(ExtensionNotTrustedException::class.java) { runBlocking { block() } }.check
@@ -235,7 +251,7 @@ class ExtensionFilesTest {
         listOf("../evil", "a/b.c", "nodots", "a.b c", "").forEach { name ->
             assertTrue(refused { files.install(offer(name = name)) } is TrustCheck.Rejected)
         }
-        assertTrue(web.requested.isEmpty())
+        assertTrue(folder.root.walk().none { it.isFile && "evil" in it.path })
     }
 
     @Test
@@ -423,6 +439,83 @@ class ExtensionFilesTest {
         assertFalse(File(stateFile.path + ".tmp").exists())
         manifest = manifest(1)
         files.verified(old)
+    }
+
+    @Test
+    fun `a slow second download cannot write into what was verified and installed`() = runBlocking {
+        trust(author)
+        val isFirstOpen = CountDownLatch(1)
+        val mayFirstGoOn = CountDownLatch(1)
+        val good = web.files.getValue(URL)
+        // The first answer starts, waits until the second is installed, and then sends other bytes.
+        val fetcher = HttpsFetcher(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                val isFirst = synchronized(web) { web.requested.add(chain.request().url.toString()); web.requested.size == 1 }
+                val body = object : Source {
+                    var parts = 0
+                    override fun read(sink: Buffer, byteCount: Long): Long {
+                        if (++parts > 1) return -1
+                        if (isFirst) {
+                            isFirstOpen.countDown()
+                            mayFirstGoOn.await()
+                        }
+                        sink.write(if (isFirst) ByteArray(good.size) { 0x41 } else good)
+                        return good.size.toLong()
+                    }
+                    override fun timeout() = Timeout.NONE
+                    override fun close() = Unit
+                }
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("x")
+                    .body(body.buffer().asResponseBody(null, -1)).build()
+            }.build(),
+        )
+        val files = ExtensionFiles(directory, store, fetcher, { manifest }, { 5 })
+        val first = async(Dispatchers.IO) { files.download(offer()) }
+        isFirstOpen.await()
+        val record = files.install(offer())
+        val verified = files.verified(record)
+        mayFirstGoOn.countDown()
+        val other = first.await()
+        assertArrayEquals(good, verified.file.readBytes())
+        assertTrue(files.check(offer(), other) is TrustCheck.Rejected) // and what came late is judged on its own
+        assertEquals(record.fileName, files.verified(record).file.name)
+    }
+
+    @Test
+    fun `a download that is gone is a typed error, not another download`() = runBlocking {
+        trust(author)
+        val file = files.download(offer())
+        files.install(offer(), file)
+        assertThrows(EngineException::class.java) { files.install(offer(), file) }
+        assertThrows(EngineException::class.java) { files.check(offer(), file) }
+        assertEquals(1, web.requested.size)
+        assertFalse(File(directory, "staging").listFiles()!!.any())
+    }
+
+    @Test
+    fun `a failed download leaves no file`() {
+        web.files.clear()
+        assertThrows(EngineException::class.java) { runBlocking { files.download(offer()) } }
+        assertFalse(File(directory, "staging").listFiles()!!.any())
+    }
+
+    @Test
+    fun `names from a manifest and from an older state are one short line`() {
+        val long = "One\n\n\u202e" + "x".repeat(5_000)
+        manifest = manifest(1).copy(label = long, versionName = long)
+        val record = installV1()
+        assertTrue(record.versionName.length < 50 && '\n' !in record.versionName)
+        stateFile.delete()
+        val (recovered, files) = restarted()
+        files.tidy()
+        val name = recovered.state.value.installs.values.single().name
+        assertTrue(name.length <= 101 && name.startsWith("One xxx"))
+
+        stateFile.writeText(
+            Json.encodeToString(SourcesState(repositories = listOf(RepositoryRecord("https://a.example/i", long)))),
+        )
+        val (old, _) = restarted()
+        assertEquals(name, old.state.value.repositories.single().name)
     }
 
     private companion object {

@@ -20,12 +20,11 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
 class IsolationTest {
-    private val isolation = Isolation(CoroutineScope(SupervisorJob() + Dispatchers.IO))
-    private val bad = Dispatchers.IO.limitedParallelism(2)
-    private val good = Dispatchers.IO.limitedParallelism(2)
+    private val bad = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
+    private val good = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
 
     private fun failure(block: suspend () -> Unit) =
-        assertThrows(EngineException::class.java) { runBlocking { isolation.call(bad, 5.seconds, block) } }.error
+        assertThrows(EngineException::class.java) { runBlocking { Isolation.call(bad, 5.seconds, block) } }.error
 
     @Test
     fun `every kind of failure becomes a typed error and the next call works`() {
@@ -38,7 +37,7 @@ class IsolationTest {
             { throw CancellationException("the extension cancelled itself") },
         )
         failures.forEach { assertTrue(failure(it) is EngineError.ExtensionFailed) }
-        assertEquals(1, runBlocking { isolation.call(bad, 5.seconds) { 1 } })
+        assertEquals(1, runBlocking { Isolation.call(bad, 5.seconds) { 1 } })
     }
 
     @Test
@@ -47,20 +46,20 @@ class IsolationTest {
         val waited = measureTime {
             repeat(4) {
                 val error = assertThrows(EngineException::class.java) {
-                    runBlocking { isolation.call(bad, 100.milliseconds) { never.await() } }
+                    runBlocking { Isolation.call(bad, 100.milliseconds) { never.await() } }
                 }
                 assertEquals(EngineError.NetworkUnavailable, error.error)
             }
         }
         assertTrue("waited $waited", waited < 4.seconds)
-        assertEquals("ok", runBlocking { isolation.call(good, 2.seconds) { "ok" } })
+        assertEquals("ok", runBlocking { Isolation.call(good, 2.seconds) { "ok" } })
         never.countDown()
     }
 
     @Test
     fun `cancelling returns at once even when the extension ignores it`() = runBlocking {
         val never = CountDownLatch(1)
-        val job = launch(Dispatchers.Default) { isolation.call(bad, 60.seconds) { never.await() } }
+        val job = launch(Dispatchers.Default) { Isolation.call(bad, 60.seconds) { never.await() } }
         delay(100.milliseconds)
         val waited = measureTime { job.cancelAndJoin() }
         assertTrue("waited $waited", waited < 2.seconds)
