@@ -21,6 +21,17 @@ class LiveExtensionTest {
         LiveFlow.runAfterRestart(InstrumentationRegistry.getInstrumentation().targetContext) { Log.i("SourcesLive", it) }
     }
 
+    /** Run on its own, after the others: -e damaged true -e extension ... */
+    @Test
+    fun damagedStateLosesNoExtension() {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("damaged") == "true")
+        LiveFlow.runWithDamagedState(
+            InstrumentationRegistry.getInstrumentation().targetContext,
+            arguments.getString("extension")!!,
+        ) { Log.i("SourcesLive", it) }
+    }
+
     @Test
     fun realExtensionFromRepositoryToPageImage() {
         val arguments = InstrumentationRegistry.getArguments()

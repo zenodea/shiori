@@ -36,6 +36,28 @@ object LiveFlow {
         }
     }
 
+    /** In a new process, after an earlier [run]: the app's state turns out to be damaged. */
+    @JvmStatic
+    fun runWithDamagedState(context: Context, packageName: String, log: (String) -> Unit) = runBlocking {
+        withTimeout(3.minutes) {
+            File(context.filesDir, "sources/sources.json").writeText("{ damaged")
+            val sources = createSourcesFacade(context)
+            check(sources.listSources().isEmpty()) { "something loaded although no trust is known" }
+            val found = sources.listExtensions().single()
+            check(found.packageName == packageName && found.isInstalled) { "the extension was lost: $found" }
+            log("damaged state: ${found.loadError}")
+            val refusal = try {
+                sources.retryExtension(packageName)
+                error("loaded without trust")
+            } catch (e: ExtensionNotTrustedException) {
+                e.check as TrustCheck.NeedsConfirmation
+            }
+            sources.trust(refusal.signer)
+            log("confirmed again: ${sources.listSources().size} sources")
+            check(sources.listSources().isNotEmpty()) { "did not come back" }
+        }
+    }
+
     private fun savedIds(context: Context) = File(context.filesDir, "live-ids")
 
     private suspend fun flow(
