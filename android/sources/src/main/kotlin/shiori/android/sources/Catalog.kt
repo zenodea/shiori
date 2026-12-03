@@ -22,7 +22,7 @@ internal class Catalog(
     data class Offer(val entry: CatalogEntry, val repository: RepositoryRecord)
 
     suspend fun add(address: String): RepositoryRecord {
-        val info = describe(HttpsFetcher.httpsUrl(address).toString())
+        val info = describe(address)
         val record = RepositoryRecord(info.indexUrl, info.name, info.signingKey, info.isLegacy, info.extensionListUrl)
         fetch(record) // A repository whose list cannot be read is not added.
         store.update { state ->
@@ -99,9 +99,10 @@ internal class Catalog(
         RepositoryIndex.extensions(bytes, isSeparateList = repository.extensionListUrl != null)
     }
 
-    private suspend fun describe(url: String, hops: Int = 0): RepositoryInfo {
+    private suspend fun describe(address: String, hops: Int = 0): RepositoryInfo {
         if (hops > 3) fail(EngineError.Other("The repository points to itself."))
-        HttpsFetcher.httpsUrl(url)
+        // As it is asked for: the trust dialog shows this, and the text may hold line breaks or a fragment of any kind.
+        val url = HttpsFetcher.httpsUrl(address).newBuilder().fragment(null).build().toString()
         return when (val document = RepositoryIndex.parse(fetcher.bytes(url, RepositoryIndex.MAX_INDEX_BYTES))) {
             RepositoryIndex.Document.LegacyList -> {
                 if (!url.endsWith("/index.min.json")) fail(EngineError.Other("This is not a repository address."))

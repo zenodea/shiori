@@ -102,7 +102,7 @@ internal class SourcesStore(private val file: File, private val write: (File, By
             return SourcesState()
         }
         return try {
-            json.decodeFromString<SourcesState>(file.readText()).withKnownSigners()
+            json.decodeFromString<SourcesState>(file.readText()).withCleanNames().withKnownSigners()
         } catch (_: IOException) {
             isUnreadable = true
             SourcesState()
@@ -116,6 +116,13 @@ internal class SourcesStore(private val file: File, private val write: (File, By
             SourcesState()
         }
     }
+
+    /** Earlier versions kept names as they came. */
+    private fun SourcesState.withCleanNames() = copy(
+        repositories = repositories.map { it.copy(name = cleanName(it.name)) },
+        trust = trust.map { it.copy(extensionName = cleanName(it.extensionName), repositoryName = cleanName(it.repositoryName)) },
+        installs = installs.mapValues { (_, it) -> it.copy(name = cleanName(it.name), versionName = cleanName(it.versionName)) },
+    )
 
     private companion object {
         fun writeThrough(file: File, bytes: ByteArray) = FileOutputStream(file).use {

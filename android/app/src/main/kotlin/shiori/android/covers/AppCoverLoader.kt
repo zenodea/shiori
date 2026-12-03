@@ -19,7 +19,7 @@ import java.io.File
 
 /** Covers from disk or from the source, scaled down and kept in memory (an eighth of the heap). */
 class AppCoverLoader(private val fetch: suspend (Manga) -> ByteArray) : CoverLoader {
-    /** [whole]: the picture is no larger than this. */
+    /** [whole]: there is no larger one to be had. */
     private class Copy(val bitmap: Bitmap, val whole: Boolean)
 
     private val cache = object : LruCache<Any, Copy>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
@@ -39,10 +39,10 @@ class AppCoverLoader(private val fetch: suspend (Manga) -> ByteArray) : CoverLoa
                 enough(key, width)?.let { return it.asImageBitmap() }
                 try {
                     return withContext(Dispatchers.IO) {
-                        val bytes = source.file?.let(::File)?.takeIf { it.isFile }?.readBytes()
+                        val bytes = source.file?.let(::File)?.takeIf { it.isFile && it.length() <= MAX_IMAGE_BYTES }?.readBytes()
                             ?: (source.remote as? Manga)?.let { fetch(it) }
                         val bitmap = bytes?.let { decodeSmall(it, width) } ?: return@withContext null
-                        cache.put(key, Copy(bitmap, whole = bitmap.width >= pictureWidth(bytes)))
+                        cache.put(key, Copy(bitmap, whole = bitmap.width < width || bitmap.width == saneSize(bytes)?.first))
                         bitmap.asImageBitmap()
                     }
                 } catch (cancelled: CancellationException) {

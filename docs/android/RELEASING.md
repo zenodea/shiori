@@ -37,6 +37,16 @@ them the release is built unsigned; with only some of them the build stops and s
 $ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
 ```
 
+## Protect the key on GitHub (owner, once)
+
+1. Settings, Environments: create `android-release`, require your own review, and allow only tags `v*`.
+2. Put the four secrets into that environment, **not** into the repository's secrets, which every workflow can read. Anyone
+   who may push a tag could otherwise have something signed. GitHub makes a missing environment by itself, unprotected.
+3. Settings, Secrets and variables, Actions, Variables: set `ANDROID_CERTIFICATE_SHA256` to the fingerprint you wrote down
+   (colons and case do not matter). The release then fails when an APK is signed with anything else; unset, it only warns.
+
+From then on the `android` job waits for your review on every tag. The desktop release does not wait for it.
+
 ## Versions
 
 Desktop and Android share the tag `vX.Y.Z`. The version name is `X.Y.Z` and the version code is
@@ -83,7 +93,8 @@ itself only runs in CI.
 4. A real extension works in the minified build: add repository, trust, install, search, open, download, read offline.
 5. Install the signed APK **over** the previous release: downloads, settings and extensions are still there.
 6. Cover screen, unfolded and half-opened; light and dark; font size 200%.
-7. The fingerprint printed by `apksigner` is the one written down.
+7. The release log says "Signed with the expected certificate" (`ANDROID_CERTIFICATE_SHA256` is set), and the fingerprint is
+   the one written down.
 8. Review the draft, save the mapping file, publish by hand.
 
 Not covered: Google Play (its policies on apps that download executable code need a decision first), F-Droid.

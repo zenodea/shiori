@@ -10,7 +10,7 @@ import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.Response
+import okhttp3.ResponseBody
 import okio.Buffer
 import shiori.android.sources.ChapterSanitizer.sanitize
 import shiori.core.Chapter
@@ -27,23 +27,36 @@ import eu.kanade.tachiyomi.source.model.Page as SourceApiPage
 internal class SourceCalls(private val records: MangaRecords) {
     private val manga = lru<String, SManga>(2_000)
     private val chapters = lru<String, SChapter>(10_000)
-    private val updates = ConcurrentHashMap<String, Mutex>()
+    private val updates = ConcurrentHashMap<String, Turn>()
+
+    private class Turn(val mutex: Mutex = Mutex(), var users: Int = 0)
 
     /**
      * One at a time for one manga: extensions may refuse anything else ("getMangaUpdate must not be called concurrently
      * for same manga"), and the manga screen, the counts in Browse and downloads all ask on their own.
      */
-    private suspend fun update(source: Source, mangaId: String, known: SManga, details: Boolean, chapters: Boolean): SMangaUpdate =
-        updates.getOrPut(mangaId) { Mutex() }.withLock {
-            source.getMangaUpdate(known.copy(), emptyList(), fetchDetails = details, fetchChapters = chapters)
+    private suspend fun update(source: Source, mangaId: String, known: SManga, details: Boolean, chapters: Boolean): SMangaUpdate {
+        val turn = updates.compute(mangaId) { _, turn -> (turn ?: Turn()).also { it.users++ } }!!
+        try {
+            return turn.mutex.withLock {
+                source.getMangaUpdate(known.copy(), emptyList(), fetchDetails = details, fetchChapters = chapters)
+            }
+        } finally {
+            updates.compute(mangaId) { _, current -> current.takeIf { --turn.users > 0 } }
         }
+    }
 
+    /** Entries that cannot be used are left out, so that one of them does not cost the whole list. */
     fun page(source: Source, page: MangasPage): SourcePage<Manga> = SourcePage(
-        page.mangas.distinctBy { it.url }.map { found ->
-            val id = Ids.manga(Ids.MangaId(source.id, found.url))
-            manga[id] = found
-            found.toManga(source, id)
-        },
+        page.mangas.mapNotNull { entry -> unlessUnset { entry.url }?.let { it to entry } }
+            .distinctBy { (url, _) -> url }
+            .mapNotNull { (url, entry) ->
+                val id = Ids.manga(Ids.MangaId(source.id, url))
+                if (id.length > MAX_MANGA_ID) return@mapNotNull null
+                val found = entry.bounded(url)
+                manga[id] = found
+                found.toManga(source, id)
+            },
         page.hasNextPage,
     )
 
@@ -57,28 +70,37 @@ internal class SourceCalls(private val records: MangaRecords) {
         val known = known(mangaId)
         val update = update(source, mangaId, known, details = known.title.isEmpty(), chapters = true)
         val current = remember(mangaId, known, update.manga)
-        val found = update.chapters.distinctBy { it.url }
-        found.forEach { chapter ->
-            @Suppress("DEPRECATION")
-            (source as? HttpSource)?.prepareNewChapter(chapter, current)
-        }
-        val plain = found.map { chapter ->
-            val id = Ids.chapter(Ids.ChapterId(Ids.manga(mangaId), chapter.url))
-            chapters[id] = chapter
-            Chapter(
-                id = id,
-                mangaId = mangaId,
-                // Via text: 10.1f is 10.1 to a reader, not 10.100000381.
-                number = chapter.chapter_number.toString().toDouble(),
-                name = chapter.name.sanitize(current.title).ifEmpty { chapter.name.trim() },
-                scanlator = chapter.scanlator?.trim()?.ifEmpty { null },
-                uploadDate = chapter.date_upload.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
-            )
-        }
+        val plain = update.chapters.mapNotNull { chapter -> unlessUnset { chapter.url }?.let { it to chapter } }
+            .distinctBy { (url, _) -> url }
+            .mapNotNull { (url, chapter) -> chapter(source, mangaId, current, url, chapter) }
         val numbers = ChapterRecognition.parseChapterNumbers(current.title, plain)
         return plain.zip(numbers) { chapter, number ->
             chapter.copy(number = number.chapter?.let(ChapterRecognition::toDouble) ?: -1.0)
         }
+    }
+
+    /** Null when it cannot be used: one bad chapter must not cost the others. */
+    private fun chapter(source: Source, mangaId: String, manga: SManga, url: String, found: SChapter): Chapter? {
+        val id = Ids.chapter(Ids.ChapterId(Ids.manga(mangaId), url))
+        if (id.length > MAX_CHAPTER_ID) return null
+        found.name = unlessUnset { found.name }.orEmpty().cut(MAX_TEXT)
+        try {
+            @Suppress("DEPRECATION")
+            (source as? HttpSource)?.prepareNewChapter(found, manga)
+        } catch (_: Exception) {
+            // It only adds to what the site said.
+        }
+        val name = found.name.cut(MAX_TEXT)
+        chapters[id] = found
+        return Chapter(
+            id = id,
+            mangaId = mangaId,
+            // Via text: 10.1f is 10.1 to a reader, not 10.100000381.
+            number = found.chapter_number.takeIf { it.isFinite() }?.toString()?.toDouble() ?: -1.0,
+            name = name.sanitize(manga.title).ifEmpty { name.trim() },
+            scanlator = found.scanlator?.cut(MAX_TEXT)?.trim()?.ifEmpty { null },
+            uploadDate = found.date_upload.takeIf { it > 0 }?.let(Instant::ofEpochMilli),
+        )
     }
 
     suspend fun pages(source: Source, chapterId: String): List<Page> {
@@ -101,12 +123,12 @@ internal class SourceCalls(private val records: MangaRecords) {
         val http = source as? HttpSource ?: fail(EngineError.ExtensionFailed("This source has no page images."))
         val sourcePage = SourceApiPage(token.index, token.url, token.imageUrl)
         if (sourcePage.imageUrl.isNullOrEmpty()) sourcePage.imageUrl = http.getImageUrl(sourcePage)
-        return http.getImage(sourcePage).use { it.limitedBytes(MAX_PAGE_BYTES) }
+        return http.getImage(sourcePage).use { it.body.limitedBytes(MAX_PAGE_BYTES) }
     }
 
     suspend fun cover(source: Source, url: String): ByteArray {
         val http = source as? HttpSource ?: fail(EngineError.ExtensionFailed("This source has no covers."))
-        return http.client.newCall(GET(url, http.headers)).awaitSuccess().use { it.limitedBytes(MAX_COVER_BYTES) }
+        return http.client.newCall(GET(url, http.headers)).awaitSuccess().use { it.body.limitedBytes(MAX_COVER_BYTES) }
     }
 
     private fun known(mangaId: String): SManga {
@@ -120,13 +142,14 @@ internal class SourceCalls(private val records: MangaRecords) {
     }
 
     /** Sources may leave out what they were told already, the title and address included. */
-    private fun remember(mangaId: String, known: SManga, fresh: SManga): SManga {
+    private fun remember(mangaId: String, known: SManga, answer: SManga): SManga {
+        val fresh = answer.bounded(known.url)
         val merged = known.copy().also {
-            it.title = fresh.titleOrNull()?.ifEmpty { null } ?: known.title
+            it.title = fresh.title.ifEmpty { known.title }
             it.author = fresh.author ?: known.author
             it.artist = fresh.artist ?: known.artist
             it.description = fresh.description ?: known.description
-            it.thumbnail_url = fresh.thumbnail_url?.ifEmpty { null } ?: known.thumbnail_url
+            it.thumbnail_url = fresh.thumbnail_url ?: known.thumbnail_url
             if (fresh.memo.isNotEmpty()) it.memo = fresh.memo
         }
         manga[mangaId] = merged
@@ -139,28 +162,39 @@ internal class SourceCalls(private val records: MangaRecords) {
     private fun SManga.toManga(source: Source, id: String) = Manga(
         id = id,
         sourceId = source.id.toString(),
-        title = titleOrNull().orEmpty(),
+        title = title,
         author = author?.trim()?.ifEmpty { null } ?: artist?.trim()?.ifEmpty { null },
         description = description?.trim()?.ifEmpty { null },
-        coverUrl = thumbnail_url?.ifEmpty { null },
+        coverUrl = thumbnail_url,
         url = url,
     )
 
-    /** The property throws until a source sets it, and 1.4 sources need not. */
-    private fun SManga.titleOrNull(): String? = try {
-        title
-    } catch (_: UninitializedPropertyAccessException) {
-        null
+    /** A copy in which every text the app shows or keeps has a sensible length. Sites choose them. */
+    private fun SManga.bounded(address: String): SManga {
+        val from = this
+        return SManga.create().apply {
+            url = address
+            title = unlessUnset { from.title }.orEmpty().cut(MAX_TEXT)
+            artist = from.artist?.cut(MAX_TEXT)
+            author = from.author?.cut(MAX_TEXT)
+            description = from.description?.cut(MAX_DESCRIPTION)
+            genre = from.genre?.cut(MAX_DESCRIPTION)
+            status = from.status
+            // Lazy-loading sites give a whole picture as data: here, which cannot be fetched anyway.
+            thumbnail_url = from.thumbnail_url?.takeIf {
+                it.length <= MAX_COVER_URL && (it.startsWith("http:", true) || it.startsWith("https:", true))
+            }
+            update_strategy = from.update_strategy
+            initialized = from.initialized
+            memo = from.memo
+        }
     }
 
-    private fun Response.limitedBytes(limit: Long): ByteArray {
-        val out = Buffer()
-        val source = body.source()
-        while (source.read(out, 64 * 1024) != -1L) {
-            if (out.size > limit) fail(EngineError.ExtensionFailed("The image is too large."))
-        }
-        if (out.size == 0L) fail(EngineError.ExtensionFailed("The source returned an empty image."))
-        return out.readByteArray()
+    /** Addresses, titles and names throw until a source sets them, and it need not. */
+    private inline fun unlessUnset(read: () -> String): String? = try {
+        read()
+    } catch (_: RuntimeException) {
+        null
     }
 
     private fun <K, V> lru(limit: Int): MutableMap<K, V> = Collections.synchronizedMap(
@@ -170,7 +204,32 @@ internal class SourceCalls(private val records: MangaRecords) {
     )
 
     private companion object {
-        const val MAX_PAGE_BYTES = 64L * 1024 * 1024
-        const val MAX_COVER_BYTES = 16L * 1024 * 1024
+        // Ids are kept in the saved state of every screen, which Android limits to about 1 MB in all.
+        const val MAX_MANGA_ID = 8_192
+        const val MAX_CHAPTER_ID = 16_384
+        const val MAX_COVER_URL = 4_096
+        const val MAX_TEXT = 500
+        const val MAX_DESCRIPTION = 20_000
     }
 }
+
+// An app may have no more than 192 MB of memory, and several images are fetched at a time.
+internal const val MAX_PAGE_BYTES = 24L * 1024 * 1024
+internal const val MAX_COVER_BYTES = 8L * 1024 * 1024
+
+internal fun ResponseBody.limitedBytes(limit: Long): ByteArray {
+    if (contentLength() > limit) imageTooLarge()
+    val source = source()
+    val bytes = try {
+        val out = Buffer()
+        while (source.read(out, 64 * 1024) != -1L) if (out.size > limit) imageTooLarge()
+        out.readByteArray()
+    } catch (e: OutOfMemoryError) {
+        imageTooLarge(e)
+    }
+    if (bytes.isEmpty()) fail(EngineError.ExtensionFailed("The source returned an empty image."))
+    return bytes
+}
+
+private fun imageTooLarge(cause: Throwable? = null): Nothing =
+    fail(EngineError.ExtensionFailed("The image is too large."), cause)
