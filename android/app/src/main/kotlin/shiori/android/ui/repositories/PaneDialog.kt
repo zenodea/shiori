@@ -2,6 +2,7 @@ package shiori.android.ui.repositories
 
 import android.view.View
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -76,8 +78,9 @@ fun PaneDialog(
                         .widthIn(max = 480.dp)
                         .fillMaxWidth()
                         .surface(Radius.pane)
-                        // The surface takes touches, so only those outside dismiss.
-                        .clickable(remember { MutableInteractionSource() }, indication = null, enabled = false) {}
+                        // The surface takes touches, so only those outside dismiss. Not clickable: that would make one
+                        // text of all of it for a screen reader.
+                        .pointerInput(Unit) { detectTapGestures {} }
                         .semantics { paneTitle = title }
                         .verticalScroll(rememberScrollState())
                         .padding(24.dp),

@@ -72,7 +72,7 @@ class RepositoriesTest : ScreenTestBase() {
         compose.onNodeWithTag("extensions").performScrollToKey("demo.reef")
         compose.onNodeWithContentDescription("Install Reef Reader").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Reef Reader was refused").assertIsDisplayed()
+        compose.onNodeWithText("This extension was refused").assertIsDisplayed()
         compose.onNodeWithText("a1a1 ".repeat(16).trim()).assertExists()
         compose.onNodeWithText("Trust and continue").assertDoesNotExist()
         screenshot("repositories-refused")
