@@ -3,6 +3,7 @@ package shiori.sourceapi
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -47,7 +48,6 @@ class ChallengeActivity : Activity() {
         oldClearance = clearance()
 
         val title = TextView(this).apply {
-            text = getString(R.string.challenge_title, url.host)
             textSize = 16f
             setPadding(dp(16), dp(8), dp(8), dp(8))
         }
@@ -62,7 +62,7 @@ class ChallengeActivity : Activity() {
             addView(close, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         val view = try {
-            createWebView()
+            createWebView { host -> title.text = getString(R.string.challenge_title, host) }
         } catch (_: Exception) { // No WebView on this device, or it is being updated.
             finish()
             return
@@ -86,11 +86,16 @@ class ChallengeActivity : Activity() {
         view.loadUrl(url.toString())
     }
 
-    private fun createWebView() = WebView(this).apply {
+    /** [showHost] gets the host of every page that opens: a page may lead to any other site. */
+    private fun createWebView(showHost: (String) -> Unit) = WebView(this).apply {
+        showHost(this@ChallengeActivity.url.host)
         setDefaultSettings()
         settings.setSupportMultipleWindows(false)
         intent.getStringExtra(EXTRA_USER_AGENT)?.let { setUserAgent(it) }
         webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, pageUrl: String, favicon: Bitmap?) =
+                showHost(pageUrl.toHttpUrlOrNull()?.host ?: pageUrl.substringBefore(':'))
+
             override fun onPageFinished(view: WebView, pageUrl: String) = finishIfCleared()
 
             // The challenge page only needs web addresses; never hand anything else to other apps.
