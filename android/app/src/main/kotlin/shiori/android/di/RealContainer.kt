@@ -1,5 +1,7 @@
 package shiori.android.di
 
+import shiori.android.covers.CoverDisk
+import java.io.File
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
@@ -31,7 +33,7 @@ class RealContainer(
         scope,
     )
     override val downloads = createDownloads(context, sources, settings, scope, network)
-    override val covers = AppCoverLoader(sources::fetchCover)
+    override val covers = AppCoverLoader(CoverDisk(File(context.cacheDir, "covers")), sources::fetchCover)
     override val catalog = MangaCatalog(sources, downloads)
     override val networkReturns = network.returns().stateIn(scope, SharingStarted.Eagerly, 0)
 }

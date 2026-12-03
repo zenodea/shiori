@@ -63,6 +63,9 @@ interface ReaderContent {
         return if (index < 0) null else list.getOrNull(index + if (forward) 1 else -1)?.id
     }
 
+    /** The reader shows this chapter now. [loadPages] is also called ahead of that. */
+    fun opened(chapterId: String) {}
+
     /** The pages of a chapter in reading order. Throws when they cannot be loaded. */
     suspend fun loadPages(chapterId: String): List<ReaderPage>
 
@@ -88,6 +91,8 @@ data class ReaderSettings(
     val twoPagesWhenWide: Boolean = true,
     val volumeKeys: Boolean = true,
     val keepScreenOn: Boolean = true,
+    /** Cuts the empty borders off pages. */
+    val trimMargins: Boolean = false,
     /** What the mark of a saved chapter means, for TalkBack. */
     val savedLabel: String = "On this phone",
 )

@@ -1,5 +1,18 @@
 package shiori.android.reader
 
+import shiori.android.design.theme.ShioriType
+import shiori.android.design.motion.Motion
+import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -76,6 +89,7 @@ fun Reader(
     val animations = rememberCoroutineScope()
     reader.chapters = chapters
     reader.rightToLeft = settings.rightToLeft
+    reader.trimMargins = settings.trimMargins
     reader.reducedMotion = LocalReducedMotion.current
     val layout = LocalWindowLayout.current
     val density = LocalDensity.current
@@ -85,6 +99,7 @@ fun Reader(
         onDispose(reader::leave)
     }
     LaunchedEffect(reader, reader.loadKey) { reader.loadPages() }
+    LaunchedEffect(reader, chapters) { reader.prepareAhead() }
     LaunchedEffect(reader, returns) { reader.networkReturned(returns) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(reader, lifecycle) {
@@ -157,6 +172,7 @@ fun Reader(
                 } else {
                     MissingChapter(reader, content, error)
                 }
+                ChapterNotice(reader, hidden = controlsVisible || listOpen, Modifier.align(Alignment.BottomCenter))
                 Controls(reader, controlsVisible, onBack, { listOpen = true }, onOpenSettings)
             }
             ChapterPanel(
@@ -175,6 +191,34 @@ fun Reader(
                 onHelp = { action?.let { reader.help(it, content::retryChapters) } ?: content.retryChapters() },
             )
         }
+    }
+}
+
+/** Says for a moment which chapter began when one ran into the next. */
+@Composable
+private fun ChapterNotice(reader: ReaderState, hidden: Boolean, modifier: Modifier) {
+    val chapter = reader.chapter
+    var last by remember(reader) { mutableStateOf(chapter?.id) }
+    var shown by remember(reader) { mutableStateOf<String?>(null) }
+    LaunchedEffect(chapter?.id) {
+        val id = chapter?.id ?: return@LaunchedEffect
+        val changed = last != null && last != id
+        last = id
+        if (!changed) return@LaunchedEffect
+        shown = chapter.heading()
+        delay(2_000)
+        shown = null
+    }
+    var text by remember { mutableStateOf("") }
+    shown?.let { text = it }
+    AnimatedVisibility(shown != null && !hidden, modifier, enter = fadeIn(Motion.spec(Motion.FADE_MS)), exit = fadeOut(Motion.spec(Motion.FADE_MS))) {
+        Text(
+            text,
+            Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(24.dp).background(Shiori.colors.surface, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 9.dp),
+            color = Shiori.colors.text,
+            style = ShioriType.label,
+            maxLines = 1,
+        )
     }
 }
 

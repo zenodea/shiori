@@ -25,7 +25,7 @@ class FakeContainer(
     override val sources: SourcesFacade = FakeSources(),
     override val downloads: DownloadsFacade = FakeDownloads.demo(),
     override val settings: SettingsStore = FakeSettings(),
-    override val covers: CoverLoader = AppCoverLoader(sources::fetchCover),
+    override val covers: CoverLoader = AppCoverLoader(fetch = sources::fetchCover),
 ) : AppContainer {
     override val catalog = MangaCatalog(sources, downloads)
     override val networkReturns = MutableStateFlow(0)

@@ -57,7 +57,8 @@ class BrowseTest : ScreenTestBase() {
     @Test fun `shows results with counts and the saved marker`() {
         start()
         compose.onNodeWithText("Harbor of Paper Lanterns").assertIsDisplayed()
-        compose.onNodeWithText("42 chapters", useUnmergedTree = true).assertExists()
+        // Counts wait for the covers.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("42 chapters", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("30 on this phone", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
         assertTrue(navigator.current is Route.Manga)
@@ -163,7 +164,7 @@ class BrowseTest : ScreenTestBase() {
             emptyList()
         }
         start()
-        assertEquals(2, running)
+        compose.waitUntil(5_000) { running == 2 }
         gate.complete(Unit)
         compose.waitForIdle()
         assertEquals(2, most)

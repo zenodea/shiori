@@ -42,7 +42,7 @@ data class BrowseState(
     val moreError: Throwable? = null,
 )
 
-class BrowseViewModel(private val sources: SourcesFacade) : ViewModel() {
+class BrowseViewModel(private val sources: SourcesFacade, private val awaitCovers: suspend () -> Unit = {}) : ViewModel() {
     private val mutableState = MutableStateFlow(BrowseState())
     val state: StateFlow<BrowseState> = mutableState.asStateFlow()
 
@@ -123,6 +123,9 @@ class BrowseViewModel(private val sources: SourcesFacade) : ViewModel() {
     suspend fun loadCount(manga: Manga) {
         if (manga.id in counts || countsPaused) return
         countPermits.withPermit {
+            // A count costs several requests of the few a source allows, so the covers on screen come first.
+            delay(COUNT_DELAY_MS)
+            awaitCovers()
             if (manga.id in counts || countsPaused) return
             try {
                 counts[manga.id] = sources.chapters(manga.id).size
@@ -165,5 +168,6 @@ class BrowseViewModel(private val sources: SourcesFacade) : ViewModel() {
         const val LAST_BREAK_MS = 120_000L
         const val RATE_LIMIT_MS = 30_000L
         const val SEARCH_DEBOUNCE_MS = 250L
+        const val COUNT_DELAY_MS = 300L
     }
 }

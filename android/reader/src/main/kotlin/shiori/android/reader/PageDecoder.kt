@@ -1,5 +1,7 @@
 package shiori.android.reader
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
@@ -15,7 +17,8 @@ import java.nio.ByteBuffer
 /** The bytes are not an image that can be shown. */
 internal class DamagedImageException : IOException()
 
-internal class DecodedPage(val size: IntSize, val bitmap: Bitmap)
+/** [size] is what is shown: the whole image, or what is left of it at [offset] without its margins. */
+internal class DecodedPage(val size: IntSize, val bitmap: Bitmap, val offset: IntOffset = IntOffset.Zero, val whole: IntSize = size)
 
 /** Decodes pages no larger than they are shown. Slow: never call it on the main thread. */
 internal object PageDecoder {
@@ -23,18 +26,20 @@ internal object PageDecoder {
     private const val MAX_WHOLE_PIXELS = 16_000_000L
 
     /** [box] gives the space for an image of that size. */
-    fun decode(bytes: ByteArray, box: (IntSize) -> IntSize): DecodedPage = try {
-        attempt(bytes, box)
+    fun decode(bytes: ByteArray, box: (IntSize) -> IntSize, trim: Boolean = false): DecodedPage = try {
+        attempt(bytes, trim, box)
     } catch (_: OutOfMemoryError) {
         try {
-            attempt(bytes) { size -> box(size).let { IntSize(it.width / 2, it.height / 2) } }
+            attempt(bytes, trim) { size -> box(size).let { IntSize(it.width / 2, it.height / 2) } }
         } catch (_: OutOfMemoryError) {
             throw DamagedImageException()
         }
     }
 
-    private fun attempt(bytes: ByteArray, box: (IntSize) -> IntSize): DecodedPage = try {
-        UntrustedImage.decoding(bounds(bytes)) { withImageDecoder(bytes) { size -> target(size, box(size)) } }
+    private fun attempt(bytes: ByteArray, trim: Boolean, box: (IntSize) -> IntSize): DecodedPage = try {
+        UntrustedImage.decoding(bounds(bytes)) {
+            withImageDecoder(bytes, if (trim) margins(bytes) else null) { size -> target(size, box(size)) }
+        }
     } catch (_: Exception) {
         throw DamagedImageException()
     }
@@ -47,15 +52,34 @@ internal object PageDecoder {
         return if (fitted.width >= image.width || fitted.height >= image.height) image else fitted
     }
 
-    private fun withImageDecoder(bytes: ByteArray, target: (IntSize) -> IntSize): DecodedPage {
-        var full = IntSize.Zero
+    private fun margins(bytes: ByteArray): Margins? {
+        val small = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / 480).coerceAtLeast(1))
+        }
+        return findMargins(small).also { small.recycle() }
+    }
+
+    private fun withImageDecoder(bytes: ByteArray, margins: Margins?, target: (IntSize) -> IntSize): DecodedPage {
+        var whole = IntSize.Zero
+        var shown = IntRect.Zero
         // Throws when the file ends too early.
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-            full = IntSize(info.size.width, info.size.height)
-            val size = target(full)
-            if (size != full) decoder.setTargetSize(size.width, size.height)
+            whole = IntSize(info.size.width, info.size.height)
+            shown = margins?.of(whole) ?: IntRect(IntOffset.Zero, whole)
+            val size = target(shown.size)
+            val scale = size.width / shown.width.toFloat()
+            val scaled = if (size == shown.size) whole else IntSize((whole.width * scale).roundToInt().coerceAtLeast(1), (whole.height * scale).roundToInt().coerceAtLeast(1))
+            if (scaled != whole) decoder.setTargetSize(scaled.width, scaled.height)
+            if (shown.size != whole) {
+                val x = scaled.width / whole.width.toFloat()
+                val y = scaled.height / whole.height.toFloat()
+                val left = (shown.left * x).roundToInt().coerceIn(0, scaled.width - 1)
+                val top = (shown.top * y).roundToInt().coerceIn(0, scaled.height - 1)
+                decoder.crop = Rect(left, top, (shown.right * x).roundToInt().coerceIn(left + 1, scaled.width), (shown.bottom * y).roundToInt().coerceIn(top + 1, scaled.height))
+            }
         }
-        return DecodedPage(full, bitmap)
+        return DecodedPage(shown.size, bitmap, shown.topLeft, whole)
     }
 
     /** One part of the image, [sample] times smaller; null when there is nothing better to show. */

@@ -90,6 +90,8 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
                 Divider()
                 SwitchRow("Two pages when unfolded or sideways", settings.twoPagesWhenWide, { on -> change { it.copy(twoPagesWhenWide = on) } })
                 Divider()
+                SwitchRow("Trim page margins", settings.trimMargins, { on -> change { it.copy(trimMargins = on) } })
+                Divider()
                 SwitchRow("Volume keys turn pages", settings.volumeKeysTurnPages, { on -> change { it.copy(volumeKeysTurnPages = on) } })
                 Divider()
                 SwitchRow("Keep screen on", settings.keepScreenOn, { on -> change { it.copy(keepScreenOn = on) } })

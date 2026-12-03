@@ -43,6 +43,9 @@ interface CoverLoader {
     fun cached(source: CoverSource): ImageBitmap?
 
     suspend fun load(source: CoverSource, widthPx: Int): ImageBitmap?
+
+    /** Returns when no cover is being fetched: sources allow few requests, and covers come first. */
+    suspend fun awaitIdle() {}
 }
 
 val LocalCoverLoader = staticCompositionLocalOf<CoverLoader> {

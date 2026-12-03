@@ -75,7 +75,7 @@ class CatalogReaderContentTest {
 
     private fun CatalogReaderContent.list(): List<ReaderChapter> = runBlocking { withTimeout(10_000) { chapters.filterNotNull().first() } }
 
-    private fun CatalogReaderContent.opens(id: String) = runBlocking { loadImage(loadPages(id).single()).size == 4 }
+    private fun CatalogReaderContent.opens(id: String) = runBlocking { opened(id); loadImage(loadPages(id).single()).size == 4 }
 
     @Test fun `saved chapters open whatever the source says`() {
         val downloads = onDisk(chapter(1), chapter(2))

@@ -25,6 +25,7 @@ data class ShioriSettings(
     val twoPagesWhenWide: Boolean = true,
     val volumeKeysTurnPages: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val trimMargins: Boolean = false,
     val downloadOnWifiOnly: Boolean = true,
 )
 
@@ -50,6 +51,7 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
             preferences[twoPages] = next.twoPagesWhenWide
             preferences[volumeKeys] = next.volumeKeysTurnPages
             preferences[keepScreenOn] = next.keepScreenOn
+            preferences[trimMargins] = next.trimMargins
             preferences[wifiOnly] = next.downloadOnWifiOnly
         }
     }
@@ -62,6 +64,7 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
             twoPagesWhenWide = this[twoPages] ?: defaults.twoPagesWhenWide,
             volumeKeysTurnPages = this[volumeKeys] ?: defaults.volumeKeysTurnPages,
             keepScreenOn = this[keepScreenOn] ?: defaults.keepScreenOn,
+            trimMargins = this[trimMargins] ?: defaults.trimMargins,
             downloadOnWifiOnly = this[wifiOnly] ?: defaults.downloadOnWifiOnly,
         )
     }
@@ -72,6 +75,7 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
         val twoPages = booleanPreferencesKey("two_pages_when_wide")
         val volumeKeys = booleanPreferencesKey("volume_keys_turn_pages")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
+        val trimMargins = booleanPreferencesKey("trim_margins")
         val wifiOnly = booleanPreferencesKey("download_on_wifi_only")
     }
 }

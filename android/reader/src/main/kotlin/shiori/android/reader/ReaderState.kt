@@ -27,9 +27,15 @@ internal sealed interface ChapterLoad {
     data class Ready(val images: PageImages, val count: Int) : ChapterLoad
 }
 
+/** A chapter beside the open one, ready to slide in. */
+internal class Neighbour(val id: String, val images: PageImages, val count: Int)
+
 /** How far a drag past the first or last page moves it. */
 private const val RUBBER_BAND = 0.25f
 private const val LAST_PAGE = Int.MAX_VALUE
+
+/** This many pages before the end the next chapter is prepared. */
+private const val AHEAD_FROM = 4
 
 /**
  * What the reader shows and how it moves. Pages count from 0. Before the first page there is a
@@ -58,6 +64,7 @@ internal class ReaderState(
         }
     var rightToLeft by mutableStateOf(true)
     var reducedMotion = false
+    var trimMargins by mutableStateOf(false)
     var chapters by mutableStateOf<List<ReaderChapter>?>(null)
 
     /** Null for the first chapter. */
@@ -139,7 +146,9 @@ internal class ReaderState(
     fun turn(forward: Boolean, velocity: Float = 0f) {
         if (load !is ChapterLoad.Ready) return settle(velocity)
         val target = sheetBeside(forward)
-        if (target != null) {
+        if (target != null && peek(target) != null && adopt(forward)) {
+            // The next chapter was ready: it slides in like any page.
+        } else if (target != null) {
             page = target.first
             pinned = target.first
         } else if (!openNeighbour(forward)) {
@@ -163,6 +172,7 @@ internal class ReaderState(
 
     private fun openNeighbour(forward: Boolean): Boolean {
         val target = neighbour(forward) ?: return false
+        if (adopt(forward)) return true
         open(target.id, if (forward) 0 else LAST_PAGE)
         return true
     }
@@ -185,6 +195,7 @@ internal class ReaderState(
         stopSettling()
         offset = 0f
         drop()
+        dropNeighbours()
         zooms.clear()
         wantedChapter = id
         page = startPage
@@ -265,6 +276,7 @@ internal class ReaderState(
         drop()
         loading = scope.launch {
             try {
+                content.opened(id)
                 val pages = content.loadPages(id)
                 load = ChapterLoad.Ready(PageImages(pages, content, scope), pages.size)
                 page = page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
@@ -288,6 +300,8 @@ internal class ReaderState(
         if (times == returns) return
         returns = times
         if (content.chaptersError.value != null) content.retryChapters()
+        aheadTried = null
+        ahead?.images?.networkReturned()
         when (val load = load) {
             is ChapterLoad.Ready -> load.images.networkReturned()
             else -> retry()
@@ -303,18 +317,117 @@ internal class ReaderState(
     }
 
     /** Asks for the current sheet, the next two and the one before. Call again when [loadWindow] changes. */
-    fun showWindow(window: LoadWindow) = window.images?.show(window.current, window.wanted, window.keep, window.frame::box)
+    fun showWindow(window: LoadWindow) {
+        window.images?.trim = window.trim
+        window.images?.show(window.current, window.wanted, window.keep, window.frame::box)
+        showNeighbours()
+        prepareAhead()
+    }
 
-    data class LoadWindow(val images: PageImages?, val current: IntRange, val wanted: List<Int>, val keep: IntRange, val frame: ReaderFrame)
+    data class LoadWindow(val images: PageImages?, val current: IntRange, val wanted: List<Int>, val keep: IntRange, val frame: ReaderFrame, val trim: Boolean)
+
+    // The chapters beside this one
+
+    /** The next chapter, once the end is near, and the one that was just left. */
+    private var ahead by mutableStateOf<Neighbour?>(null)
+    private var behind by mutableStateOf<Neighbour?>(null)
+    private var aheadJob: Job? = null
+    private var aheadTried: String? = null
+
+    /** The neighbouring chapter's pages where they belong, so a chapter turns like a page. */
+    fun peek(sheet: IntRange): Pair<Neighbour, IntRange>? = when {
+        count == 0 -> null
+        sheet.first < 0 -> behind?.takeIf { it.id == neighbour(forward = false)?.id }?.let { it to lastSheet(it) }
+        sheet.first >= count -> ahead?.takeIf { it.id == neighbour(forward = true)?.id }?.let { it to 0..0 }
+        else -> null
+    }
+
+    private fun lastSheet(chapter: Neighbour) = sheets(chapter.count, frame.isSpread, -1) { chapter.images.sizeOf(it)?.isLandscape == true }.last()
+
+    /** Loads the next chapter's first pages when the end of this one is near. */
+    fun prepareAhead() {
+        if (load !is ChapterLoad.Ready || count == 0 || visiblePages.last < count - AHEAD_FROM) return
+        val next = neighbour(forward = true) ?: return
+        if (ahead?.id == next.id || aheadTried == next.id) return
+        aheadTried = next.id
+        aheadJob?.cancel()
+        ahead?.images?.close()
+        ahead = null
+        aheadJob = scope.launch {
+            try {
+                val pages = content.loadPages(next.id)
+                if (pages.isNotEmpty()) ahead = Neighbour(next.id, PageImages(pages, content, scope), pages.size)
+                showNeighbours()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The sheet at the end offers the chapter, and says what is wrong when it is opened.
+            }
+        }
+    }
+
+    private fun showNeighbours() {
+        ahead?.let {
+            it.images.trim = trimMargins
+            it.images.show(0..0, (0..2).filter { page -> page < it.count }, 0..2, frame::box)
+        }
+        behind?.let {
+            val last = lastSheet(it)
+            it.images.trim = trimMargins
+            it.images.show(last, last.toList(), last, frame::box)
+        }
+    }
+
+    /** Makes the prepared chapter the open one, and keeps this one beside it. */
+    private fun adopt(forward: Boolean): Boolean {
+        val next = (if (forward) ahead else behind)?.takeIf { it.id == neighbour(forward)?.id } ?: return false
+        val left = (load as? ChapterLoad.Ready)?.let { Neighbour(chapter?.id ?: return false, it.images, it.count) } ?: return false
+        loading?.cancel()
+        aheadJob?.cancel()
+        val start = if (forward) 0 else lastSheet(next).first
+        if (forward) {
+            behind?.images?.close()
+            behind = left
+            ahead = null
+            aheadTried = null
+        } else {
+            ahead?.images?.close()
+            ahead = left
+            behind = null
+            aheadTried = left.id
+        }
+        zooms.clear()
+        wantedChapter = next.id
+        attempt++
+        loadedKey = loadKey
+        load = ChapterLoad.Ready(next.images, next.count)
+        page = start
+        pinned = start
+        content.opened(next.id)
+        return true
+    }
+
+    private fun dropNeighbours() {
+        aheadJob?.cancel()
+        ahead?.images?.close()
+        behind?.images?.close()
+        ahead = null
+        behind = null
+        aheadTried = null
+    }
 
     val loadWindow: LoadWindow by derivedStateOf {
         val around = if (count == 0) emptyList() else listOf(0, 1, 2, -1).mapNotNull { sheets.getOrNull(index + it) }
         val near = if (count == 0) sheets else (-2..2).mapNotNull { sheets.getOrNull(index + it) }
-        LoadWindow(images, visiblePages, around.flatten().filter { it in 0 until count }, near.minOf { it.first }..near.maxOf { it.last }, frame)
+        LoadWindow(images, visiblePages, around.flatten().filter { it in 0 until count }, near.minOf { it.first }..near.maxOf { it.last }, frame, trimMargins)
     }
 
     /** Asked by the system to give back memory. Neighbours load again with the next page turn. */
-    fun trimMemory() = images?.trim(visiblePages)
+    fun trimMemory() {
+        behind?.images?.close()
+        behind = null
+        images?.trim(visiblePages)
+    }
 
     /** The reader comes (back) on screen: pages that failed get another try. */
     fun showAgain() = images?.forgetCurrent()
@@ -327,6 +440,7 @@ internal class ReaderState(
 
     fun close() {
         drop()
+        dropNeighbours()
         scope.cancel()
     }
 }

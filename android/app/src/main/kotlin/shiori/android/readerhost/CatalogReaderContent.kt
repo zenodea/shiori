@@ -119,9 +119,12 @@ internal class CatalogReaderContent(
 
     override fun neighbour(chapterId: String, forward: Boolean): String? = ordered.value?.neighbour(chapterId, forward)?.id
 
+    override fun opened(chapterId: String) {
+        _opened.value = chapterId
+    }
+
     override suspend fun loadPages(chapterId: String): List<ReaderPage> {
         val chapter = checkNotNull(ordered.value?.firstOrNull { it.id == chapterId }) { "Unknown chapter" }
-        _opened.value = chapterId
         return catalog.pages(manga, chapter).sortedBy { it.index }.map { ReaderPage(it.imageUrl) }
     }
 

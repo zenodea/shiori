@@ -1,5 +1,6 @@
 package shiori.android.reader
 
+import androidx.compose.ui.unit.IntOffset
 import android.os.Process
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
@@ -21,7 +22,7 @@ import java.util.concurrent.Executors
 internal sealed interface PageImage {
     data object Loading : PageImage
     data class Failed(val message: String, val action: ReaderAction? = null, val damaged: Boolean = false) : PageImage
-    class Ready(val size: IntSize, val bitmap: ImageBitmap, val box: IntSize) : PageImage
+    class Ready(val size: IntSize, val bitmap: ImageBitmap, val box: IntSize, val trimmed: Boolean = false) : PageImage
 }
 
 private const val MAX_ENCODED_BYTES = 32_000_000
@@ -41,6 +42,11 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
     private val jobs = HashMap<Int, Job>()
     private val encoded = LinkedHashMap<Int, ByteArray>(16, 0.75f, true)
     private var box: (IntSize) -> IntSize = { it }
+    /** Where the shown part of an image is in the whole one, and how large that is. */
+    private val origins = HashMap<Int, Pair<IntOffset, IntSize>>()
+
+    /** Set before [show]. */
+    var trim = false
     private var current = IntRange.EMPTY
     private var wanted = emptyList<Int>()
     private val followUps = HashMap<Int, Int>()
@@ -63,7 +69,7 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
         wanted.filter { it in pages.indices }.forEach { index ->
             val image = images[index]
             val done = when (image) {
-                is PageImage.Ready -> image.box == box(image.size)
+                is PageImage.Ready -> image.box == box(image.size) && image.trimmed == trim
                 is PageImage.Failed -> image.damaged || index !in current || index in before
                 else -> false
             }
@@ -110,7 +116,8 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
     /** A sharper version of one part of a page, for zooming. */
     suspend fun detail(index: Int, size: IntSize, part: IntRect, sample: Int): ImageBitmap? = try {
         val bytes = bytes(index)
-        decoding { PageDecoder.region(bytes, size, part, sample) }?.asImageBitmap()
+        val origin = origins[index]
+        decoding { PageDecoder.region(bytes, origin?.second ?: size, part.translate(origin?.first ?: IntOffset.Zero), sample) }?.asImageBitmap()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
@@ -130,11 +137,13 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
                 val loaded = index !in encoded
                 val bytes = bytes(index)
                 val wanted = box
-                val page = decoding { PageDecoder.decode(bytes, wanted) }
+                val trimmed = trim
+                val page = decoding { PageDecoder.decode(bytes, wanted, trimmed) }
+                origins[index] = page.offset to page.whole
                 knownSizes[index] = page.size
-                images[index] = PageImage.Ready(page.size, page.bitmap.asImageBitmap(), wanted(page.size))
+                images[index] = PageImage.Ready(page.size, page.bitmap.asImageBitmap(), wanted(page.size), trimmed)
                 // The window may have changed meanwhile.
-                if (box(page.size) != wanted(page.size)) load(index)
+                if (box(page.size) != wanted(page.size) || trim != trimmed) load(index)
                 followUps.remove(index)
                 if (loaded) followUp()
             } catch (cancelled: CancellationException) {

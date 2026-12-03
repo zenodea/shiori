@@ -185,6 +185,7 @@ private fun SheetContent(reader: ReaderState, sheet: IntRange, current: Boolean,
                     onAction = if (next != null) reader::openNext else reader::retry,
                 )
             }
+            !current && reader.peek(sheet) != null -> reader.peek(sheet)?.let { (chapter, pages) -> PeekPages(reader, chapter.images, pages) }
             sheet.first < 0 -> Message(reader) { ChapterEnd("Previous chapter", reader.neighbour(forward = false), reader::openPrevious, onBack) }
             sheet.first >= load.count -> Message(reader) { ChapterEnd("Next chapter", reader.neighbour(forward = true), reader::openNext, onBack) }
             else -> Pages(reader, load.images, sheet, current, change)
@@ -280,6 +281,18 @@ private fun Pages(reader: ReaderState, images: PageImages, sheet: IntRange, curr
                 },
             )
         }
+    }
+}
+
+/** Pages of the neighbouring chapter, while they slide past. */
+@Composable
+private fun PeekPages(reader: ReaderState, images: PageImages, sheet: IntRange) {
+    val zoom = remember { Zoom() }
+    val view = reader.frame.size
+    val placed = reader.frame.place(sheet, reader.rightToLeft) { images.sizeOf(it) }
+    zoom.measure(view.toSize(), placed.map { it.rect.toRect() }.reduce { a, b -> a.union(b) })
+    Box(Modifier.fillMaxSize()) {
+        placed.forEach { page -> key(page.index) { Page(reader, images, page, zoom, view, current = false, change = null) } }
     }
 }
 

@@ -52,5 +52,6 @@ private fun ShioriSettings.forReader(savedLabel: String) = ReaderSettings(
     twoPagesWhenWide = twoPagesWhenWide,
     volumeKeys = volumeKeysTurnPages,
     keepScreenOn = keepScreenOn,
+    trimMargins = trimMargins,
     savedLabel = savedLabel,
 )

@@ -145,7 +145,7 @@ private fun NoSourcesYet(container: AppContainer, navigator: Navigator) {
 
 @Composable
 private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups: List<SourceGroup>) {
-    val model = viewModel { BrowseViewModel(container.sources) }
+    val model = viewModel { BrowseViewModel(container.sources, container.covers::awaitIdle) }
     val state by model.state.collectAsStateWithLifecycle()
     val library by container.downloads.library.collectAsStateWithLifecycle()
     val saved = remember(library) { library.manga.associateBy { it.manga.identity() } }
@@ -156,10 +156,12 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
     var query by rememberSaveable { mutableStateOf("") }
     val search = rememberTextFieldState()
 
+    val everywhere = groupKey == ALL_SOURCES && groups.size > 1
+    val allSources = viewModel { AllSourcesModel(container.sources) }
     val group = groups.firstOrNull { it.key == groupKey } ?: groups.first()
     val source = group.source(language)
     val request = BrowseRequest(source.id, if (source.supportsLatest) listing else Listing.POPULAR, query)
-    LaunchedEffect(model, request) { model.show(request) }
+    LaunchedEffect(model, request, everywhere) { if (!everywhere) model.show(request) }
     LaunchedEffect(search) { snapshotFlow { search.text.isEmpty() }.collect { if (it) query = "" } }
 
     // Everything the layouts below share lives here, so folding from one to the other loses nothing.
@@ -179,15 +181,18 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
     val scrollsAway = layout.isShort || LocalDensity.current.fontScale > 1.3f
 
     val field = @Composable { modifier: Modifier ->
-        SearchField(search, "Search manga", modifier, busy = state.loading && state.items.isNotEmpty()) {
+        SearchField(search, if (everywhere) "Search all sources" else "Search manga", modifier, busy = !everywhere && state.loading && state.items.isNotEmpty()) {
             query = search.text.toString().trim()
         }
     }
     val chips = @Composable { modifier: Modifier, edge: Dp ->
-        SourceChips(groups, group, { groupKey = it.key }, { navigator.open(Route.Repositories) }, modifier, chipScroll, edge)
+        SourceChips(
+            groups, group.takeUnless { everywhere }, { groupKey = it.key }, { navigator.open(Route.Repositories) }, modifier, chipScroll, edge,
+            onAll = { groupKey = ALL_SOURCES }.takeIf { groups.size > 1 },
+        )
     }
-    val showsOrder = query.isEmpty() && source.supportsLatest
-    val showsLanguage = group.sources.size > 1
+    val showsOrder = !everywhere && query.isEmpty() && source.supportsLatest
+    val showsLanguage = !everywhere && group.sources.size > 1
     val order = @Composable { modifier: Modifier ->
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             when {
@@ -203,7 +208,7 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
             if (showsLanguage) LanguageChoice(group, source.lang, languageMenu, { language = it })
         }
     }
-    val hasOrderRow = showsOrder || showsLanguage || query.isNotEmpty()
+    val hasOrderRow = showsOrder || showsLanguage || query.isNotEmpty() && !everywhere
 
     val controls = @Composable {
         Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -240,7 +245,12 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
     }
 
     val results = @Composable { header: (@Composable () -> Unit)? ->
-        Results(
+        if (everywhere) AllSources(
+            query, groups, language, allSources, header,
+            edge = PaddingValues(start = if (columns) 4.dp else 16.dp, end = if (columns) 20.dp else 16.dp),
+            onOpen = { navigator.open(Route.Manga(it.toRef())) },
+            onPick = { groupKey = it.key },
+        ) else Results(
             state = state,
             sourceName = group.name,
             columns = columns && (separating == null || separating.isVertical),
@@ -393,5 +403,8 @@ private fun MoreRow(error: Throwable?, onRetry: () -> Unit) {
         }
     }
 }
+
+/** In place of a group's key: one search through all of them. */
+private const val ALL_SOURCES = "all"
 
 private fun Manga.identity(): Any = Triple(sourceId, id, url)

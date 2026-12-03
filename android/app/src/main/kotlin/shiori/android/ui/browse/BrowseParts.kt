@@ -72,6 +72,8 @@ internal fun SourceChips(
     modifier: Modifier = Modifier,
     scroll: ScrollState,
     edge: Dp = 0.dp,
+    /** Null when there is only one source. */
+    onAll: (() -> Unit)? = null,
 ) {
     val colors = Shiori.colors
     Row(
@@ -82,6 +84,21 @@ internal fun SourceChips(
             Modifier.selectableGroup().semantics { contentDescription = "Sources" },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (onAll != null) {
+                val on = selected == null
+                Row(
+                    Modifier
+                        .surface(Radius.row, if (on) colors.accent else colors.surface, if (on) colors.accent else colors.surfaceBorder, elevation = 2.dp)
+                        .selectable(on, role = Role.Tab, onClick = onAll)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(ShioriIcons.Search, null, Modifier.size(18.dp), tint = if (on) colors.onAccent else colors.textMuted)
+                    Text("All", color = if (on) colors.onAccent else colors.text, style = ShioriType.control, maxLines = 1)
+                }
+            }
             groups.forEach { group ->
                 val on = group.key == selected?.key
                 Row(

@@ -310,13 +310,15 @@ class ReaderTest {
     @Test fun `the end leads to the next chapter and back to the last page`() {
         show()
         awaitPage("Page 1 of 5")
-        repeat(5) { pages().performCustomAccessibilityActionWithLabel("Next page") }
-        awaitPage("End of the chapter")
-        compose.onNode(hasText("Next chapter") and hasClickAction()).performClick()
+        repeat(4) { pages().performCustomAccessibilityActionWithLabel("Next page") }
+        awaitPage("Page 5 of 5")
+        awaitLoaded()
+        // The next chapter follows like a page.
+        pages().performCustomAccessibilityActionWithLabel("Next page")
         awaitPage("Page 1 of 5")
         showControls()
         compose.onNodeWithContentDescription("Chapter 002 The Ferryman’s Debt").assertExists()
-        repeat(2) { pages().performCustomAccessibilityActionWithLabel("Previous page") }
+        pages().performCustomAccessibilityActionWithLabel("Previous page")
         awaitPage("Page 5 of 5")
         showControls()
         compose.onNodeWithContentDescription("Chapter 001 Lanterns Out").assertExists()
@@ -399,7 +401,8 @@ class ReaderTest {
         awaitPage("Page 3 of 5")
         awaitLoaded()
         compose.onNodeWithText("Page 3 didn’t load").assertDoesNotExist()
-        assertEquals(1, content.chapterLoads)
+        // This chapter, and the next one ahead of time.
+        assertEquals(2, content.chapterLoads)
         assertEquals(asked, content.asked.toList())
         // Still zoomed: only moves the page.
         pages().performTouchInput { swipeRight(startX = 200f, endX = 300f, durationMillis = 400) }
@@ -625,18 +628,18 @@ class ReaderTest {
     }
 
     @Test fun `a chapter that cannot be loaded keeps the chapter list in reach`() {
-        val content = FakeReaderContent(listOf(2, 2))
+        val content = FakeReaderContent(listOf(8, 2))
         show(content, chapter = "c1")
-        awaitPage("Page 1 of 2")
+        awaitPage("Page 1 of 8")
         content.offline = true
         // Turning hides the controls.
-        repeat(3) { pages().performCustomAccessibilityActionWithLabel("Next page") }
+        repeat(9) { pages().performCustomAccessibilityActionWithLabel("Next page") }
         compose.waitUntilAtLeastOneExists(hasText("Couldn’t open this chapter"), 5_000)
         compose.onNode(hasContentDescription("Chapter 002 The Ferryman’s Debt") and SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions)).performClick()
         content.offline = false
         compose.waitUntilAtLeastOneExists(hasText("Lanterns Out"), 5_000)
         compose.onNodeWithText("Lanterns Out").performClick()
-        awaitPage("Page 1 of 2")
+        awaitPage("Page 1 of 8")
     }
 
     @Test fun `when only saved chapters are known the wanted one is not swapped for another`() {
