@@ -99,13 +99,15 @@ start() {
     nohup "$sdk/emulator/emulator" -avd "$name" -port "$p" -no-window -no-audio -no-boot-anim -no-snapshot \
       -gpu "${GPU:-$([ "$(uname -s)" = Darwin ] && echo host || echo swiftshader_indirect)}" >"${TMPDIR:-/tmp}/$name.log" 2>&1 &
   fi
-  for _ in $(seq 1 150); do
+  for _ in $(seq 1 "${BOOT_TRIES:-150}"); do
     if [ "$("$sdk/platform-tools/adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
       echo "$serial"; return
     fi
     sleep 2
   done
-  echo "$name did not boot; see ${TMPDIR:-/tmp}/$name.log" >&2; exit 1
+  echo "$name did not boot; see ${TMPDIR:-/tmp}/$name.log" >&2
+  tail -n 30 "${TMPDIR:-/tmp}/$name.log" >&2 || true
+  exit 1
 }
 
 # Apps read the fold from the image's own table (device state to posture: 1 none, 2 half, 3 flat),

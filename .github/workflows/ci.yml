@@ -103,7 +103,8 @@ jobs:
           API: ${{ matrix.api }}
         run: |
           ./gradlew --no-daemon :android:app:assembleDebug :android:app:assembleDebugAndroidTest
-          ANDROID_SERIAL="$(scripts/android-avds.sh start shiori-phone | tail -n 1)"
+          # Ten minutes: shared runners boot slowly.
+          ANDROID_SERIAL="$(BOOT_TRIES=300 scripts/android-avds.sh start shiori-phone | tail -n 1)"
           export ANDROID_SERIAL
           trap 'scripts/android-avds.sh stop all' EXIT
           ./gradlew --no-daemon :android:app:connectedDebugAndroidTest

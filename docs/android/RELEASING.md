@@ -14,6 +14,9 @@ keytool -list -v -keystore ~/shiori-release.p12 -alias shiori   # note the SHA-2
 
 PKCS12 has one password for the store and the key. `10000` days is 27 years.
 
+Done on 2026-12-03. The key is outside the repository, its password in the owner's Keychain. The certificate's SHA-256 (public):
+`81:14:D5:EA:61:4D:50:4D:05:37:79:C7:FF:97:43:AB:50:7A:69:61:65:2D:3A:04:0E:BB:42:2A:04:91:C8:D9`.
+
 **Back it up before the first release.** Android only updates an app with the same key: without it, everyone must
 uninstall, which deletes their downloads, and install again. Keep the file and the password in two places each (for
 example a password manager and an offline drive), not only on this Mac and not only in GitHub, whose secrets cannot be
