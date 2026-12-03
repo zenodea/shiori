@@ -104,7 +104,7 @@ fun BrowseScreen(container: AppContainer, navigator: Navigator) {
 
 @Composable
 private fun BrowseHeader(navigator: Navigator, padding: Dp = 0.dp) =
-    ScreenHeader("Browse", besideRail(padding), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+    ScreenHeader("Browse", Modifier.besideRail(padding), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
 
 @Composable
 private fun NoSourcesYet(container: AppContainer, navigator: Navigator) {
@@ -257,7 +257,8 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
             first = { Column(Modifier.verticalScroll(controlScroll)) { controls() } },
             second = { results(null) },
         )
-        scrollsAway -> results(controls)
+        // The header scrolls too, so the status bar needs its room all the time.
+        scrollsAway -> Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) { results(controls) }
         else -> Column(Modifier.fillMaxSize()) {
             controls()
             Box(Modifier.weight(1f)) { results(null) }

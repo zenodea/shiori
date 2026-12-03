@@ -8,16 +8,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -59,7 +68,12 @@ fun LineField(
             if (state.text.isEmpty()) Text(placeholder, color = colors.textMuted, style = ShioriType.input)
             BasicTextField(
                 state = state,
-                modifier = Modifier.fillMaxWidth().semantics {
+                modifier = Modifier.fillMaxWidth().onPreviewKeyEvent {
+                    // A real keyboard's Enter would start a second line.
+                    val enter = it.key == Key.Enter || it.key == Key.NumPadEnter
+                    if (enter && it.type == KeyEventType.KeyDown) onDone()
+                    enter
+                }.semantics {
                     contentDescription = label
                     if (error != null) error(error)
                 },
@@ -78,7 +92,9 @@ fun LineField(
             )
         }
         if (error != null) {
-            Text(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.accentText, style = ShioriType.meta)
+            val inView = remember { BringIntoViewRequester() }
+            LaunchedEffect(error) { inView.bringIntoView() }
+            Text(error, Modifier.bringIntoViewRequester(inView).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.accentText, style = ShioriType.meta)
         }
     }
 }

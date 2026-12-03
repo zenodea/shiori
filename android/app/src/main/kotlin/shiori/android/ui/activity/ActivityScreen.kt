@@ -75,7 +75,7 @@ fun ActivityScreen(container: AppContainer, navigator: Navigator) {
     val secondScroll = rememberScrollState()
     val read = { item: DownloadItem -> navigator.open(Route.Reader(item.manga.toRef())) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Activity", besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+        ScreenHeader("Activity", Modifier.besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
         when {
             items.isEmpty() -> EmptyState(
                 ShioriIcons.Activity,
@@ -111,7 +111,7 @@ private fun ActiveSections(items: List<DownloadItem>, library: LibraryState, dow
         Entry(item, library, large, trailing = { CancelButton(item, downloads) }) {
             val percent = (item.progress * 100).roundToInt()
             val shown by animateFloatAsState(item.progress, Motion.spec(Motion.FADE_MS), label = "progress")
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Detail(item.position(), Modifier.weight(1f))
                 Detail("$percent%")
             }
@@ -176,7 +176,7 @@ private fun Section(
 ) {
     if (items.isEmpty()) return
     Column {
-        SectionLabel(title, Modifier.heightIn(min = 44.dp), trailing)
+        SectionLabel(title, Modifier.heightIn(min = 48.dp), trailing)
         Column(Modifier.fillMaxWidth().surface(Radius.card).animateContentSize(Motion.spec(Motion.FADE_MS))) {
             items.forEachIndexed { index, item ->
                 key(item.id) {

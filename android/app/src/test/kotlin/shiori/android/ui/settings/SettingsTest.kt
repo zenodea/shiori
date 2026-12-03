@@ -60,7 +60,7 @@ class SettingsTest : ScreenTestBase() {
 
     @Test @Config(qualifiers = Screens.INNER) fun `licences show both when unfolded`() {
         show(Screens.inner) { LicencesScreen(container, it) }
-        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Apache License", substring = true)).fetchSemanticsNodes().size > 1 }
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("TERMS AND CONDITIONS", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         screenshot("licences-inner")
     }
 

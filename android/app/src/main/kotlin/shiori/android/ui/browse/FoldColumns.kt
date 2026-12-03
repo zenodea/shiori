@@ -74,5 +74,5 @@ internal fun FoldRow(modifier: Modifier = Modifier, gap: Dp = ColumnGap, left: @
 
 /** Next to the rail a section's title starts where its content does. */
 @Composable
-internal fun besideRail(padding: Dp = 0.dp): Modifier =
-    if (LocalWindowLayout.current.useRail) Modifier.offset(x = (-16).dp - padding) else Modifier
+internal fun Modifier.besideRail(padding: Dp = 0.dp): Modifier =
+    if (LocalWindowLayout.current.useRail) offset(x = (-16).dp - padding) else this

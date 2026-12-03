@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -28,6 +30,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import shiori.android.design.parts.LetterTile
 import shiori.android.design.parts.Radius
+import shiori.android.design.theme.Shiori
 import java.io.File
 import java.io.IOException
 import java.net.URL
@@ -124,7 +127,8 @@ fun SourceIcon(name: String, url: String?, modifier: Modifier = Modifier, size: 
     val icon by produceState(loader.cached(url), url, loader) { value = loader.load(url) }
     Box(modifier.size(size).clip(Radius.tile)) {
         when (val image = icon) {
-            null -> LetterTile(name, size = size, onAccent = onAccent)
+            // One of the tile colors is the window's own.
+            null -> LetterTile(name, Modifier.border(1.dp, if (onAccent) Color.Transparent else Shiori.colors.divider, Radius.tile), size, onAccent)
             else -> Image(image, null, Modifier.size(size).scale(1.4f), contentScale = ContentScale.Crop)
         }
     }
