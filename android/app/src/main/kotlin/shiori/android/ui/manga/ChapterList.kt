@@ -2,10 +2,9 @@ package shiori.android.ui.manga
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -35,6 +35,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import shiori.android.design.motion.LocalReducedMotion
@@ -208,21 +210,23 @@ private fun ChapterItem(
             onLongClick(if (selecting) "Select up to here" else "Select") { hold(); true }
         },
         leading = {
-            AnimatedVisibility(
-                selecting,
-                enter = fadeIn(Motion.spec(Motion.FADE_MS)) + expandHorizontally(Motion.spec(Motion.FADE_MS)),
-                exit = fadeOut(Motion.spec(Motion.FADE_MS)) + shrinkHorizontally(Motion.spec(Motion.FADE_MS)),
-            ) {
-                Checkbox(
-                    checked = picked,
-                    onCheckedChange = null,
-                    modifier = Modifier.padding(end = 12.dp),
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colors.accent, checkmarkColor = colors.onAccent, uncheckedColor = colors.textMuted,
-                    ),
-                )
+            // The checkbox takes the number's place, so the title never moves.
+            val tick by animateFloatAsState(if (selecting) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "tick")
+            if (numberWidth > 0.dp || selecting) {
+                Box(Modifier.width(maxOf(numberWidth + 14.dp, 44.dp)), Alignment.CenterStart) {
+                    if (numberWidth > 0.dp) RowNumber(row.number, Modifier.graphicsLayer { alpha = 1f - tick })
+                    if (tick > 0f) {
+                        Checkbox(
+                            checked = picked,
+                            onCheckedChange = null,
+                            modifier = Modifier.graphicsLayer { alpha = tick },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = colors.accent, checkmarkColor = colors.onAccent, uncheckedColor = colors.textMuted,
+                            ),
+                        )
+                    }
+                }
             }
-            if (numberWidth > 0.dp) RowNumber(row.number, Modifier.width(numberWidth + 14.dp))
         },
         trailing = { ChapterStateButton(state, row.spoken, { actions.download(row.chapter) }, { actions.cancel(row.id) }) },
     )
@@ -269,7 +273,8 @@ private fun ChaptersHeading(ui: MangaUi, state: LazyListState, selection: Chapte
                 },
             label = "heading",
         ) { (selecting, text) ->
-            Column(Modifier.fillMaxWidth()) {
+            // Beside the title, not below it: the title stays on its line.
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Text(
                     text,
                     if (selecting) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
@@ -277,19 +282,20 @@ private fun ChaptersHeading(ui: MangaUi, state: LazyListState, selection: Chapte
                     style = ShioriType.paneTitle.tabular(),
                 )
                 val more = when {
-                    selecting -> "Hold to select a range"
+                    selecting -> "Hold for a range"
                     ui.waiting -> "Looking for more…"
                     else -> null
                 }
-                if (more != null) Text(more, color = colors.textMuted, style = ShioriType.small)
+                if (more != null) Text(more, color = colors.textMuted, style = ShioriType.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (!ui.rows.isNullOrEmpty()) {
-            if (selection.active) {
+            AnimatedVisibility(selection.active, enter = fadeIn(Motion.spec(Motion.TAB_MS)), exit = fadeOut(Motion.spec(Motion.TAB_MS))) {
                 val everything = selection.ids.size == ui.order.size
-                TextAction(if (everything) "None" else "All", { if (everything) selection.none() else selection.all(ui.order) })
+                TextAction(if (everything) "None" else "All", { if (everything) selection.none() else selection.all(ui.order) }, Modifier.widthIn(min = 68.dp))
             }
-            TextAction(if (selection.active) "Cancel" else "Select", { if (selection.active) selection.stop() else selection.start() })
+            // One width for both words, so nothing beside them moves.
+            TextAction(if (selection.active) "Cancel" else "Select", { if (selection.active) selection.stop() else selection.start() }, Modifier.widthIn(min = 84.dp))
         }
     }
 }

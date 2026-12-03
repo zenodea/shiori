@@ -1,5 +1,6 @@
 package shiori.android.shell
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -56,9 +57,20 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
     val running = items.count { it.status == DownloadStatus.RUNNING }
 
     val entries = entryProvider<NavKey> {
-        entry<Route.Shelf> { screen -> navigator.from(screen).let { SectionScaffold(it, screen, running) { ShelfScreen(container, it) } } }
-        entry<Route.Browse> { screen -> navigator.from(screen).let { SectionScaffold(it, screen, running) { BrowseScreen(container, it) } } }
-        entry<Route.Activity> { screen -> navigator.from(screen).let { SectionScaffold(it, screen, running) { ActivityScreen(container, it) } } }
+        // The sections are one screen, so the bar stays where it is and no section is built again.
+        entry<Route.Shelf> {
+            BackHandler(navigator.backToShelf, navigator::back)
+            SectionScaffold(navigator.from(navigator.section), navigator.section, running) { section ->
+                val own = navigator.from(section)
+                when (section) {
+                    Route.Shelf -> ShelfScreen(container, own)
+                    Route.Browse -> BrowseScreen(container, own)
+                    Route.Activity -> ActivityScreen(container, own)
+                }
+            }
+        }
+        entry<Route.Browse> {}
+        entry<Route.Activity> {}
         entry<Route.Manga> { MangaScreen(container, navigator.from(it), it.manga) }
         entry<Route.Reader> { ReaderRoute(container, navigator.from(it), it.manga, it.chapterId) }
         entry<Route.Settings> { SettingsScreen(container, navigator.from(it)) }
@@ -76,7 +88,7 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
             entryProvider = entries,
         )
     }
-    val visible = navigator.visibleStacks.flatMap { decorated[navigator.stacks.indexOf(it)] }
+    val visible = decorated[0].take(1) + decorated[navigator.stacks.indexOf(navigator.stack)].drop(1)
 
     ShioriWindow {
         SharedTransitionLayout {

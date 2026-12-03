@@ -4,10 +4,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import shiori.android.design.layout.LocalWindowLayout
 import shiori.android.design.motion.LocalReducedMotion
@@ -83,13 +82,13 @@ internal fun onDevice(saved: Int, total: Int?): String = when {
 @ReadOnlyComposable
 internal fun largeText(): Boolean = LocalDensity.current.fontScale >= 1.5f
 
-/** The new state slides up a little while the old one fades. */
+/** The old state fades out, then the new one fades in, in the same place: text never slides. */
 internal fun stateChange(reducedMotion: Boolean): ContentTransform {
-    val fade: FiniteAnimationSpec<Float> = Motion.spec(Motion.FADE_MS, reducedMotion)
-    val slide: FiniteAnimationSpec<IntOffset> = Motion.spec(Motion.FADE_MS, reducedMotion)
+    val enter: FiniteAnimationSpec<Float> = if (reducedMotion) snap() else tween(120, delayMillis = 70, easing = Motion.ease)
+    val exit: FiniteAnimationSpec<Float> = if (reducedMotion) snap() else tween(70, easing = Motion.ease)
     return ContentTransform(
-        targetContentEnter = fadeIn(fade) + slideInVertically(slide) { it / 4 },
-        initialContentExit = fadeOut(fade) + slideOutVertically(slide) { -it / 4 },
+        targetContentEnter = fadeIn(enter),
+        initialContentExit = fadeOut(exit),
         sizeTransform = null,
     )
 }

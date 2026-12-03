@@ -35,8 +35,10 @@ class Navigator internal constructor(
 
     val section: Route.Section get() = sections[index]
     val current: Route get() = stacks[index].last() as Route
-    internal val visibleStacks: List<NavBackStack<NavKey>>
-        get() = if (index == 0) listOf(stacks[0]) else listOf(stacks[0], stacks[index])
+    internal val stack: NavBackStack<NavKey> get() = stacks[index]
+
+    /** At the root of another section: back leads to the shelf, not out of the app. */
+    internal val backToShelf: Boolean get() = index != 0 && stack.size == 1
 
     /**
      * For one screen: it does nothing once another screen is the current one. A screen stays there,

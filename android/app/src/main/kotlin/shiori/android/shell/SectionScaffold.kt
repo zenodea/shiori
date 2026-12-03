@@ -1,5 +1,6 @@
 package shiori.android.shell
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,15 +30,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,8 +58,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import shiori.android.R
 import shiori.android.design.layout.LocalWindowLayout
+import shiori.android.design.motion.Motion
 import shiori.android.design.parts.Badge
 import shiori.android.design.parts.Divider
 import shiori.android.design.parts.Radius
@@ -55,6 +69,7 @@ import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
 import shiori.android.design.theme.Shiori
 import shiori.android.design.theme.ShioriType
+import shiori.android.nav.LocalSharesCovers
 import shiori.android.nav.Navigator
 import shiori.android.nav.Route
 
@@ -66,9 +81,10 @@ private val items = listOf(
     SectionItem(Route.Activity, "Activity", ShioriIcons.Activity),
 )
 
-/** A section's screen with the bar at the bottom (narrow) or the rail at the side (wide). */
+/** The sections with the bar at the bottom (narrow) or the rail at the side (wide). */
 @Composable
-fun SectionScaffold(navigator: Navigator, selected: Route.Section, running: Int, content: @Composable () -> Unit) {
+fun SectionScaffold(navigator: Navigator, selected: Route.Section, running: Int, section: @Composable (Route.Section) -> Unit) {
+    val content = @Composable { Sections(selected, section) }
     // The same content moves between the two layouts, so folding keeps what it remembers.
     val current by rememberUpdatedState(content)
     val moving = remember { movableContentOf { current() } }
@@ -82,6 +98,35 @@ fun SectionScaffold(navigator: Navigator, selected: Route.Section, running: Int,
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) { moving() }
             BottomBar(navigator, selected, running)
+        }
+    }
+}
+
+/** Sections that were opened stay built; only [selected] is placed, so a switch is one quick crossfade. */
+@Composable
+private fun Sections(selected: Route.Section, section: @Composable (Route.Section) -> Unit) {
+    val all = Navigator.sections
+    var opened by rememberSaveable { mutableStateOf(listOf(all.indexOf(selected))) }
+    if (all.indexOf(selected) !in opened) opened = opened + all.indexOf(selected)
+    Box(Modifier.fillMaxSize()) {
+        all.forEachIndexed { index, each ->
+            if (index in opened) key(index) {
+                val shown = each == selected
+                val alpha = animateFloatAsState(if (shown) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "section")
+                val isShown = rememberUpdatedState(shown)
+                CompositionLocalProvider(LocalSharesCovers provides { isShown.value }) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(if (shown) 1f else 0f)
+                            .graphicsLayer { this.alpha = alpha.value }
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) { if (isShown.value || alpha.value > 0f) placeable.place(0, 0) }
+                            },
+                    ) { section(each) }
+                }
+            }
         }
     }
 }
@@ -132,7 +177,8 @@ private fun Rail(navigator: Navigator, selected: Route.Section, running: Int, mo
 @Composable
 private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, modifier: Modifier, onClick: () -> Unit) {
     val colors = Shiori.colors
-    val color = if (selected) colors.text else colors.textMuted
+    val on by animateFloatAsState(if (selected) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "tab")
+    val color = lerp(colors.textMuted, colors.text, on)
     val badge = if (item.route == Route.Activity) running else 0
     Column(
         modifier
@@ -145,9 +191,14 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
     ) {
         Box {
             Box(
-                Modifier.size(60.dp, 32.dp).clip(Radius.pill).background(if (selected) colors.accent else Color.Transparent),
+                Modifier
+                    .size(60.dp, 32.dp)
+                    .drawBehind {
+                        val width = size.width * (0.5f + 0.5f * on)
+                        drawRoundRect(colors.accent.copy(alpha = on), Offset((size.width - width) / 2, 0f), Size(width, size.height), CornerRadius(size.height / 2))
+                    },
                 contentAlignment = Alignment.Center,
-            ) { Icon(item.icon, null, Modifier.size(20.dp), tint = if (selected) colors.onAccent else color) }
+            ) { Icon(item.icon, null, Modifier.size(20.dp), tint = lerp(colors.textMuted, colors.onAccent, on)) }
             // Selected, the pill is rose too: the badge would not show on it.
             if (badge > 0 && !selected) Badge(badge, Modifier.align(Alignment.TopEnd).clearAndSetSemantics {})
         }

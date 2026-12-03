@@ -28,6 +28,7 @@ object Motion {
     const val PANEL_MS = 320
     const val FADE_MS = 220
     const val THUMB_MS = 200
+    const val TAB_MS = 160
 
     /** `tween` with the Shiori easing, or an instant change when motion is reduced. */
     @Composable
