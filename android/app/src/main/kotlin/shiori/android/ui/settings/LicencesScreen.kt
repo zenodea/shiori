@@ -56,7 +56,7 @@ fun LicencesScreen(container: AppContainer, navigator: Navigator) {
         if (twoPane || open == null) {
             ScreenHeader("Open source licences", onBack = navigator::back)
         } else {
-            ScreenHeader(open.title, onBack = { openTitle = null })
+            ScreenHeader(open.title, onBack = { navigator.backButton { openTitle = null } })
         }
         when {
             twoPane -> TwoPane(

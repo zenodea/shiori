@@ -28,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import shiori.android.catalog.toRef
 import shiori.android.design.layout.WindowLayout
 import shiori.android.fake.Demo
@@ -39,6 +40,7 @@ import shiori.android.shell.AppRoot
 import shiori.android.testing.Screens
 import shiori.android.testing.TestWindow
 import shiori.android.testing.saveScreenshot
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 class NavigationTest {
@@ -178,9 +180,48 @@ class NavigationTest {
         startNavigating()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("Open source licences").performScrollTo().performClick()
+        later(2_000)
         val back = tap(hasContentDescription("Back"))
         quickly(back, back)
         assertEquals(Route.Settings, navigator.current)
+    }
+
+    private fun later(millis: Long) = ShadowSystemClock.advanceBy(Duration.ofMillis(millis))
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a second tap on back just after the screen came back is not for that screen`() {
+        startNavigating()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Open source licences").performScrollTo().performClick()
+        later(2_000)
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(Route.Settings, navigator.current)
+        later(650)
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(Route.Settings, navigator.current)
+        later(100)
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(Route.Shelf, navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a second tap on back does not leave the screen whose text it closed`() {
+        startNavigating()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Open source licences").performScrollTo().performClick()
+        compose.onNodeWithText("Compose", substring = true).performClick()
+        later(2_000)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Open source licences").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(Route.Licences, navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `the system's back is never ignored`() {
+        startNavigating()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Open source licences").performScrollTo().performClick()
+        back()
+        back()
+        assertEquals(Route.Shelf, navigator.current)
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `sections still follow quick taps`() {

@@ -111,7 +111,7 @@ fun RepositoriesScreen(container: AppContainer, navigator: Navigator) {
         val showsDetail = extension != null && !twoPane
         ScreenHeader(
             if (showsDetail) detailTitle.orEmpty() else "Sources",
-            onBack = if (showsDetail) closeDetail else navigator::back,
+            onBack = if (showsDetail) ({ navigator.backButton(closeDetail) }) else navigator::back,
             actions = {
                 if (!showsDetail) ShioriIconButton(ShioriIcons.Retry, "Check for updates", { model.load(refresh = true) }, enabled = !state.loading)
             },
