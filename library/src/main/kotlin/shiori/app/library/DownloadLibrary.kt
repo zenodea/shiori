@@ -19,10 +19,12 @@ import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Page
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -74,6 +76,12 @@ class DownloadLibrary(
     val root: Path,
     /** Names of files the operating system leaves in folders; they go away with a removed manga. */
     private val systemFileNames: Set<String> = emptySet(),
+    /**
+     * True when nothing but Shiori writes to [root] (Android's private storage). Chapters are then
+     * forced to disk before they are listed, so losing power cannot leave a listed chapter with
+     * empty pages, and folders a crash left unlisted are deleted by [rescan].
+     */
+    private val ownsRoot: Boolean = false,
 ) {
     private val lock = Any()
     private val activeTempDirs = ConcurrentHashMap.newKeySet<Path>()
@@ -257,7 +265,9 @@ class DownloadLibrary(
         fun writePage(index: Int, bytes: ByteArray) {
             require(index >= 0) { "index must not be negative" }
             val name = "%03d.%s".format(Locale.ROOT, index + 1, imageExtension(bytes))
-            Files.write(tempDir.resolve(name), bytes)
+            val file = tempDir.resolve(name)
+            Files.write(file, bytes)
+            if (ownsRoot) forceToDisk(file)
             written[index] = bytes.size.toLong()
         }
 
@@ -293,6 +303,7 @@ class DownloadLibrary(
                     } catch (_: AtomicMoveNotSupportedException) {
                         Files.move(tempDir, target)
                     }
+                    if (ownsRoot) forceToDisk(mangaFolder)
                     val saved = SavedChapter(chapter, written.size, written.values.sum(), folderName)
                     val chapters = current?.chapters.orEmpty().filter { it.chapter.id != chapter.id } + saved
                     val cover = mangaFolder.resolve(COVER_FILE).takeIf { it.isRegularFile() }
@@ -459,8 +470,15 @@ class DownloadLibrary(
             }
         }
         val metadata = folder.resolve(METADATA_FILE)
-        if (!metadata.isRegularFile()) return null
+        if (!metadata.isRegularFile()) {
+            if (ownsRoot) deleteUnlisted(folder, listed = emptySet())
+            return null
+        }
         val obj = json.parseToJsonElement(metadata.readText()).jsonObject
+        if (ownsRoot) {
+            val entries = (obj["chapters"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            deleteUnlisted(folder, entries.mapNotNullTo(HashSet()) { (it as? JsonObject)?.string("folder") })
+        }
         val manga = Manga(
             id = obj.string("id") ?: return null,
             sourceId = obj.string("sourceId") ?: "",
@@ -532,13 +550,33 @@ class DownloadLibrary(
         }
         val temp = saved.folder.resolve(".$METADATA_FILE.tmp")
         temp.writeText(json.encodeToString(JsonElement.serializer(), document))
+        if (ownsRoot) forceToDisk(temp)
         moveReplacing(temp, saved.folder.resolve(METADATA_FILE))
+        if (ownsRoot) forceToDisk(saved.folder)
+    }
+
+    /** Deletes chapter folders whose commit a crash interrupted, then [folder] itself when it is empty. */
+    private fun deleteUnlisted(folder: Path, listed: Set<String>) {
+        runCatching {
+            Files.newDirectoryStream(folder).use { stream ->
+                stream.filter { it !in activeTempDirs && it.name !in listed && it.isDirectory() }.forEach(::deleteRecursively)
+            }
+            if (listed.isEmpty() && activeTempDirs.none { it.parent == folder }) {
+                Files.deleteIfExists(folder.resolve(".$METADATA_FILE.tmp"))
+                Files.deleteIfExists(folder.resolve(".$COVER_FILE.tmp"))
+                Files.delete(folder)
+            }
+        }
     }
 
     /** Removes only the files Shiori created, then the folder when nothing else is in it. */
     private fun deleteMangaFiles(saved: SavedManga) {
         runCatching { Files.deleteIfExists(saved.folder.resolve(METADATA_FILE)) }
         runCatching { Files.deleteIfExists(saved.folder.resolve(COVER_FILE)) }
+        if (ownsRoot) {
+            runCatching { Files.deleteIfExists(saved.folder.resolve(".$METADATA_FILE.tmp")) }
+            runCatching { Files.deleteIfExists(saved.folder.resolve(".$COVER_FILE.tmp")) }
+        }
         systemFileNames.forEach { name -> runCatching { Files.deleteIfExists(saved.folder.resolve(name)) } }
         runCatching { Files.delete(saved.folder) }
     }
@@ -621,6 +659,11 @@ private fun moveReplacing(from: Path, to: Path) {
     }
 }
 
+/** Best effort: some file systems cannot sync a folder. */
+private fun forceToDisk(path: Path) {
+    runCatching { FileChannel.open(path, StandardOpenOption.READ).use { it.force(true) } }
+}
+
 private fun deleteRecursively(path: Path) {
     runCatching {
         if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
@@ -670,7 +713,10 @@ internal fun chapterFolderName(chapter: Chapter): String {
 }
 
 /** Extension from the image's magic bytes; jpg when unknown. */
-internal fun imageExtension(bytes: ByteArray): String {
+internal fun imageExtension(bytes: ByteArray): String = imageExtensionOrNull(bytes) ?: "jpg"
+
+/** Extension from the image's magic bytes, or null when [bytes] do not start like an image. */
+fun imageExtensionOrNull(bytes: ByteArray): String? {
     fun at(index: Int): Int = if (index < bytes.size) bytes[index].toInt() and 0xFF else -1
     fun ascii(offset: Int, text: String): Boolean = text.indices.all { at(offset + it) == text[it].code }
     return when {
@@ -680,6 +726,7 @@ internal fun imageExtension(bytes: ByteArray): String {
         ascii(4, "ftypavif") || ascii(4, "ftypavis") -> "avif"
         ascii(4, "ftypheic") || ascii(4, "ftypheix") || ascii(4, "ftypmif1") -> "heic"
         at(0) == 0xFF && at(1) == 0x0A -> "jxl"
-        else -> "jpg"
+        at(0) == 0xFF && at(1) == 0xD8 -> "jpg"
+        else -> null
     }
 }

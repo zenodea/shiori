@@ -66,6 +66,37 @@ class DownloadLibraryTest {
         assertFalse(leftover.exists())
     }
 
+    @Test fun `a library that owns its folder removes what a crash left unlisted`() {
+        fun owned() = DownloadLibrary(root, ownsRoot = true).also { runBlocking { it.awaitLoaded() } }
+        owned().save(manga(), chapter(1))
+        // Killed between moving the chapter into place and listing it.
+        val unlisted = Files.createDirectory(root.resolve("Harbor").resolve("0002 Chapter 2"))
+        Files.write(unlisted.resolve("001.jpg"), jpeg)
+        // The same for another manga's first chapter, and during a first chapter.
+        Files.createDirectories(root.resolve("Market").resolve("0001 Chapter 1")).resolve("001.jpg").writeText("x")
+        Files.createDirectories(root.resolve("Engine").resolve(".tmp-crashed")).resolve("001.jpg").writeText("x")
+
+        val reopened = owned()
+        assertEquals(setOf("m1-c1"), reopened.savedChapterIds("m1"))
+        assertFalse(unlisted.exists())
+        assertEquals(listOf("Harbor"), root.listDirectoryEntries().map { it.name })
+        assertEquals(2, reopened.pageFiles("m1-c1")!!.size)
+    }
+
+    @Test fun `unlisted folders stay when the folder is the user's or manga json is unreadable`() {
+        val note = Files.createDirectories(root.resolve("Mine").resolve("notes")).resolve("a.txt").also { it.writeText("x") }
+        library()
+        assertTrue(note.exists())
+        Files.createDirectories(root.resolve("Broken").resolve("0001 Chapter 1")).resolve("001.jpg").writeText("x")
+        root.resolve("Broken").resolve("manga.json").writeText("{ not json")
+        runBlocking { DownloadLibrary(root, ownsRoot = true).awaitLoaded() }
+        assertTrue(root.resolve("Broken").resolve("0001 Chapter 1").resolve("001.jpg").exists())
+    }
+
+    @Test fun `image formats are known by their first bytes`() {
+        assertEquals(listOf("jpg", "png", null, null), listOf(jpeg, png, "<html>".encodeToByteArray(), byteArrayOf()).map(::imageExtensionOrNull))
+    }
+
     @Test fun `a chapter whose page was deleted outside the app is forgotten`() {
         val library = library()
         library.save(manga(), chapter(1))
