@@ -7,7 +7,7 @@ What to build is in [PLAN.md](PLAN.md). This page says where things are, what to
 | Module | Package | What |
 | --- | --- | --- |
 | `:core` | `shiori.core`, `shiori.engine` | Models and the source contracts. Shared with desktop; JVM 17 bytecode, no desktop-only APIs. |
-| `:library` | `shiori.app.library` | `DownloadLibrary`, `DownloadManager`, `LibraryBackedEngine`. Shared with desktop, same rules. Avoid JDK APIs newer than Android 8 (`Files.readString`, `Path.of`). |
+| `:library` | `shiori.app.library` | `DownloadLibrary`, `DownloadManager`, `LibraryBackedEngine`. Shared with desktop, same rules. Avoid JDK APIs newer than Android 10 (`Files.readString`, `Path.of`). |
 | `:android:design` | `shiori.android.design` | Theme, motion, fold-aware layout, shared parts. Not in PLAN.md: the reader needs it and cannot depend on the app. |
 | `:android:sourceapi` | `eu.kanade.tachiyomi.*`, `shiori.sourceapi` | Mihon extension ABI. |
 | `:android:sources` | `shiori.android.sources` | Implements `SourcesFacade`. |
@@ -21,7 +21,7 @@ share are in `android/build.gradle.kts`, so a module declares only its namespace
 Version limits, so nobody has to find them again:
 - AGP 9.3.1 is the newest one Kotlin 2.4.21 supports (8.5.2 to 9.3.1). Gradle 9.8.2 is newer than the 9.7.0 that Kotlin was tested with; it works.
 - Compose 1.13 needs compileSdk 37.1. With 37.0 installed, the BOM stays at 2026.09.00 (Compose 1.12).
-- `targetSdk` is 36, the newest Robolectric 4.18 runs. Lint's `OldTargetApi` warning is expected.
+- `targetSdk` is 36; the reasons and what 37 needs are in [RELEASING.md](RELEASING.md). Lint's `OldTargetApi` warning is expected.
 
 ## Who owns what
 
@@ -53,11 +53,12 @@ owner or the orchestrator first; adding to it is fine once agreed, changing it b
 | `SettingsStore` | `app/.../settings` | One `ShioriSettings` value; `update { it.copy(...) }`. |
 | `MangaCatalog` | `app/.../catalog` | Details, chapters and pages from the source, or from the device when offline. Use it instead of `sources.chapters` and `sources.pages`. |
 | `Throwable.forUser()` | `app/.../catalog` | The sentence to show for a failure. Never show exception messages directly. |
-| `ReaderContent`, `Reader` | `:android:reader` | `readerhost` connects them to the catalog. `chapterState()` there says saved, queued, downloading or missing for any chapter row. |
+| `ReaderContent`, `Reader` | `:android:reader` | `readerhost` connects them to the catalog. `ChapterStates` there says saved, queued, downloading or missing for chapter rows. |
+| `readingOrder()`, `neighbour()` | `app/.../catalog` | The one list of a manga's listed and saved chapters, first chapter first, and the chapter to read next. Screens and reader use these; nobody sorts chapters themselves. |
 | `VolumeKeys` | `:android:reader` | `LocalVolumeKeys.current.handler` while the reader shows; clear it on leave. |
 | `AppContainer` | `app/.../di` | Every screen receives it. No service locator, no DI library. |
 
-`RealContainer` still uses `NoSources`; replace it with `createSourcesFacade(context)` when `:android:sources` lands.
+`RealContainer` gets its sources from `createSourcesFacade(context)`; how they work is in [SOURCES.md](SOURCES.md).
 How downloads run in the background is in [DOWNLOADS.md](DOWNLOADS.md).
 
 ## Navigation and state
@@ -126,5 +127,6 @@ copy the script's table with other names and ports.
 If a resource is suddenly "not found" after renaming a folder, the Gradle build cache holds a bad merge: run
 `./gradlew :android:app:mergeDebugResources --rerun` (and `mergeReleaseResources`).
 
-GitHub's Linux runners set `ANDROID_HOME`, so CI's `./gradlew build` includes the Android modules until the workflows
-say otherwise.
+CI (`.github/workflows/ci.yml`) builds desktop with `ANDROID_HOME` empty, and runs the Android checks in their own job.
+A new library or code adapted from elsewhere must be named in `THIRD_PARTY_NOTICES.md`:
+`./gradlew :android:app:checkNotices` fails otherwise. Signing and releases are in [RELEASING.md](RELEASING.md).

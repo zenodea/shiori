@@ -8,7 +8,8 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 subprojects {
     fun CommonExtension.shared() {
         compileSdk { version = release(37) { minorApiLevel = 0 } }
-        defaultConfig.minSdk = 26
+        // 29: sites such as MangaDex accept TLS 1.3 only, which Android has since 10.
+        defaultConfig.minSdk = 29
         compileOptions.sourceCompatibility = JavaVersion.VERSION_17
         compileOptions.targetCompatibility = JavaVersion.VERSION_17
         testOptions.unitTests.isIncludeAndroidResources = true

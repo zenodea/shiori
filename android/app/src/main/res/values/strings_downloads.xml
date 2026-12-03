@@ -15,8 +15,8 @@
         <item quantity="other">%1$d of %2$d chapters</item>
     </plurals>
     <plurals name="downloads_finished">
-        <item quantity="one">%1$d chapter saved on this phone.</item>
-        <item quantity="other">%1$d chapters saved on this phone.</item>
+        <item quantity="one">%1$d chapter saved.</item>
+        <item quantity="other">%1$d chapters saved.</item>
     </plurals>
     <plurals name="downloads_failed">
         <item quantity="one">%1$d chapter was not saved.</item>

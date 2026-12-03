@@ -1,51 +1,264 @@
 package shiori.android.ui.manga
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import shiori.android.catalog.MangaRef
 import shiori.android.catalog.coverSource
 import shiori.android.design.layout.LocalWindowLayout
 import shiori.android.design.layout.TwoPane
+import shiori.android.design.motion.LocalReducedMotion
+import shiori.android.design.motion.Motion
+import shiori.android.design.motion.rememberStaggeredReveal
 import shiori.android.design.parts.Cover
-import shiori.android.design.parts.EmptyState
 import shiori.android.design.parts.PrimaryButton
-import shiori.android.design.parts.ScreenHeader
+import shiori.android.design.parts.Radius
+import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
+import shiori.android.design.parts.fadingEdges
+import shiori.android.design.parts.surface
 import shiori.android.design.theme.Shiori
 import shiori.android.design.theme.ShioriType
+import shiori.android.design.theme.tabular
 import shiori.android.di.AppContainer
 import shiori.android.nav.Navigator
 import shiori.android.nav.Route
 import shiori.android.nav.sharedCover
+import shiori.android.reader.ChapterState
 
-/** Placeholder that shows the two-pane helper and the shared cover. Keep the signature. */
+private enum class Asking { REMOVE_ALL, DELETE_SELECTED }
+
+/** One manga: what it is, and its chapters. */
 @Composable
 fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) {
-    val details = @Composable {
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Cover(manga.toManga().coverSource(), Modifier.sharedCover(manga).width(104.dp))
-            Text(manga.title, Modifier.padding(vertical = 12.dp), color = Shiori.colors.text, style = ShioriType.screenTitle)
-            PrimaryButton("Read", { navigator.open(Route.Reader(manga)) }, icon = ShioriIcons.Book)
+    val model = viewModel { MangaViewModel(manga, container) }
+    val ui by model.ui.collectAsStateWithLifecycle()
+    val twoPane = LocalWindowLayout.current.twoPane
+    val list = rememberLazyListState()
+    val place = rememberSaveable(saver = ChapterPlace.saver(list)) { ChapterPlace(list) }
+    val selection = rememberSaveable(saver = ChapterSelection.Saver) { ChapterSelection() }
+    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val reveal = rememberStaggeredReveal("chapters", ready = ui.rows != null)
+    val actions = remember(model, navigator) {
+        ChapterActions(
+            read = { navigator.open(Route.Reader(manga, it)) },
+            download = { model.download(listOf(it)) },
+            cancel = { model.cancel(listOf(it)) },
+            refresh = model::refresh,
+        )
+    }
+    BackHandler(selection.active) { selection.stop() }
+
+    val bulk = @Composable {
+        BulkBar(
+            ui, selection,
+            onDownload = {
+                model.download(it)
+                selection.stop()
+            },
+            onCancel = { chapters ->
+                model.cancel(chapters.map { it.id })
+                selection.stop()
+            },
+            onDelete = { asking = Asking.DELETE_SELECTED },
+        )
+    }
+    val description = @Composable {
+        val text = ui.manga.description
+        if (!text.isNullOrBlank()) Description(text, expanded, { expanded = !expanded })
+    }
+    val read = @Composable { modifier: Modifier ->
+        PrimaryButton("Read", { navigator.open(Route.Reader(manga, ui.first)) }, modifier.fillMaxWidth(), ShioriIcons.Book, enabled = !ui.nothingToRead)
+    }
+
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        if (twoPane) {
+            TwoPane(
+                first = {
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).padding(start = 12.dp, end = 32.dp, bottom = 16.dp)) {
+                        TopBar(null, ui.saved != null, navigator::back) { asking = Asking.REMOVE_ALL }
+                        Details(manga, ui, description, Modifier.weight(1f).padding(start = 20.dp))
+                        read(Modifier.padding(start = 20.dp, top = 12.dp))
+                    }
+                },
+                second = {
+                    Column(
+                        Modifier
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            .padding(start = 8.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .surface(Radius.pane),
+                    ) {
+                        ChapterList(ui, list, place, reveal, selection, actions, rowHeight = 50.dp, Modifier.weight(1f))
+                        bulk()
+                    }
+                },
+            )
+        } else {
+            val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+            Column(Modifier.fillMaxSize()) {
+                TopBar(ui.manga.title.takeIf { scrolled }, ui.saved != null, navigator::back) { asking = Asking.REMOVE_ALL }
+                ChapterList(
+                    ui, list, place, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f),
+                    hero = {
+                        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            SideBySide(manga, ui)
+                            read(Modifier)
+                            description()
+                        }
+                    },
+                )
+                Box(Modifier.background(Shiori.colors.surface).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))) {
+                    bulk()
+                    Spacer(Modifier.fillMaxWidth())
+                }
+            }
         }
     }
-    val chapters = @Composable { EmptyState(ShioriIcons.Shelf, "Chapters", "This screen is not built yet.") }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
-        ScreenHeader("Manga", onBack = navigator::back)
-        if (LocalWindowLayout.current.twoPane) {
-            TwoPane(details, chapters, Modifier.weight(1f))
-        } else {
-            details()
-            Row(Modifier.weight(1f)) { chapters() }
+
+    val device = thisDevice()
+    val selectedSaved = ui.chaptersThat(selection.ids) { it == ChapterState.Saved }
+    when (asking) {
+        null -> Unit
+        Asking.REMOVE_ALL -> ConfirmDialog(
+            title = "Remove from $device?",
+            message = "This deletes ${chapterCount(ui.saved?.chapters.orEmpty().size)} of ${ui.manga.title} and stops its downloads.",
+            confirm = "Remove",
+            onConfirm = {
+                asking = null
+                selection.stop()
+                model.removeAll()
+            },
+            onDismiss = { asking = null },
+        )
+        Asking.DELETE_SELECTED -> ConfirmDialog(
+            title = "Delete ${chapterCount(selectedSaved.size)}?",
+            message = "They are removed from $device. You can download them again while the source has them.",
+            confirm = "Delete",
+            onConfirm = {
+                asking = null
+                model.remove(selectedSaved.map { it.id })
+                selection.stop()
+            },
+            onDismiss = { asking = null },
+        )
+    }
+}
+
+@Composable
+private fun TopBar(title: String?, canRemove: Boolean, onBack: () -> Unit, onRemove: () -> Unit) {
+    val colors = Shiori.colors
+    val alpha by animateFloatAsState(if (title == null) 0f else 1f, Motion.spec(Motion.FADE_MS), label = "title")
+    val last = remember { mutableStateOf("") }.apply { if (title != null) value = title }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShioriIconButton(ShioriIcons.Back, "Back", onBack, tint = colors.text, iconSize = 24.dp)
+        Text(
+            last.value,
+            Modifier.weight(1f).alpha(alpha).padding(horizontal = 8.dp).clearAndSetSemantics {},
+            color = colors.text,
+            style = ShioriType.paneTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        AnimatedVisibility(canRemove, enter = fadeIn(Motion.spec(Motion.FADE_MS)), exit = fadeOut(Motion.spec(Motion.FADE_MS))) {
+            ShioriIconButton(ShioriIcons.Trash, "Remove from ${thisDevice()}", onRemove, tint = colors.textMuted, iconSize = 20.dp)
+        }
+    }
+}
+
+/** The left pane: a large cover above the text, or beside it when the pane is low. */
+@Composable
+private fun Details(manga: MangaRef, ui: MangaUi, description: @Composable () -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val low = maxHeight < 480.dp
+        val coverWidth: Dp = (maxHeight * 0.62f * 5f / 7f).coerceIn(140.dp, 250.dp)
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (low) {
+                SideBySide(manga, ui)
+            } else {
+                Cover(ui.manga.coverSource(ui.saved), Modifier.sharedCover(manga, destination = true).width(coverWidth), RoundedCornerShape(18.dp))
+                Titles(ui, ShioriType.mangaTitleLarge, ShioriType.body)
+            }
+            description()
+        }
+    }
+}
+
+@Composable
+private fun SideBySide(manga: MangaRef, ui: MangaUi) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Cover(ui.manga.coverSource(ui.saved), Modifier.sharedCover(manga, destination = true).width(104.dp))
+        Titles(ui, ShioriType.screenTitle, ShioriType.meta, Modifier.weight(1f).padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun Titles(ui: MangaUi, title: TextStyle, detail: TextStyle, modifier: Modifier = Modifier) {
+    val colors = Shiori.colors
+    val reduced = LocalReducedMotion.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(ui.manga.title, Modifier.semantics { heading() }, color = colors.text, style = title)
+        if (ui.meta.isNotEmpty()) Text(ui.meta, color = colors.textMuted, style = detail)
+        val total = ui.rows?.size?.takeUnless { ui.onlySaved }
+        val count = if (ui.rows == null && ui.saved == null) "" else onDevice(ui.savedCount, total)
+        val waiting = ui.states.waitingFor?.text()
+        AnimatedContent(listOfNotNull(count.ifEmpty { null }, waiting).joinToString(" · "), transitionSpec = { stateChange(reduced) }, label = "count") {
+            Text(it, color = colors.accentText, style = detail.tabular())
         }
     }
 }

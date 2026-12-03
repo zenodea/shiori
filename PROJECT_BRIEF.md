@@ -10,13 +10,15 @@ It should combine the source flexibility of Mihon/Tachiyomi with a focused Kindl
 
 Reading in the app and downloading chapters were added by the owner on 2026-11-27. Before that date the brief said "no library" and "no full reader"; those two limits are gone. "No reading-progress tracking" stays.
 
+An Android app was added by the owner on 2026-12-03 (see §11). Everything else in this brief is about the desktop app unless it says otherwise.
+
 The guiding preference is: **keep it simple, with a nice, clean UI.**
 
 ## 2. Confirmed decisions
 
 | Area | Decision |
 | --- | --- |
-| Platforms | macOS and Linux. |
+| Platforms | macOS and Linux. Android as a separate app since 2026-12-03 (§11); no iOS. |
 | Main purpose | Browse manga, select chapters, and export files for Kindle reading. Since 2026-11-27 also read chapters in the app and download them to the computer. |
 | Sources | Let users add existing Mihon-compatible extension repositories and install their source extensions. |
 | Kindle coverage | Aim to support as many Kindle e-readers as reasonably possible, not just one personal device. |
@@ -276,3 +278,15 @@ These are future design questions, not permission to expand the product beyond b
 - [Amazon Kindle device history](https://en.wikipedia.org/wiki/Amazon_Kindle_devices)
 - [Amazon Scribe lineup announcement](https://www.aboutamazon.com/news/devices/new-amazon-kindle-scribe-color)
 - [Amazon 2026 Kindle lineup announcement](https://www.aboutamazon.com/news/devices/new-kindle-lineup-2026)
+
+## 11. Android app
+
+Added by the owner 2026-12-03. The plan is [`docs/android/PLAN.md`](docs/android/PLAN.md); the design is `design/mockups/android/`.
+
+- **In:** Mihon-compatible repositories and extensions with explicit trust, browse/search/popular/latest, manga and chapters, downloads to the device, the Downloaded shelf, the reader, light and dark themes, phone and foldable layouts.
+- **Out:** Kindle export, USB, Calibre, reading-progress tracking, favourites and categories, update checks, long-strip mode, accounts, analytics, and a folder picker for downloads.
+- The primary device is a Galaxy Z Fold8. Layouts follow the window and the reported fold, never the device name.
+- Downloads are stored in the app's own storage, not in `~/Documents/Shiori`, and no broad storage permission is asked for. The reader is inside the app, not in its own window.
+- The screen and page survive folding and the system ending the app. Closing the reader forgets the page.
+- It shares the models, source contracts and download code with desktop (`:core`, `:library`). Desktop must keep building, and passing its tests, without an Android SDK.
+- It targets API 36 and needs Android 10 (API 29). Reasons are in [`docs/android/RELEASING.md`](docs/android/RELEASING.md). Whether it is published on Google Play is not decided.

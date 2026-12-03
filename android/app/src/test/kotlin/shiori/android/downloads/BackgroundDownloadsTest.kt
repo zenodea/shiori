@@ -110,7 +110,7 @@ class BackgroundDownloadsTest {
         downloads.attach(Host.RESUME_JOB)
         eventually { assertEquals(DownloadStatus.COMPLETE, downloads.items.value.single().status) }
         val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
-        eventually { assertEquals(listOf("1 chapter saved on this phone."), notifications.allNotifications.map { it.extras.getString(Notification.EXTRA_TEXT) }) }
+        eventually { assertEquals(listOf("1 chapter saved."), notifications.allNotifications.map { it.extras.getString(Notification.EXTRA_TEXT) }) }
     }
 
     @Test fun `a queue the user stopped in the Task Manager waits for the app to be opened`() {
@@ -141,7 +141,7 @@ class BackgroundDownloadsTest {
         assertEquals(0, jobs.getPendingJob(DownloadScheduler.RESUME_JOB)!!.minLatencyMillis)
     }
 
-    @Test @Config(sdk = [26]) fun `works on the oldest version`() {
+    @Test @Config(sdk = [29]) fun `works on the oldest version`() {
         val downloads = downloads()
         stalled = false
         Robolectric.buildActivity(android.app.Activity::class.java).setup()
@@ -192,11 +192,7 @@ class BackgroundDownloadsTest {
         assertEquals(Gate(true), gateOf(NetworkState.METERED, wifiOnly?.copy(downloadOnWifiOnly = false), emptySet(), true))
     }
 
-    @Test fun `whole pictures pass, cut-off ones and other files do not`() = checkPictures()
-
-    @Test @Config(sdk = [27]) fun `whole pictures pass on old versions too`() = checkPictures()
-
-    private fun checkPictures() {
+    @Test fun `whole pictures pass, cut-off ones and other files do not`() {
         listOf(Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.PNG, @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP).forEach { format ->
             val bytes = picture(format)
             checkPageImage(bytes)

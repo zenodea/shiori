@@ -10,13 +10,13 @@ import shiori.android.catalog.MangaCatalog
 import shiori.android.covers.AppCoverLoader
 import shiori.android.downloads.createDownloads
 import shiori.android.settings.DataStoreSettings
+import shiori.android.sources.createSourcesFacade
 import shiori.engine.SourcesFacade
 
 /** The app as shipped. App-private storage only, so no storage permission is needed. */
 class RealContainer(
     context: Context,
-    // TODO(sources): shiori.android.sources.createSourcesFacade(context), once that branch is merged.
-    override val sources: SourcesFacade = NoSources,
+    override val sources: SourcesFacade = createSourcesFacade(context),
 ) : AppContainer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

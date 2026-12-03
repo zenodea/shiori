@@ -7,9 +7,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,21 +48,28 @@ class NavigationTest {
 
     private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
 
+    /** Unfolded, the shelf shows the manga beside the covers; its second button opens the screen. */
+    private fun openHarbor() {
+        compose.onNode(hasText("Harbor of Paper Lanterns") and hasAnyAncestor(hasTestTag("shelf"))).performClick()
+        if (compose.onAllNodesWithTag("detail").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithText("Get the other", substring = true).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Aki Mori", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     private fun walk() {
         tab("Browse").performClick().assertIsSelected()
         tab("Activity").performClick().assertIsSelected()
         back()
         tab("Downloaded").assertIsSelected()
-        compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
+        openHarbor()
         compose.onNodeWithText("Read").performClick()
-        compose.onNodeWithText("001 Low Water", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Chapter 001 Low Water").assertExists()
         compose.onNodeWithContentDescription("Reading settings").performClick()
-        compose.onNodeWithText("Licences").performScrollTo().performClick()
+        compose.onNodeWithText("Open source licences").performScrollTo().performClick()
         back()
         compose.onNodeWithText("Repositories and extensions").performScrollTo().performClick()
         back()
         back()
-        compose.onNodeWithText("Right to left").assertExists()
+        compose.onNodeWithContentDescription("Reading settings").assertExists()
         back()
         back()
         tab("Downloaded").assertIsSelected()
@@ -80,7 +91,7 @@ class NavigationTest {
         compose.onNodeWithText("Moonlit Market").performClick()
         compose.onNodeWithText("Read").performClick()
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("Right to left").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Reading settings").assertIsDisplayed()
         back()
         compose.onNodeWithText("Read").assertIsDisplayed()
         back()
@@ -98,7 +109,7 @@ class NavigationTest {
     private fun shots(name: String, layout: WindowLayout, dark: Boolean = true, fontScale: Float = 1f) {
         start(layout, dark, fontScale)
         compose.saveScreenshot("$name-shelf")
-        compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
+        openHarbor()
         compose.saveScreenshot("$name-manga")
         back()
         compose.onNodeWithContentDescription("Settings").performClick()

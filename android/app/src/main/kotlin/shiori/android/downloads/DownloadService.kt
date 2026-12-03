@@ -10,7 +10,7 @@ import androidx.core.content.ContextCompat
 import shiori.android.ShioriApplication
 
 /**
- * Holds the process while the queue runs, on Android 13 and older. Those versions neither need a
+ * Holds the process while the queue runs, on Android 10 to 13. Those versions neither need a
  * foreground service type nor limit how long it runs; Android 14 and newer use the transfer job.
  */
 class DownloadService : Service() {
