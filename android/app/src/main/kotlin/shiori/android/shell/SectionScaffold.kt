@@ -74,7 +74,7 @@ import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
 import shiori.android.design.theme.Shiori
 import shiori.android.design.theme.ShioriType
-import shiori.android.nav.LocalSharesCovers
+import shiori.android.nav.LocalSectionShown
 import shiori.android.nav.Navigator
 import shiori.android.nav.Route
 
@@ -84,6 +84,7 @@ private val items = listOf(
     SectionItem(Route.Shelf, "Library", ShioriIcons.Shelf),
     SectionItem(Route.Home, "Home", ShioriIcons.Home),
     SectionItem(Route.Browse, "Browse", ShioriIcons.Compass),
+    SectionItem(Route.Activity, "Downloads", ShioriIcons.Activity),
 )
 
 /** The sections with the bar at the bottom (narrow) or the rail at the side (wide). */
@@ -119,7 +120,7 @@ private fun Sections(selected: Route.Section, section: @Composable (Route.Sectio
                 val shown = each == selected
                 val alpha = animateFloatAsState(if (shown) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "section")
                 val isShown = rememberUpdatedState(shown)
-                CompositionLocalProvider(LocalSharesCovers provides { isShown.value }) {
+                CompositionLocalProvider(LocalSectionShown provides { isShown.value }) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -184,7 +185,7 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
     val colors = Shiori.colors
     val on by animateFloatAsState(if (selected) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "tab")
     val color = lerp(colors.textMuted, colors.text, on)
-    val badge = if (item.route == Route.Home) running else 0
+    val badge = if (item.route == Route.Activity) running else 0
     Column(
         modifier
             .pressScale(0.94f)

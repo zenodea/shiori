@@ -1,5 +1,8 @@
 package shiori.android.ui.browse
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
+import shiori.android.nav.WhenSectionLeft
 import shiori.android.design.motion.pressScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,7 +120,9 @@ internal fun AllSources(
     onPick: (SourceGroup) -> Unit,
 ) {
     LaunchedEffect(query, groups, language) { model.search(query, groups.map { it.key to it.source(language) }) }
-    val list = rememberLazyListState()
+    // Other results start at their top.
+    val list = rememberSaveable(query, saver = LazyListState.Saver) { LazyListState() }
+    WhenSectionLeft { list.scrollToItem(0) }
     val shown = groups.filter { group -> (model.found[group.key] as? Found.Results)?.manga?.isEmpty() != true }
     LazyColumn(
         Modifier.fillMaxSize(),

@@ -1,5 +1,6 @@
 package shiori.android.ui.browse
 
+import shiori.android.nav.WhenSectionLeft
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -178,6 +179,10 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
     val grid = rememberSaveable(generation, saver = LazyGridState.Saver) { LazyGridState() }
     val reveal = rememberStaggeredReveal(generation, ready = state.items.isNotEmpty())
     RevealViewport(reveal, grid)
+    WhenSectionLeft {
+        grid.scrollToItem(0)
+        controlScroll.scrollTo(0)
+    }
 
     val layout = LocalWindowLayout.current
     val columns = layout.twoPane || layout.size.width >= 700.dp

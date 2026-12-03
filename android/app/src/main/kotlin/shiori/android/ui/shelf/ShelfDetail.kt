@@ -1,5 +1,6 @@
 package shiori.android.ui.shelf
 
+import shiori.android.nav.WhenSectionLeft
 import shiori.android.kept.LibraryEntry
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,7 @@ internal fun ShelfDetail(
 ) {
     val colors = Shiori.colors
     val list = rememberLazyListState()
+    WhenSectionLeft { list.scrollToItem(0) }
     val chapters = entry.saved?.chapters.orEmpty()
     val rows = remember(chapters) { chapterRows(readingOrder(emptyList(), chapters.map { it.chapter }).asReversed()) }
     val numbers = numberWidth(remember(rows) { rows.map { it.number } })

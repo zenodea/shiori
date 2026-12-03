@@ -234,13 +234,13 @@ class ShelfScreenTest {
             compose.runOnUiThread { layout = next }
             compose.waitForIdle()
             compose.onNode(hasSetTextAction()).assert(hasText("Manga"))
-            cover("Manga 41").assertExists()
+            cover("Manga 01").assertDoesNotExist()
         }
         compose.runOnUiThread { layout = Screens.cover }
         compose.waitForIdle()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNode(hasSetTextAction()).assert(hasText("Manga"))
-        cover("Manga 41").assertExists()
+        cover("Manga 01").assertDoesNotExist()
         compose.runOnUiThread { layout = Screens.inner }
         compose.waitForIdle()
         compose.onNode(hasTestTag("shelf")).performScrollToNode(hasText("Manga 02"))

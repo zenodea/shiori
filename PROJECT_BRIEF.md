@@ -284,7 +284,7 @@ These are future design questions, not permission to expand the product beyond b
 Added by the owner 2026-12-03. The plan is [`docs/android/PLAN.md`](docs/android/PLAN.md); the design is `design/mockups/android/`.
 
 - **In:** Mihon-compatible repositories and extensions with explicit trust, browse/search/popular/latest, manga and chapters, downloads to the device, the Downloaded shelf, the reader, light and dark themes, phone and foldable layouts.
-- **Library and Home (owner, 2026-12-03):** manga can be added to a library, downloaded or not. The app remembers the chapter and page where reading stopped, only on the device, and Home leads back there. The sections are Library, Home and Browse; downloads are listed behind Home.
+- **Library and Home (owner, 2026-12-03):** manga can be added to a library, downloaded or not. The app remembers the chapter and page where reading stopped, only on the device, and Home leads back there. The sections are Library, Home, Browse and Downloads.
 - **Out:** Kindle export, USB, Calibre, marking chapters as read, categories, update checks, long-strip mode, accounts, analytics, and a folder picker for downloads.
 - The primary device is a Galaxy Z Fold8. Layouts follow the window and the reported fold, never the device name.
 - Downloads are stored in the app's own storage, not in `~/Documents/Shiori`, and no broad storage permission is asked for. The reader is inside the app, not in its own window.

@@ -1,5 +1,19 @@
 package shiori.android.ui.home
 
+import shiori.android.nav.WhenSectionLeft
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -54,7 +68,6 @@ import shiori.android.design.parts.Radius
 import shiori.android.design.parts.ScreenHeader
 import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
-import shiori.android.design.parts.TextAction
 import shiori.android.design.parts.fadingEdges
 import shiori.android.design.parts.surface
 import shiori.android.design.theme.Shiori
@@ -96,7 +109,6 @@ fun HomeScreen(container: AppContainer, navigator: Navigator) {
     }
     var forgetting by remember { mutableStateOf<Manga?>(null) }
     val layout = LocalWindowLayout.current
-    val rail = layout.useRail
     val haptics = LocalHapticFeedback.current
     val read = { each: Ongoing -> navigator.open(Route.Reader(each.entry.manga.toRef(), each.place.chapterId, each.place.page)) }
     val open = { manga: Manga -> navigator.open(Route.Manga(manga.toRef())) }
@@ -104,48 +116,65 @@ fun HomeScreen(container: AppContainer, navigator: Navigator) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         forgetting = manga
     }
-    val side = if (rail) 4.dp else 20.dp
+    val active = items.firstOrNull { it.status == DownloadStatus.RUNNING } ?: items.firstOrNull { it.isActive }
+    val more = items.count { it.isActive } - 1
     val hero = ongoing.firstOrNull()
-    val heroCard = @Composable { modifier: Modifier ->
-        if (hero != null) Continue(hero, if (layout.twoPane) 150.dp else 124.dp, { read(hero) }, { open(hero.entry.manga) }, { forget(hero.entry.manga) }, modifier)
+    val rest = ongoing.drop(1)
+    val scroll = rememberScrollState()
+    val grid = rememberLazyGridState()
+    WhenSectionLeft {
+        scroll.scrollTo(0)
+        grid.scrollToItem(0)
     }
-    val downloads = @Composable { modifier: Modifier ->
-        if (items.isNotEmpty()) Downloads(items, library, { container.downloads.cancel(it) }, { navigator.open(Route.Activity) }, modifier)
+    val header = @Composable { ScreenHeader("Home", Modifier.besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) }) }
+    val download = @Composable { modifier: Modifier ->
+        if (active != null) Downloading(active, more, library, { container.downloads.cancel(active.id) }, { navigator.select(Route.Activity) }, modifier)
     }
-    val rows = @Composable { start: Dp ->
-        if (ongoing.size > 1) Shelf("Ongoing", ongoing.drop(1), { it.entry.manga.key() }, start) { OngoingCover(it, { read(it) }, { forget(it.entry.manga) }) }
-        if (fresh.isNotEmpty()) Shelf("Not started yet", fresh, { it.manga.key() }, start) { FreshCover(it) { open(it.manga) } }
+    val covers = @Composable { modifier: Modifier, minWidth: Dp, edges: PaddingValues ->
+        Covers(grid, minWidth, edges, rest, fresh, download, read, forget, open, modifier)
     }
-    Column(Modifier.fillMaxSize().testTag("home")) {
-        ScreenHeader("Home", Modifier.besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+    Box(Modifier.fillMaxSize().testTag("home")) {
         when {
-            entries == null -> Unit
-            hero == null && fresh.isEmpty() && items.isEmpty() -> EmptyState(
-                ShioriIcons.Book, "Nothing to read yet", "Find something in Browse. What you read and download shows up here.",
-                actionLabel = "Browse", onAction = { navigator.select(Route.Browse) },
-            )
-            // Nothing may lie across a half-opened hinge.
-            layout.twoPane && layout.hinge?.isSeparating == true -> TwoPane(
+            entries == null -> header()
+            hero == null && fresh.isEmpty() && active == null -> Column {
+                header()
+                EmptyState(
+                    ShioriIcons.Book, "Nothing to read yet", "Find something in Browse. What you read and add shows up here.",
+                    actionLabel = "Browse", onAction = { navigator.select(Route.Browse) },
+                )
+            }
+            layout.twoPane && hero != null && (rest.isNotEmpty() || fresh.isNotEmpty() || active != null) -> TwoPane(
                 first = {
-                    Scrolling {
-                        heroCard(Modifier.padding(start = side, end = 16.dp))
-                        downloads(Modifier.padding(start = side, end = 16.dp))
+                    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
+                        header()
+                        HeroPane(hero, { read(hero) }, { open(hero.entry.manga) }, { forget(hero.entry.manga) }, Modifier.weight(1f).padding(start = 4.dp, end = 8.dp, bottom = 12.dp))
                     }
                 },
-                second = { Scrolling { rows(16.dp) } },
-                modifier = Modifier.weight(1f),
+                second = {
+                    Box(
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(start = 8.dp, top = 12.dp, end = 12.dp, bottom = 12.dp).surface(Radius.pane),
+                    ) { covers(Modifier, 104.dp, PaddingValues(16.dp)) }
+                },
             )
-            else -> Scrolling(Modifier.weight(1f)) {
-                if (layout.twoPane && hero != null && items.isNotEmpty()) {
-                    Row(Modifier.padding(start = side, end = 20.dp), Arrangement.spacedBy(16.dp)) {
-                        heroCard(Modifier.weight(1.4f))
-                        downloads(Modifier.weight(1f))
-                    }
-                } else {
-                    heroCard(Modifier.padding(start = side, end = 20.dp))
-                    downloads(Modifier.padding(start = side, end = 20.dp))
+            // Nothing may lie across a half-opened hinge; without a card there is only the grid, which rows can leave free.
+            layout.twoPane && hero == null && layout.hinge?.isSeparating != true -> Column {
+                header()
+                covers(Modifier.weight(1f), 132.dp, PaddingValues(start = 4.dp, top = 8.dp, end = 20.dp, bottom = 24.dp))
+            }
+            else -> Column {
+                header()
+                val side = if (layout.useRail) 4.dp else 20.dp
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().fadingEdges(scroll).verticalScroll(scroll)
+                        .windowInsetsPadding(WindowInsets.navigationBars).padding(top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                ) {
+                    if (hero != null) Continue(hero, 124.dp, { read(hero) }, { open(hero.entry.manga) }, { forget(hero.entry.manga) }, Modifier.padding(start = side, end = 20.dp))
+                    download(Modifier.padding(start = side, end = 20.dp))
+                    if (rest.isNotEmpty()) Strip("Ongoing", rest, { it.entry.manga.key() }, side) { OngoingCover(it, { read(it) }, { forget(it.entry.manga) }, Modifier.width(128.dp)) }
+                    if (fresh.isNotEmpty()) Strip("Not started yet", fresh, { it.manga.key() }, side) { FreshCover(it, { open(it.manga) }, Modifier.width(128.dp)) }
                 }
-                rows(side)
             }
         }
     }
@@ -172,31 +201,92 @@ private fun ongoing(read: List<Pair<Manga, ReadingPlace>>, library: LibraryState
         Ongoing(LibraryEntry(saved?.manga ?: manga, saved, null, null, place), place)
     }
 
+/** The whole pane for what is being read: as much cover as fits. */
 @Composable
-private fun Scrolling(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val scroll = rememberScrollState()
-    Column(
-        modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll)
-            .windowInsetsPadding(WindowInsets.navigationBars).padding(top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
-    ) { content() }
+private fun HeroPane(item: Ongoing, onRead: () -> Unit, onOpen: () -> Unit, onForget: () -> Unit, modifier: Modifier) {
+    val large = largeText()
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        if (large || maxHeight < 440.dp) {
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) { Continue(item, 124.dp, onRead, onOpen, onForget, Modifier) }
+            return@BoxWithConstraints
+        }
+        val manga = item.entry.manga
+        Column(
+            Modifier
+                .pressScale(0.99f)
+                .fillMaxSize()
+                .surface(Radius.pane)
+                .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "remove from Home", onLongClick = onForget, onClick = onOpen)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                Cover(manga.coverSource(item.entry.saved), Modifier.sharedCover(manga.toRef()).width(minOf(maxWidth, maxHeight * 5 / 7)), RoundedCornerShape(18.dp))
+            }
+            Words(item, onRead, Modifier.fillMaxWidth(), ShioriType.screenTitle, titleLines = 2, oneLine = true)
+        }
+    }
+}
+
+@Composable
+private fun Words(item: Ongoing, onRead: () -> Unit, modifier: Modifier, title: TextStyle, titleLines: Int, oneLine: Boolean) {
+    val colors = Shiori.colors
+    val progress by animateFloatAsState(item.place.fraction, Motion.spec(Motion.PANEL_MS), label = "progress")
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(item.entry.manga.title, color = colors.text, style = title, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+        if (oneLine) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                Text(item.place.chapterText, Modifier.weight(1f), color = colors.textMuted, style = ShioriType.body.tabular(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.place.pageText, color = colors.textMuted, style = ShioriType.body.tabular())
+            }
+        } else {
+            Text(item.place.chapterText, color = colors.textMuted, style = ShioriType.meta.tabular(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(item.place.pageText, color = colors.textMuted, style = ShioriType.meta.tabular())
+        }
+        ProgressBar(progress, Modifier.padding(top = 2.dp, bottom = 6.dp))
+        PrimaryButton("Continue", onRead, Modifier.fillMaxWidth(), ShioriIcons.Book)
+    }
+}
+
+/** Everything but the card, as a grid. */
+@Composable
+private fun Covers(
+    grid: LazyGridState,
+    minWidth: Dp,
+    edges: PaddingValues,
+    ongoing: List<Ongoing>,
+    fresh: List<LibraryEntry>,
+    download: @Composable (Modifier) -> Unit,
+    onRead: (Ongoing) -> Unit,
+    onForget: (Manga) -> Unit,
+    onOpen: (Manga) -> Unit,
+    modifier: Modifier,
+) {
+    val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val moves = @Composable { scope: LazyGridItemScope ->
+        with(scope) { Modifier.animateItem(Motion.spec(Motion.FADE_MS), Motion.spec(Motion.PANEL_MS), Motion.spec(Motion.FADE_MS)) }
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(if (largeText()) maxOf(minWidth, 150.dp) else minWidth), modifier.fillMaxSize().fadingEdges(grid), grid, edges,
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(key = "download", span = whole) { download(Modifier) }
+        if (ongoing.isNotEmpty()) {
+            item(key = "ongoing", span = whole) { Title("Ongoing") }
+            items(ongoing, key = { "o" + it.entry.manga.key() }) { OngoingCover(it, { onRead(it) }, { onForget(it.entry.manga) }, moves(this)) }
+        }
+        if (fresh.isNotEmpty()) {
+            item(key = "fresh", span = whole) { Title("Not started yet", Modifier.padding(top = if (ongoing.isEmpty()) 0.dp else 8.dp)) }
+            items(fresh, key = { "f" + it.manga.key() }) { FreshCover(it, { onOpen(it.manga) }, moves(this)) }
+        }
+    }
 }
 
 /** The card that leads back to the page. */
 @Composable
 private fun Continue(item: Ongoing, coverWidth: Dp, onRead: () -> Unit, onOpen: () -> Unit, onForget: () -> Unit, modifier: Modifier) {
-    val colors = Shiori.colors
     val manga = item.entry.manga
-    val progress by animateFloatAsState(item.place.fraction, Motion.spec(Motion.PANEL_MS), label = "progress")
-    val words = @Composable { around: Modifier ->
-        Column(around, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(manga.title, color = colors.text, style = ShioriType.screenTitle, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(item.place.chapterText, color = colors.textMuted, style = ShioriType.meta.tabular(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(item.place.pageText, color = colors.textMuted, style = ShioriType.meta.tabular())
-            ProgressBar(progress, Modifier.padding(top = 2.dp, bottom = 6.dp))
-            PrimaryButton("Continue", onRead, Modifier.fillMaxWidth(), ShioriIcons.Book)
-        }
-    }
     val card = modifier
         .pressScale(0.985f)
         .fillMaxWidth()
@@ -207,12 +297,12 @@ private fun Continue(item: Ongoing, coverWidth: Dp, onRead: () -> Unit, onOpen: 
     if (largeText()) {
         Column(card, Arrangement.spacedBy(14.dp)) {
             cover()
-            words(Modifier.fillMaxWidth())
+            Words(item, onRead, Modifier.fillMaxWidth(), ShioriType.screenTitle, titleLines = 3, oneLine = false)
         }
     } else {
         Row(card, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             cover()
-            words(Modifier.weight(1f))
+            Words(item, onRead, Modifier.weight(1f), ShioriType.screenTitle, titleLines = 3, oneLine = false)
         }
     }
 }
@@ -221,54 +311,38 @@ private fun Continue(item: Ongoing, coverWidth: Dp, onRead: () -> Unit, onOpen: 
 private fun Title(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.semantics { heading() }, color = Shiori.colors.text, style = ShioriType.paneTitle)
 
-/** The running download, and how many others there are. */
+/** The running download; leads to all of them. */
 @Composable
-private fun Downloads(items: List<DownloadItem>, library: LibraryState, onCancel: (String) -> Unit, onAll: () -> Unit, modifier: Modifier) {
+private fun Downloading(item: DownloadItem, more: Int, library: LibraryState, onCancel: () -> Unit, onAll: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
-    val current = items.firstOrNull { it.status == DownloadStatus.RUNNING } ?: items.firstOrNull { it.status == DownloadStatus.QUEUED }
-    val others = summary(items, current)
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Title("Downloads", Modifier.weight(1f))
-            TextAction("See all", onAll)
+    val progress by animateFloatAsState(item.progress, Motion.spec(Motion.FADE_MS), label = "progress")
+    val saved = remember(library, item.manga) { library.manga.firstOrNull { it.manga.isSame(item.manga) } }
+    Row(
+        modifier.pressScale(0.985f).fillMaxWidth().surface(Radius.card, Shiori.colors.raised)
+            .clickable(role = Role.Button, onClickLabel = "see all downloads", onClick = onAll)
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Cover(item.manga.coverSource(saved), Modifier.width(44.dp), Radius.tile)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+            Text(item.manga.title, color = colors.text, style = ShioriType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (more > 0) "${item.stripText()}, $more more after it" else item.stripText(), color = colors.textMuted, style = ShioriType.meta.tabular())
+            ProgressBar(progress)
         }
-        Column(Modifier.pressScale(0.985f).fillMaxWidth().surface(Radius.card).clickable(role = Role.Button, onClickLabel = "see all", onClick = onAll)) {
-            if (current != null) {
-                val progress by animateFloatAsState(current.progress, Motion.spec(Motion.FADE_MS), label = "progress")
-                val saved = remember(library, current.manga) { library.manga.firstOrNull { it.manga.isSame(current.manga) } }
-                Row(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    Cover(current.manga.coverSource(saved), Modifier.width(44.dp), Radius.tile)
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                        Text(current.manga.title, color = colors.text, style = ShioriType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(current.stripText(), color = colors.textMuted, style = ShioriType.meta.tabular())
-                        ProgressBar(progress)
-                    }
-                    ShioriIconButton(ShioriIcons.Close, "Cancel ${current.manga.title}", { onCancel(current.id) }, tint = colors.textMuted, iconSize = 20.dp)
-                }
-            }
-            if (others.isNotEmpty()) {
-                Text(others, Modifier.padding(start = 14.dp, end = 14.dp, top = if (current == null) 16.dp else 0.dp, bottom = 14.dp), color = colors.textMuted, style = ShioriType.meta)
-            }
-        }
+        ShioriIconButton(ShioriIcons.Close, "Cancel ${item.manga.title}", onCancel, tint = colors.textMuted, iconSize = 20.dp)
     }
 }
 
-/** "2 more waiting, 1 not finished" */
-internal fun summary(items: List<DownloadItem>, current: DownloadItem?): String {
-    val waiting = items.count { it.isActive && it !== current }
-    val failed = items.count { it.status == DownloadStatus.FAILED }
-    val done = items.count { it.status == DownloadStatus.COMPLETE }
-    return listOfNotNull(
-        "$waiting more to come".takeIf { waiting > 0 }, "$failed not finished".takeIf { failed > 0 }, "$done finished".takeIf { done > 0 },
-        "Cancelled".takeIf { current == null && failed == 0 && done == 0 },
-    ).joinToString(", ")
-}
-
 @Composable
-private fun <T> Shelf(title: String, items: List<T>, key: (T) -> Any, side: Dp, cover: @Composable (T) -> Unit) {
+private fun <T> Strip(title: String, items: List<T>, key: (T) -> Any, side: Dp, cover: @Composable (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Title(title, Modifier.padding(horizontal = side))
-        LazyRow(contentPadding = PaddingValues(start = side, end = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        val state = rememberLazyListState()
+        // What was read last comes first, and is not left outside.
+        val first = items.first().let(key)
+        LaunchedEffect(first) { state.scrollToItem(0) }
+        WhenSectionLeft { state.scrollToItem(0) }
+        LazyRow(state = state, contentPadding = PaddingValues(start = side, end = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(items, key = key) { item ->
                 Box(Modifier.animateItem(Motion.spec(Motion.FADE_MS), Motion.spec(Motion.PANEL_MS), Motion.spec(Motion.FADE_MS))) { cover(item) }
             }
@@ -277,10 +351,10 @@ private fun <T> Shelf(title: String, items: List<T>, key: (T) -> Any, side: Dp, 
 }
 
 @Composable
-private fun OngoingCover(item: Ongoing, onRead: () -> Unit, onForget: () -> Unit) {
+private fun OngoingCover(item: Ongoing, onRead: () -> Unit, onForget: () -> Unit, modifier: Modifier) {
     val progress by animateFloatAsState(item.place.fraction, Motion.spec(Motion.PANEL_MS), label = "progress")
     Column(
-        Modifier.pressScale().width(128.dp).clip(RoundedCornerShape(14.dp))
+        modifier.pressScale().clip(RoundedCornerShape(14.dp))
             .combinedClickable(role = Role.Button, onClickLabel = "continue", onLongClickLabel = "remove from Home", onLongClick = onForget, onClick = onRead)
             .padding(bottom = 4.dp),
         Arrangement.spacedBy(9.dp),
@@ -292,9 +366,9 @@ private fun OngoingCover(item: Ongoing, onRead: () -> Unit, onForget: () -> Unit
 }
 
 @Composable
-private fun FreshCover(entry: LibraryEntry, onOpen: () -> Unit) {
+private fun FreshCover(entry: LibraryEntry, onOpen: () -> Unit, modifier: Modifier) {
     Column(
-        Modifier.pressScale().width(128.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "open", onClick = onOpen).padding(bottom = 4.dp),
+        modifier.pressScale().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "open", onClick = onOpen).padding(bottom = 4.dp),
         Arrangement.spacedBy(9.dp),
     ) {
         Cover(entry.manga.coverSource(entry.saved), Modifier.sharedCover(entry.manga.toRef()).fillMaxWidth())

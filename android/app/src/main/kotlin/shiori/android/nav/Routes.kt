@@ -14,13 +14,13 @@ sealed interface Route : NavKey {
     @Serializable data object Shelf : Section
     @Serializable data object Home : Section
     @Serializable data object Browse : Section
+    @Serializable data object Activity : Section
 
     @Serializable data class Manga(val manga: MangaRef) : Route
 
     /** [chapterId] null opens the first chapter. */
     @Serializable data class Reader(val manga: MangaRef, val chapterId: String? = null, val page: Int = 0) : Route
 
-    @Serializable data object Activity : Route
     @Serializable data object Settings : Route
     @Serializable data object Repositories : Route
     @Serializable data object Licences : Route

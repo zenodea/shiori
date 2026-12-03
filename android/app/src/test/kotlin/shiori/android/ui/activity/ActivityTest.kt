@@ -97,9 +97,8 @@ class ActivityTest : ScreenTestBase() {
     }
 
     @Test fun `empty says what will show up here`() {
-        downloads.items.value = emptyList()
-        start()
-        compose.onNodeWithText("Nothing downloading").assertIsDisplayed()
+        show(Screens.cover) { ActivityScreen(FakeContainer(downloads = FakeDownloads()), it) }
+        compose.onNodeWithText("Nothing downloaded yet").assertIsDisplayed()
         screenshot("activity-empty")
     }
 

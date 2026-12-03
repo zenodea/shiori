@@ -1,5 +1,10 @@
 package shiori.android.ui.home
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import kotlin.test.assertTrue
+import androidx.compose.ui.test.performScrollTo
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -51,6 +56,8 @@ class HomeScreenTest {
         container.shelf.read(Demo.harbor.toRef(), ReadingPlace("${Demo.harbor.id}:12", "Twelve", 12.0, 42.0, 11, 42, 7, 24, at = 2))
     }
 
+    private fun tab(name: String) = compose.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
     private fun onHome(text: String) = compose.onNode(hasText(text, substring = true) and hasAnyAncestor(hasTestTag("home")))
 
     @Test @Config(qualifiers = Screens.COVER) fun `goes on at the page`() {
@@ -71,13 +78,27 @@ class HomeScreenTest {
 
     @Test @Config(qualifiers = Screens.COVER) fun `downloads lead to all of them`() {
         start(Screens.cover)
-        compose.onNodeWithText("See all").performClick()
+        onHome("Downloading 7 of 12").performClick()
         assertEquals(Route.Activity, navigator.current)
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `with nothing it leads to Browse`() {
         start(Screens.cover, FakeContainer(downloads = FakeDownloads()))
         compose.onNodeWithText("Nothing to read yet").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `another section and back starts at the top`() {
+        reading()
+        start(Screens.cover)
+        val top = { onHome("Continue").fetchSemanticsNode().boundsInRoot.top }
+        val before = top()
+        compose.onNode(hasText("Not started yet")).performScrollTo()
+        assertTrue(top() < before)
+        tab("Library").performClick()
+        compose.waitForIdle()
+        tab("Home").performClick()
+        compose.waitForIdle()
+        assertEquals(before, top())
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun coverDark() = shot("cover-dark", Screens.cover)

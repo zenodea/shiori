@@ -70,12 +70,13 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
                     Route.Shelf -> ShelfScreen(container, own)
                     Route.Browse -> BrowseScreen(container, own)
                     Route.Home -> HomeScreen(container, own)
+                    Route.Activity -> ActivityScreen(container, own)
                 }
             }
         }
         entry<Route.Browse> {}
         entry<Route.Home> {}
-        entry<Route.Activity> { ActivityScreen(container, navigator.from(it)) }
+        entry<Route.Activity> {}
         entry<Route.Manga> { MangaScreen(container, navigator.from(it), it.manga) }
         // The reader rises towards you; everything else moves sideways.
         entry<Route.Reader>(

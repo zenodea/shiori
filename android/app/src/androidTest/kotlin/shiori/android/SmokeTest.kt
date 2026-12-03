@@ -37,6 +37,8 @@ class SmokeTest {
         tab("Browse").assertIsSelected()
         pressBack()
         tab("Home").assertIsSelected()
+        tab("Downloads").performClick()
+        tab("Downloads").assertIsSelected()
         tab("Library").performClick()
         compose.onNode(hasText("Harbor of Paper Lanterns") and hasAnyAncestor(hasTestTag("shelf"))).performClick()
         // Unfolded, the shelf shows the manga beside the covers; its second button opens the screen.

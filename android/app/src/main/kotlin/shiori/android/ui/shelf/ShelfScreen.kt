@@ -1,5 +1,8 @@
 package shiori.android.ui.shelf
 
+import kotlinx.coroutines.delay
+import shiori.android.ui.manga.largeText
+import shiori.android.nav.WhenSectionLeft
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import shiori.android.ui.manga.onDevice
@@ -148,6 +151,7 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     val details = rememberSaveableStateHolder()
 
     if (twoPane && selected != null) LaunchedEffect(selected.manga.key(), returns) { model.need(selected.manga, returns) }
+    WhenSectionLeft { grid.scrollToItem(0) }
     // Another choice starts at its top.
     LaunchedEffect(grid) { snapshotFlow { search.text.toString() to filter }.drop(1).collect { grid.requestScrollToItem(0) } }
     // A check mark needs to know how many chapters there are. The selected one has been asked for.
@@ -185,6 +189,15 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     if (!twoPane || selected == null) {
         shelf()
         return
+    }
+    // A manga that is picked again starts at its top too.
+    var before by remember { mutableStateOf(selected.manga.key()) }
+    LaunchedEffect(selected.manga.key()) {
+        if (before != selected.manga.key()) {
+            delay(Motion.FADE_MS.toLong())
+            details.removeState(before)
+        }
+        before = selected.manga.key()
     }
     val reduced = LocalReducedMotion.current
     TwoPane(
@@ -261,7 +274,7 @@ private fun Covers(
             return@Column
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(150.dp),
+            columns = GridCells.Adaptive(if (selected == null || largeText()) 150.dp else 112.dp),
             modifier = Modifier.weight(1f).fadingEdges(grid).testTag("shelf"),
             state = grid,
             contentPadding = PaddingValues(start = side, top = 8.dp, end = 16.dp, bottom = 24.dp + bottom),

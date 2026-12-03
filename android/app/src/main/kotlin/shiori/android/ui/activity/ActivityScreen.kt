@@ -1,5 +1,17 @@
 package shiori.android.ui.activity
 
+import shiori.app.library.SavedManga
+import shiori.android.ui.browse.besideRail
+import shiori.android.shell.HeaderSettingsButton
+import shiori.android.shell.HeaderIcon
+import shiori.android.nav.WhenSectionLeft
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
+import android.text.format.Formatter
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
@@ -67,6 +79,7 @@ import shiori.app.library.DownloadStatus
 import shiori.app.library.LibraryState
 import kotlin.math.roundToInt
 
+/** What is being saved, what came of it, and what is on the device. */
 @Composable
 fun ActivityScreen(container: AppContainer, navigator: Navigator) {
     val downloads = container.downloads
@@ -74,24 +87,81 @@ fun ActivityScreen(container: AppContainer, navigator: Navigator) {
     val library by downloads.library.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val secondScroll = rememberScrollState()
+    WhenSectionLeft {
+        scroll.scrollTo(0)
+        secondScroll.scrollTo(0)
+    }
     val read = { item: DownloadItem -> navigator.open(Route.Reader(item.manga.toRef(), item.firstChapter(library))) }
+    val open = { saved: SavedManga -> navigator.open(Route.Manga(saved.manga.toRef())) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Downloads", onBack = navigator::back)
+        ScreenHeader("Downloads", Modifier.besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
         when {
-            items.isEmpty() -> EmptyState(
+            items.isEmpty() && library.manga.isEmpty() -> EmptyState(
                 ShioriIcons.Activity,
-                "Nothing downloading",
+                "Nothing downloaded yet",
                 "Chapters you download show up here while they are saved to ${thisDevice()}.",
             )
             LocalWindowLayout.current.twoPane -> TwoPane(
-                first = { Pane(scroll, inner = Modifier.padding(start = 20.dp, end = 16.dp)) { ActiveSections(items, library, downloads, large = true) } },
-                second = { Pane(secondScroll, inner = Modifier.padding(start = 16.dp, end = 20.dp)) { EndedSections(items, library, downloads, read, large = true) } },
+                first = {
+                    Pane(scroll, inner = Modifier.padding(start = 4.dp, end = 16.dp)) {
+                        if (items.isEmpty()) Idle()
+                        ActiveSections(items, library, downloads, large = true)
+                        EndedSections(items, library, downloads, read, large = true)
+                    }
+                },
+                second = { Pane(secondScroll, inner = Modifier.padding(start = 16.dp, end = 20.dp)) { OnDevice(library, open, large = true) } },
                 modifier = Modifier.weight(1f),
             )
             else -> Pane(scroll, Modifier.weight(1f), Modifier.padding(horizontal = 16.dp)) {
                 ActiveSections(items, library, downloads, large = false)
                 EndedSections(items, library, downloads, read, large = false)
+                OnDevice(library, open, large = false)
             }
+        }
+    }
+}
+
+@Composable
+private fun Idle() {
+    Column {
+        SectionLabel("Downloading", Modifier.heightIn(min = 48.dp))
+        Box(Modifier.fillMaxWidth().surface(Radius.card).padding(20.dp)) {
+            Text("Nothing is downloading.", color = Shiori.colors.textMuted, style = ShioriType.body)
+        }
+    }
+}
+
+private const val FEW = 8
+
+/** The manga that take the most room, and how much that is. */
+@Composable
+private fun OnDevice(library: LibraryState, onOpen: (SavedManga) -> Unit, large: Boolean) {
+    if (library.manga.isEmpty()) return
+    val context = LocalContext.current
+    var all by rememberSaveable { mutableStateOf(false) }
+    val sorted = remember(library) { library.manga.sortedByDescending { it.sizeBytes } }
+    val width = if (large) 52.dp else 44.dp
+    Column {
+        SectionLabel("On ${thisDevice()}, ${Formatter.formatShortFileSize(context, sorted.sumOf { it.sizeBytes })}", Modifier.heightIn(min = 48.dp))
+        Column(Modifier.fillMaxWidth().surface(Radius.card).animateContentSize(Motion.spec(Motion.FADE_MS))) {
+            (if (all) sorted else sorted.take(FEW)).forEachIndexed { index, saved ->
+                key(saved.manga.sourceId, saved.manga.id, saved.manga.url) {
+                    if (index > 0) Divider(Modifier.padding(horizontal = 12.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "open") { onOpen(saved) }.padding(horizontal = if (large) 14.dp else 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Cover(saved.manga.coverSource(saved), Modifier.width(width), Radius.tile)
+                        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+                            Text(saved.manga.title, color = Shiori.colors.text, style = ShioriType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Detail(chapters(saved.chapters.size))
+                        }
+                        Detail(Formatter.formatShortFileSize(context, saved.sizeBytes))
+                    }
+                }
+            }
+            if (sorted.size > FEW) TextAction(if (all) "Show fewer" else "Show all ${sorted.size}", { all = !all }, Modifier.fillMaxWidth())
         }
     }
 }

@@ -20,8 +20,6 @@ import shiori.android.design.motion.Motion
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
 
-/** False in a section that stays built but is not showing: its covers must not fly. */
-val LocalSharesCovers = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 // Covers of the manga screens that are composed now, with how many there are.
 private val destinations = mutableStateMapOf<String, List<() -> Boolean>>()
@@ -50,7 +48,7 @@ fun Modifier.sharedCover(manga: MangaRef, destination: Boolean = false, visible:
             }
         }
     }
-    val shares = LocalSharesCovers.current
+    val shares = LocalSectionShown.current
     val config = remember(key, shares) {
         object : SharedTransitionScope.SharedContentConfig {
             override val SharedTransitionScope.SharedContentState.isEnabled: Boolean get() = if (destination) isVisible() else shares() && destinations[key].orEmpty().any { it() }
