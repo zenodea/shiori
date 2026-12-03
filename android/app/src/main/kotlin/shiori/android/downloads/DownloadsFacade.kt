@@ -7,7 +7,7 @@ import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Page
 
-/** Why a queued download is not running. */
+/** Why a queued download is not running. WIFI also when there is no network at all and only Wi-Fi may be used. */
 enum class WaitReason { WIFI, NETWORK, STORAGE }
 
 /** One row in Activity: everything queued for one manga. */
@@ -44,6 +44,7 @@ interface DownloadsFacade {
 
     fun cancel(itemId: String)
 
+    /** Cancels only these queued or running chapters; the rest of the manga's item goes on. */
     fun cancelChapters(manga: Manga, chapterIds: Collection<String>)
 
     /** Queues a failed item's missing chapters again. */

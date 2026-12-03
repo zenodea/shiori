@@ -1,0 +1,25 @@
+<resources>
+    <string name="downloads_channel_progress">Saving chapters</string>
+    <string name="downloads_channel_results">Finished and failed downloads</string>
+    <string name="downloads_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="downloads_waiting_network">Waiting for a connection</string>
+    <string name="downloads_chapter_of">Chapter %1$d of %2$d</string>
+    <string name="downloads_cancel">Cancel</string>
+    <string name="downloads_cancel_all">Cancel all</string>
+    <plurals name="downloads_saving">
+        <item quantity="one">Saving %1$d manga</item>
+        <item quantity="other">Saving %1$d manga</item>
+    </plurals>
+    <plurals name="downloads_chapters_of">
+        <item quantity="one">%1$d of %2$d chapter</item>
+        <item quantity="other">%1$d of %2$d chapters</item>
+    </plurals>
+    <plurals name="downloads_finished">
+        <item quantity="one">%1$d chapter saved.</item>
+        <item quantity="other">%1$d chapters saved.</item>
+    </plurals>
+    <plurals name="downloads_failed">
+        <item quantity="one">%1$d chapter was not saved.</item>
+        <item quantity="other">%1$d chapters were not saved.</item>
+    </plurals>
+</resources>
