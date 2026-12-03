@@ -1,5 +1,10 @@
 package shiori.android.shell
 
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.LaunchedEffect
+import shiori.android.ui.updates.UpdatesScreen
 import shiori.android.ui.home.HomeScreen
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -60,22 +65,32 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
     val restartNeeded by container.sources.restartNeeded.collectAsStateWithLifecycle()
     val running = items.count { it.status == DownloadStatus.RUNNING }
 
+    val kept by container.shelf.state.collectAsStateWithLifecycle()
+    val updates by container.updates.state.collectAsStateWithLifecycle()
+    val unseen = remember(kept, updates) { updates?.inLibrary(kept).orEmpty().count { !it.seen } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(container, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { container.networkReturns.collect { container.updates.checkIfDue() } }
+    }
+
     val entries = entryProvider<NavKey> {
         // The sections are one screen, so the bar stays where it is and no section is built again.
         entry<Route.Shelf> {
             BackHandler(navigator.backToHome, navigator::back)
-            SectionScaffold(navigator.from(navigator.section), navigator.section, running) { section ->
+            SectionScaffold(navigator.from(navigator.section), navigator.section, SectionBadges(unseen, running)) { section ->
                 val own = navigator.from(section)
                 when (section) {
                     Route.Shelf -> ShelfScreen(container, own)
                     Route.Browse -> BrowseScreen(container, own)
                     Route.Home -> HomeScreen(container, own)
+                    Route.Updates -> UpdatesScreen(container, own)
                     Route.Activity -> ActivityScreen(container, own)
                 }
             }
         }
         entry<Route.Browse> {}
         entry<Route.Home> {}
+        entry<Route.Updates> {}
         entry<Route.Activity> {}
         entry<Route.Manga> { MangaScreen(container, navigator.from(it), it.manga) }
         // The reader rises towards you; everything else moves sideways.

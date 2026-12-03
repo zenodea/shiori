@@ -1,5 +1,8 @@
 package shiori.android.fake
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import shiori.android.kept.Updates
 import shiori.android.kept.Shelf
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,7 @@ class FakeContainer(
     override val shelf: Shelf = Shelf(),
 ) : AppContainer {
     override val catalog = MangaCatalog(sources, downloads)
+    override val updates = Updates(null, CoroutineScope(SupervisorJob() + Dispatchers.Default), shelf, catalog)
     override val networkReturns = MutableStateFlow(0)
 
     companion object {

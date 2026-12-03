@@ -80,16 +80,26 @@ import shiori.android.nav.Route
 
 private data class SectionItem(val route: Route.Section, val label: String, val icon: ImageVector)
 
+/** The numbers on the bar. */
+data class SectionBadges(val updates: Int = 0, val downloads: Int = 0) {
+    fun of(section: Route.Section): Int = when (section) {
+        Route.Updates -> updates
+        Route.Activity -> downloads
+        else -> 0
+    }
+}
+
 private val items = listOf(
     SectionItem(Route.Shelf, "Library", ShioriIcons.Shelf),
-    SectionItem(Route.Home, "Home", ShioriIcons.Home),
     SectionItem(Route.Browse, "Browse", ShioriIcons.Compass),
+    SectionItem(Route.Home, "Home", ShioriIcons.Home),
+    SectionItem(Route.Updates, "Updates", ShioriIcons.Bell),
     SectionItem(Route.Activity, "Downloads", ShioriIcons.Activity),
 )
 
 /** The sections with the bar at the bottom (narrow) or the rail at the side (wide). */
 @Composable
-fun SectionScaffold(navigator: Navigator, selected: Route.Section, running: Int, section: @Composable (Route.Section) -> Unit) {
+fun SectionScaffold(navigator: Navigator, selected: Route.Section, badges: SectionBadges, section: @Composable (Route.Section) -> Unit) {
     val content = @Composable { Sections(selected, section) }
     // The same content moves between the two layouts, so folding keeps what it remembers.
     val current by rememberUpdatedState(content)
@@ -97,13 +107,13 @@ fun SectionScaffold(navigator: Navigator, selected: Route.Section, running: Int,
     if (LocalWindowLayout.current.useRail) {
         val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
         Row(Modifier.fillMaxSize()) {
-            Rail(navigator, selected, running, Modifier.windowInsetsPadding(sides))
+            Rail(navigator, selected, badges, Modifier.windowInsetsPadding(sides))
             Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(sides)) { moving() }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) { moving() }
-            BottomBar(navigator, selected, running)
+            BottomBar(navigator, selected, badges)
         }
     }
 }
@@ -138,7 +148,7 @@ private fun Sections(selected: Route.Section, section: @Composable (Route.Sectio
 }
 
 @Composable
-private fun BottomBar(navigator: Navigator, selected: Route.Section, running: Int) {
+private fun BottomBar(navigator: Navigator, selected: Route.Section, badges: SectionBadges) {
     val colors = Shiori.colors
     Column(Modifier.background(colors.surface)) {
         Divider()
@@ -146,16 +156,16 @@ private fun BottomBar(navigator: Navigator, selected: Route.Section, running: In
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 6.dp, vertical = 6.dp)
                 .selectableGroup(),
         ) {
-            items.forEach { SectionButton(it, it.route == selected, running, Modifier.weight(1f)) { navigator.select(it.route) } }
+            items.forEach { SectionButton(it, it.route == selected, badges, Modifier.weight(1f)) { navigator.select(it.route) } }
         }
     }
 }
 
 @Composable
-private fun Rail(navigator: Navigator, selected: Route.Section, running: Int, modifier: Modifier) {
+private fun Rail(navigator: Navigator, selected: Route.Section, badges: SectionBadges, modifier: Modifier) {
     Column(
         modifier
             .fillMaxHeight()
@@ -174,25 +184,25 @@ private fun Rail(navigator: Navigator, selected: Route.Section, running: Int, mo
                 Image(painterResource(R.drawable.shiori_icon), null, Modifier.size(36.dp))
                 Spacer(Modifier.height(6.dp))
             }
-            items.forEach { SectionButton(it, it.route == selected, running, Modifier) { navigator.select(it.route) } }
+            items.forEach { SectionButton(it, it.route == selected, badges, Modifier) { navigator.select(it.route) } }
         }
         ShioriIconButton(ShioriIcons.Sliders, "Settings", { navigator.open(Route.Settings) }, tint = Shiori.colors.textMuted)
     }
 }
 
 @Composable
-private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun SectionButton(item: SectionItem, selected: Boolean, badges: SectionBadges, modifier: Modifier, onClick: () -> Unit) {
     val colors = Shiori.colors
     val on by animateFloatAsState(if (selected) 1f else 0f, Motion.spec(Motion.TAB_MS), label = "tab")
     val color = lerp(colors.textMuted, colors.text, on)
-    val badge = if (item.route == Route.Activity) running else 0
+    val badge = badges.of(item.route)
     Column(
         modifier
             .pressScale(0.94f)
             .clip(Radius.group)
             .selectable(selected, role = Role.Tab, onClick = onClick)
-            .semantics(mergeDescendants = true) { if (badge > 0) stateDescription = "$badge downloading" }
-            .padding(vertical = 4.dp, horizontal = 6.dp),
+            .semantics(mergeDescendants = true) { if (badge > 0) stateDescription = if (item.route == Route.Updates) "$badge new" else "$badge downloading" }
+            .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -220,7 +230,7 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
             style = ShioriType.nav,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = ShioriType.nav.fontSize),
+            autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = ShioriType.nav.fontSize),
         )
     }
 }

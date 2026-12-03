@@ -37,6 +37,7 @@ class SmokeTest {
         tab("Browse").assertIsSelected()
         pressBack()
         tab("Home").assertIsSelected()
+        tab("Updates").performClick()
         tab("Downloads").performClick()
         tab("Downloads").assertIsSelected()
         tab("Library").performClick()

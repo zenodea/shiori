@@ -1,6 +1,5 @@
 package shiori.android.kept
 
-import android.util.AtomicFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,7 +11,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import shiori.android.catalog.MangaRef
 import shiori.android.catalog.isSame
 import shiori.android.catalog.neighbour
@@ -24,9 +22,6 @@ import shiori.app.library.SavedManga
 import shiori.core.Chapter
 import shiori.core.Manga
 import java.io.File
-import java.io.FileNotFoundException
-import java.io.FileOutputStream
-import java.io.IOException
 
 /** Where reading stopped. Pages count from 0. */
 @Serializable
@@ -95,13 +90,13 @@ data class Kept(val manga: List<KeptManga> = emptyList()) {
     operator fun get(ref: MangaRef): KeptManga? = manga.firstOrNull { it.manga.isSame(ref) }
 }
 
-private fun MangaRef.isSame(other: MangaRef) = id == other.id && sourceId == other.sourceId && url == other.url
+internal fun MangaRef.isSame(other: MangaRef) = id == other.id && sourceId == other.sourceId && url == other.url
 
 /** The user's library and where they stopped reading. Stays on this device. Safe to call from the UI thread. */
-class Shelf private constructor(private val file: AtomicFile?, private val path: File?, scope: CoroutineScope?) {
+class Shelf private constructor(private val file: JsonFile<Kept>?, scope: CoroutineScope?) {
     /** Only in memory. */
-    constructor() : this(null, null, null)
-    constructor(path: File, scope: CoroutineScope) : this(AtomicFile(path), path, scope)
+    constructor() : this(null, null)
+    constructor(path: File, scope: CoroutineScope) : this(JsonFile(path, Kept.serializer(), Kept()), scope)
 
     // One at a time, in the order they were asked for.
     private val worker = scope?.let { CoroutineScope(it.coroutineContext + Dispatchers.IO.limitedParallelism(1)) }
@@ -111,8 +106,10 @@ class Shelf private constructor(private val file: AtomicFile?, private val path:
     val state: StateFlow<Kept?> = _state.asStateFlow()
 
     init {
-        worker?.launch { _state.value = load() }
-        worker?.launch { _state.filterNotNull().drop(1).collect(::write) }
+        if (file != null) worker?.launch {
+            _state.value = file.read()
+            launch { _state.filterNotNull().drop(1).collect(file::write) }
+        }
     }
 
     fun add(manga: MangaRef) = change(manga) { it.copy(manga = manga, inLibrary = true) }
@@ -151,38 +148,6 @@ class Shelf private constructor(private val file: AtomicFile?, private val path:
             }
         }
         if (worker == null) _state.update { all(it ?: Kept()) } else worker.launch { _state.update { all(it ?: Kept()) } }
-    }
-
-    private fun load(): Kept = try {
-        json.decodeFromString<Kept>(file!!.readFully().decodeToString())
-    } catch (_: FileNotFoundException) {
-        Kept()
-    } catch (_: IOException) {
-        keepAside()
-    } catch (_: IllegalArgumentException) { // SerializationException is one.
-        keepAside()
-    }
-
-    /** [write] replaces the file, so one that cannot be read moves away first. */
-    private fun keepAside(): Kept {
-        path!!.renameTo(File("$path.bad"))
-        return Kept()
-    }
-
-    private fun write(kept: Kept) {
-        var stream: FileOutputStream? = null
-        try {
-            stream = file!!.startWrite()
-            stream.write(json.encodeToString(kept).encodeToByteArray())
-            file.finishWrite(stream)
-        } catch (_: IOException) {
-            // The next change writes everything again.
-            file!!.failWrite(stream)
-        }
-    }
-
-    private companion object {
-        val json = Json { ignoreUnknownKeys = true }
     }
 }
 

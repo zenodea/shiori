@@ -14,6 +14,7 @@ sealed interface Route : NavKey {
     @Serializable data object Shelf : Section
     @Serializable data object Home : Section
     @Serializable data object Browse : Section
+    @Serializable data object Updates : Section
     @Serializable data object Activity : Section
 
     @Serializable data class Manga(val manga: MangaRef) : Route

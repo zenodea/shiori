@@ -70,6 +70,7 @@ class NavigationTest {
         tab("Browse").performClick().assertIsSelected()
         back()
         tab("Home").assertIsSelected()
+        tab("Updates").performClick().assertIsSelected()
         tab("Downloads").performClick().assertIsSelected()
         compose.onNodeWithText("Up next").assertExists()
         tab("Library").performClick().assertIsSelected()

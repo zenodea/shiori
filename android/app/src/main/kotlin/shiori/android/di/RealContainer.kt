@@ -1,5 +1,6 @@
 package shiori.android.di
 
+import shiori.android.kept.Updates
 import kotlinx.coroutines.launch
 import shiori.android.kept.Shelf
 import shiori.android.covers.CoverDisk
@@ -38,5 +39,6 @@ class RealContainer(
     override val covers = AppCoverLoader(CoverDisk(File(context.cacheDir, "covers")), sources::fetchCover)
     override val catalog = MangaCatalog(sources, downloads)
     override val shelf = Shelf(File(context.filesDir, "library.json"), scope).also { shelf -> scope.launch { shelf.follow(downloads) } }
+    override val updates = Updates(File(context.filesDir, "updates.json"), scope, shelf, catalog, covers::awaitIdle)
     override val networkReturns = network.returns().stateIn(scope, SharingStarted.Eagerly, 0)
 }

@@ -107,6 +107,11 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
     val inLibrary = stored?.inLibrary == true || onDevice
     val total = ui.rows?.size?.takeUnless { ui.onlySaved }
     LaunchedEffect(total, stored?.inLibrary) { if (total != null && stored?.inLibrary == true) container.shelf.counted(manga, total) }
+    val listed = ui.loaded.listed
+    LaunchedEffect(listed, stored?.inLibrary) {
+        if (listed != null && stored?.inLibrary == true) container.updates.listed(manga, listed, seen = true)
+        container.updates.seen(manga)
+    }
     val actions = remember(model, navigator, openCheck) {
         ChapterActions(
             read = { id -> navigator.open(Route.Reader(manga, id, reading?.takeIf { it.chapterId == id && !it.finished }?.page ?: 0)) },

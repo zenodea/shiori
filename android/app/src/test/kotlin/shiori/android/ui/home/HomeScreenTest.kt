@@ -1,5 +1,6 @@
 package shiori.android.ui.home
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -99,6 +100,42 @@ class HomeScreenTest {
         tab("Home").performClick()
         compose.waitForIdle()
         assertEquals(before, top())
+    }
+
+    private fun updates() {
+        val chapters = Demo.chapters(Demo.harbor)
+        container.shelf.add(Demo.harbor.toRef())
+        container.updates.listed(Demo.harbor.toRef(), chapters.filter { it.number <= 39 })
+        container.updates.listed(Demo.harbor.toRef(), chapters)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `the number of new chapters goes away once they were looked at`() {
+        updates()
+        start(Screens.cover)
+        tab("Updates").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3 new"))
+        tab("Updates").performClick()
+        compose.onNodeWithText("Chapter 42", substring = true).assertIsDisplayed()
+        compose.saveScreenshot("updates-cover-dark")
+        tab("Home").performClick()
+        compose.waitForIdle()
+        tab("Updates").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        tab("Updates").performClick()
+        compose.onNodeWithText("Chapter 42", substring = true).performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:42"), navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.INNER) fun updatesInner() {
+        updates()
+        start(Screens.inner)
+        tab("Updates").performClick()
+        compose.saveScreenshot("updates-inner-dark")
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun updatesLarge() {
+        updates()
+        start(Screens.cover, fontScale = 2f)
+        tab("Updates").performClick()
+        compose.saveScreenshot("updates-cover-large")
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun coverDark() = shot("cover-dark", Screens.cover)

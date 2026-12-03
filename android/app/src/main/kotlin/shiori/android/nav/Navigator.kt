@@ -83,7 +83,7 @@ class Navigator internal constructor(
 
     companion object {
         private const val PAUSE_MS = 400
-        val sections: List<Route.Section> = listOf(Route.Shelf, Route.Home, Route.Browse, Route.Activity)
+        val sections: List<Route.Section> = listOf(Route.Shelf, Route.Browse, Route.Home, Route.Updates, Route.Activity)
         private val HOME = sections.indexOf(Route.Home)
     }
 }
@@ -91,7 +91,7 @@ class Navigator internal constructor(
 @Composable
 fun rememberNavigator(start: Route.Section = Route.Home): Navigator =
     // Not what a version with other sections saved.
-    key("library, home, browse, downloads") {
+    key("library, browse, home, updates, downloads") {
         val index = rememberSaveable { mutableIntStateOf(Navigator.sections.indexOf(start)) }
         val stacks = Navigator.sections.map { rememberNavBackStack(it) }
         remember(index, *stacks.toTypedArray()) { Navigator(index, stacks) }
