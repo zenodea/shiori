@@ -66,7 +66,9 @@ class BrowseTest : ScreenTestBase() {
 
     @Test fun `switches between popular and latest and between sources`() {
         start()
-        compose.onNodeWithText("Latest").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Order: Popular").performClick()
+        compose.onNodeWithText("Latest").performClick()
+        compose.onNodeWithContentDescription("Order: Latest").assertExists()
         compose.waitForIdle()
         compose.onNodeWithText("Kumo Reads").performClick().assertIsSelected()
         compose.waitForIdle()
@@ -198,7 +200,7 @@ class BrowseTest : ScreenTestBase() {
         }
         start()
         down = false
-        compose.onNodeWithText("Latest").performClick()
+        compose.onNodeWithContentDescription("Order: Popular").performClick(); compose.onNodeWithText("Latest").performClick()
         awaitText("34 chapters")
     }
 

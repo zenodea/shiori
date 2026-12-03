@@ -1,5 +1,6 @@
 package shiori.android.ui.browse
 
+import shiori.android.design.parts.ShioriIconButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
@@ -168,6 +169,40 @@ internal fun LanguageChoice(
         }
     }
 }
+
+/** Popular or Latest, behind one button. */
+@Composable
+internal fun OrderChoice(selected: Listing, menu: MutableState<Boolean>, onSelect: (Listing) -> Unit) {
+    val colors = Shiori.colors
+    var open by menu
+    Box {
+        ShioriIconButton(
+            ShioriIcons.Filter,
+            "Order: ${selected.label}",
+            { open = true },
+            tint = if (selected == Listing.POPULAR) colors.text2 else colors.accentText,
+        )
+        DropdownMenu(open, { open = false }, shape = Radius.row, containerColor = colors.raised) {
+            Listing.entries.forEach { listing ->
+                val on = listing == selected
+                DropdownMenuItem(
+                    text = { Text(listing.label, color = colors.text, style = ShioriType.body) },
+                    onClick = {
+                        open = false
+                        onSelect(listing)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 160.dp).semantics {
+                        role = Role.RadioButton
+                        this.selected = on
+                    },
+                    trailingIcon = { if (on) Icon(ShioriIcons.Check, null, Modifier.size(18.dp), tint = colors.accentText) },
+                )
+            }
+        }
+    }
+}
+
+private val Listing.label: String get() = if (this == Listing.POPULAR) "Popular" else "Latest"
 
 internal sealed interface CountLine {
     data object Loading : CountLine

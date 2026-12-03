@@ -1,5 +1,6 @@
 package shiori.android.ui.browse
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,8 +105,11 @@ fun BrowseScreen(container: AppContainer, navigator: Navigator) {
 }
 
 @Composable
-private fun BrowseHeader(navigator: Navigator, padding: Dp = 0.dp) =
-    ScreenHeader("Browse", Modifier.besideRail(padding), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+private fun BrowseHeader(navigator: Navigator, padding: Dp = 0.dp, filters: @Composable () -> Unit = {}) =
+    ScreenHeader("Browse", Modifier.besideRail(padding), leading = { HeaderIcon() }, actions = {
+        filters()
+        HeaderSettingsButton(navigator)
+    })
 
 @Composable
 private fun NoSourcesYet(container: AppContainer, navigator: Navigator) {
@@ -168,6 +172,7 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
     val chipScroll = rememberScrollState()
     val controlScroll = rememberScrollState()
     val languageMenu = rememberSaveable { mutableStateOf(false) }
+    val orderMenu = rememberSaveable { mutableStateOf(false) }
     val generation = state.shown?.key.orEmpty()
     // A new list starts at its top, with a grid state of its own for the reveal to measure.
     val grid = rememberSaveable(generation, saver = LazyGridState.Saver) { LazyGridState() }
@@ -194,28 +199,20 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
     val showsOrder = !everywhere && query.isEmpty() && source.supportsLatest
     val showsLanguage = !everywhere && group.sources.size > 1
     val order = @Composable { modifier: Modifier ->
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            when {
-                showsOrder -> SegmentedControl(
-                    listOf(Listing.POPULAR to "Popular", Listing.LATEST to "Latest"),
-                    listing,
-                    { listing = it },
-                    label = "Order",
-                    modifier = Modifier.weight(1f),
-                )
-                query.isNotEmpty() -> Text("Results for “$query”", Modifier.weight(1f), color = Shiori.colors.textMuted, style = ShioriType.label)
-            }
-            if (showsLanguage) LanguageChoice(group, source.lang, languageMenu, { language = it })
-        }
+        Text("Results for “$query”", modifier, color = Shiori.colors.textMuted, style = ShioriType.label)
     }
-    val hasOrderRow = showsOrder || showsLanguage || query.isNotEmpty() && !everywhere
+    val hasOrderRow = query.isNotEmpty() && !everywhere
+    val filters = @Composable {
+        if (showsLanguage) LanguageChoice(group, source.lang, languageMenu, { language = it })
+        if (showsOrder) OrderChoice(listing, orderMenu, { listing = it })
+    }
 
     val controls = @Composable {
         Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (columns && (separating == null || separating.isVertical)) {
                 FoldRow(
                     Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 4.dp, end = 20.dp, top = 8.dp),
-                    left = { BrowseHeader(navigator, 4.dp) },
+                    left = { BrowseHeader(navigator, 4.dp, filters) },
                     right = { field(Modifier) },
                 )
                 if (separating == null) {
@@ -226,8 +223,7 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
                     ) {
                         chips(Modifier.weight(1f), 0.dp)
                         if (hasOrderRow) {
-                            val room = (if (showsLanguage) 280 else 200) * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-                            order(Modifier.width(room.dp))
+                            order(Modifier.widthIn(max = 280.dp))
                         }
                     }
                 } else {
@@ -235,7 +231,7 @@ private fun SourceBrowser(container: AppContainer, navigator: Navigator, groups:
                 }
             } else {
                 Column {
-                    BrowseHeader(navigator)
+                    BrowseHeader(navigator, filters = filters)
                     field(Modifier.padding(horizontal = 16.dp))
                 }
                 chips(Modifier, 16.dp)

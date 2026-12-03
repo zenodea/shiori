@@ -76,6 +76,9 @@ import shiori.android.nav.sharedCover
 import shiori.android.reader.ChapterState
 import shiori.android.ui.browse.rememberBrowserCheck
 
+/** px: scrolled further, the cover is not where it was. */
+private const val SCROLLED_AWAY = 60
+
 private enum class Asking { REMOVE_ALL, DELETE_SELECTED }
 
 /** One manga: what it is, and its chapters. */
@@ -171,7 +174,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
                     ui, list, place, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f),
                     hero = {
                         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            SideBySide(manga, ui)
+                            SideBySide(manga, ui) { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < SCROLLED_AWAY }
                             read(Modifier)
                             description()
                         }
@@ -252,9 +255,9 @@ private fun Details(manga: MangaRef, ui: MangaUi, description: @Composable () ->
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (low) {
-                SideBySide(manga, ui)
+                SideBySide(manga, ui) { scroll.value < SCROLLED_AWAY }
             } else {
-                Cover(ui.manga.coverSource(ui.saved), Modifier.sharedCover(manga, destination = true).width(coverWidth), RoundedCornerShape(18.dp))
+                Cover(ui.manga.coverSource(ui.saved), Modifier.sharedCover(manga, destination = true) { scroll.value < SCROLLED_AWAY }.width(coverWidth), RoundedCornerShape(18.dp))
                 Titles(ui, ShioriType.mangaTitleLarge, ShioriType.body)
             }
             description()
@@ -263,9 +266,9 @@ private fun Details(manga: MangaRef, ui: MangaUi, description: @Composable () ->
 }
 
 @Composable
-private fun SideBySide(manga: MangaRef, ui: MangaUi) {
+private fun SideBySide(manga: MangaRef, ui: MangaUi, visible: () -> Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Cover(ui.manga.coverSource(ui.saved), Modifier.sharedCover(manga, destination = true).width(104.dp))
+        Cover(ui.manga.coverSource(ui.saved), Modifier.sharedCover(manga, destination = true, visible).width(104.dp))
         Titles(ui, ShioriType.screenTitle, ShioriType.meta, Modifier.weight(1f).padding(top = 4.dp))
     }
 }

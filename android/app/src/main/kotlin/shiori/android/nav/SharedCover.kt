@@ -1,5 +1,7 @@
 package shiori.android.nav
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -22,33 +24,36 @@ val LocalSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?
 val LocalSharesCovers = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 // Covers of the manga screens that are composed now, with how many there are.
-private val destinations = mutableStateMapOf<String, Int>()
+private val destinations = mutableStateMapOf<String, List<() -> Boolean>>()
 
 /**
  * The cover that flies between a list and the manga screen. Use it on both, once per manga on
- * screen; the manga screen sets [destination]. Between two lists (a section switch) nothing flies.
+ * screen; the manga screen sets [destination], and says with [visible] whether it is scrolled away:
+ * from there it would fly across the whole screen. Between two lists (a section switch) nothing flies.
  * Does nothing in previews, tests without navigation, and with reduced motion.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.sharedCover(manga: MangaRef, destination: Boolean = false): Modifier {
+fun Modifier.sharedCover(manga: MangaRef, destination: Boolean = false, visible: () -> Boolean = { true }): Modifier {
     val transition = LocalSharedTransitionScope.current ?: return this
     if (LocalReducedMotion.current) return this
     val visibility = LocalNavAnimatedContentScope.current
+    val isVisible by rememberUpdatedState(visible)
     val key = "cover:${manga.sourceId}:${manga.id}:${manga.url}"
     if (destination) {
         DisposableEffect(key) {
-            destinations[key] = (destinations[key] ?: 0) + 1
+            val shown = { isVisible() }
+            destinations[key] = destinations[key].orEmpty() + shown
             onDispose {
-                val left = (destinations[key] ?: 1) - 1
-                if (left > 0) destinations[key] = left else destinations.remove(key)
+                val left = destinations[key].orEmpty() - shown
+                if (left.isNotEmpty()) destinations[key] = left else destinations.remove(key)
             }
         }
     }
     val shares = LocalSharesCovers.current
     val config = remember(key, shares) {
         object : SharedTransitionScope.SharedContentConfig {
-            override val SharedTransitionScope.SharedContentState.isEnabled: Boolean get() = destination || (shares() && key in destinations)
+            override val SharedTransitionScope.SharedContentState.isEnabled: Boolean get() = if (destination) isVisible() else shares() && destinations[key].orEmpty().any { it() }
         }
     }
     val spec = Motion.spec<Rect>(Motion.PANEL_MS)

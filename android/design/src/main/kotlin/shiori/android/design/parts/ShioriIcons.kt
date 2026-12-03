@@ -15,6 +15,7 @@ object ShioriIcons {
     val Compass = icon("Compass", 2f, circle(12f, 12f, 9f), "M15.5 8.5l-2 5-5 2 2-5z")
     val Activity = icon("Activity", 2f, "M12 4v10M8 10l4 4 4-4M5 16v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2")
     val Sliders = icon("Sliders", 1.9f, "M4 7h10M18 7h2M4 17h4M12 17h8", circle(16f, 7f, 2f), circle(10f, 17f, 2f))
+    val Filter = icon("Filter", 2f, "M4 7h16M7 12h10M10 17h4")
     val Search = icon("Search", 2f, circle(11f, 11f, 7f), "M20 20l-3.5-3.5")
     val Plus = icon("Plus", 2.2f, "M12 5v14M5 12h14")
     val Back = icon("Back", 2.2f, "M15 5l-7 7 7 7")
