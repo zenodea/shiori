@@ -1,6 +1,10 @@
 package shiori.android.downloads
 
 import android.util.AtomicFile
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -46,6 +50,11 @@ internal class QueueFile(private val path: File) {
         path.renameTo(File("$path.bad"))
     }
 
+    /** Writes whatever [entries] gives, again when that failed: what was cancelled must not come back in the next process. */
+    suspend fun keep(entries: Flow<List<StoredEntry>>) = entries.distinctUntilChanged().collectLatest { latest ->
+        while (!write(latest)) delay(WRITE_AGAIN_MS)
+    }
+
     /** Replaces the file in one step; on failure the old one stays, and this is false. */
     fun write(entries: List<StoredEntry>): Boolean {
         var stream: FileOutputStream? = null
@@ -63,6 +72,7 @@ internal class QueueFile(private val path: File) {
     }
 
     private companion object {
+        const val WRITE_AGAIN_MS = 30_000L
         val json = Json { ignoreUnknownKeys = true }
     }
 }

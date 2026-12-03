@@ -7,6 +7,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -34,6 +38,7 @@ import shiori.engine.SourcesFacade
 import shiori.engine.TrustCheck
 import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -489,14 +494,28 @@ class DownloadQueueTest {
         }
     }
 
-    @Test fun `pictures are checked one at a time`() = queueTest { rig ->
-        var most = 0
-        var now = 0
-        rig.check = { most = maxOf(most, ++now); now-- }
-        rig.queue.enqueue(Demo.harbor, chapters(1))
-        rig.queue.enqueue(Demo.letters, chapters(1, manga = Demo.letters))
-        advanceUntilIdle()
-        assertEquals(1, most)
+    @Test fun `pictures are checked one at a time`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val library = DownloadLibrary(folder.root.toPath().resolve("library"), ownsRoot = true)
+        library.awaitLoaded()
+        val running = AtomicInteger()
+        val most = AtomicInteger()
+        val queue = DownloadQueue(
+            TestSources(), library, MutableStateFlow(Gate(open = true)), scope,
+            checkImage = {
+                most.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                Thread.sleep(50)
+                running.decrementAndGet()
+            },
+            marks = CheckMarks(folder.root.resolve("checks")),
+            freeSpace = { Long.MAX_VALUE },
+            now = { 0 },
+        )
+        queue.enqueue(Demo.harbor, chapters(1))
+        queue.enqueue(Demo.letters, chapters(1, manga = Demo.letters))
+        withTimeout(10_000) { queue.entries.first { list -> list.all { it.status == DownloadStatus.COMPLETE } } }
+        scope.cancel()
+        assertEquals(1, most.get())
     }
 
     @Test fun `a picture that is too large fails its chapter without fetching it again`() = queueTest { rig ->
@@ -510,10 +529,13 @@ class DownloadQueueTest {
     @Test fun `on a full disk, what waits behind the first of a source needs no network either`() = queueTest(space = 0) { rig ->
         rig.queue.enqueue(Demo.harbor, chapters(1))
         rig.queue.enqueue(Demo.market, chapters(1, manga = Demo.market))
-        rig.queue.enqueue(Demo.letters, chapters(1, manga = Demo.letters))
+        // More sources than may work side by side.
+        listOf("kumo", "lantern", "fourth").forEach { source ->
+            rig.queue.enqueue(Demo.letters.copy(id = source, sourceId = source), chapters(1, manga = Demo.letters))
+        }
         advanceTimeBy(6 * 3_600_000L)
         assertEquals(Need.SPACE, rig.queue.entries.value.need())
-        assertEquals(List(3) { WaitReason.STORAGE }, rig.queue.entries.value.toItems(rig.gate.value).map { it.waitingFor })
+        assertEquals(List(5) { WaitReason.STORAGE }, rig.queue.entries.value.toItems(rig.gate.value).map { it.waitingFor })
         rig.queue.cancel(rig.entry().id)
         advanceTimeBy(60_000)
         assertEquals(Need.SPACE, rig.queue.entries.value.need())
@@ -552,10 +574,14 @@ class DownloadQueueTest {
 
     @Test fun `page addresses that expired while waiting are asked for again`() = queueTest { rig ->
         var listedAt = 0L
+        var refused = 0
         rig.sources.pageList = { listedAt = testScheduler.currentTime; 3 }
         rig.sources.fetch = { _, page ->
             delay(if (page == 0) 10 else 1_000)
-            if (testScheduler.currentTime - listedAt > 15 * 60_000) throw EngineException(EngineError.Other("403"))
+            if (testScheduler.currentTime - listedAt > 15 * 60_000) {
+                refused++
+                throw EngineException(EngineError.Other("403"))
+            }
             IMAGE
         }
         rig.queue.enqueue(Demo.harbor, chapters(1))
@@ -565,6 +591,7 @@ class DownloadQueueTest {
         rig.gate.value = Gate(open = true)
         advanceUntilIdle()
         assertEquals(DownloadStatus.COMPLETE to 2, rig.entry().status to rig.sources.lists)
+        assertEquals(0, refused)
     }
 
     @Test fun `addresses that work once are asked for again before a page counts as failed`() = queueTest { rig ->
@@ -725,6 +752,21 @@ class DownloadQueueTest {
         assertFalse(file.write(entries))
         folder.root.resolve("queue.json.new").delete()
         assertTrue(file.write(entries))
+    }
+
+    @Test fun `a queue that could not be written is written later`() = runTest {
+        val path = folder.root.resolve("queue.json")
+        val entries = MutableStateFlow(listOf(QueueEntry("a", Demo.harbor, chapters(1), 1)).toStored())
+        folder.root.resolve("queue.json.new").mkdirs()
+        val job = launch { QueueFile(path).keep(entries) }
+        runCurrent()
+        assertFalse(path.exists())
+        entries.value = emptyList()
+        runCurrent()
+        folder.root.resolve("queue.json.new").delete()
+        advanceTimeBy(31_000)
+        assertEquals("[]", path.readText())
+        job.cancel()
     }
 
     private companion object {

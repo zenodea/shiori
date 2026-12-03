@@ -1,5 +1,13 @@
 package shiori.android.sources
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okio.Buffer
 import okio.Source
@@ -7,7 +15,14 @@ import okio.Timeout
 import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.time.Duration
+import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 import shiori.engine.EngineError
 import shiori.engine.EngineException
 
@@ -35,6 +50,25 @@ class ImageSizeTest {
         val body = Endless(Long.MAX_VALUE)
         assertEquals(tooLarge, failure(body, -1, MAX_COVER_BYTES))
         assertEquals(MAX_COVER_BYTES, body.given / MAX_COVER_BYTES * MAX_COVER_BYTES)
+    }
+
+    @Test
+    fun `cancelling ends a cover whose body stalls`() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val answered = CompletableDeferred<Unit>()
+            thread(isDaemon = true) {
+                val socket = server.accept()
+                socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nsome".toByteArray())
+                answered.complete(Unit)
+            }
+            val client = OkHttpClient.Builder().readTimeout(Duration.ofSeconds(30)).build()
+            val call = client.newCall(Request.Builder().url("http://127.0.0.1:${server.localPort}/").build())
+            val job = launch(Dispatchers.IO) { runCatching { call.limitedBytes(MAX_COVER_BYTES) } }
+            answered.await()
+            delay(300) // Into the body.
+            assertTrue(measureTime { job.cancelAndJoin() } < 5.seconds)
+            assertTrue(call.isCanceled())
+        }
     }
 
     @Test

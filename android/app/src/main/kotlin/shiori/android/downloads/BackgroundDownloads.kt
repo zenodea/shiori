@@ -10,7 +10,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -72,10 +71,7 @@ internal class BackgroundDownloads(
     init {
         val notifications = DownloadNotifications(context.applicationContext)
         scope.launch(Dispatchers.IO) {
-            queue.entries.map { it.toStored() }.distinctUntilChanged().collectLatest { entries ->
-                // On a full disk too, what was cancelled must not come back in the next process.
-                while (!queueFile.write(entries)) delay(WRITE_AGAIN_MS)
-            }
+            queueFile.keep(queue.entries.map { it.toStored() })
         }
         scope.launch(Dispatchers.Main) {
             combine(queue.entries.map { it.need() }, settings.settings, screen.visible, network, screen.resumes) { need, set, visible, net, resumes ->
@@ -137,7 +133,6 @@ internal class BackgroundDownloads(
 
     private companion object {
         const val SPACE_CHECK_MS = 10_000L
-        const val WRITE_AGAIN_MS = 30_000L
     }
 }
 

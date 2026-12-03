@@ -8,8 +8,12 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Call
 import okhttp3.ResponseBody
 import okio.Buffer
 import shiori.android.sources.ChapterSanitizer.sanitize
@@ -128,7 +132,7 @@ internal class SourceCalls(private val records: MangaRecords) {
 
     suspend fun cover(source: Source, url: String): ByteArray {
         val http = source as? HttpSource ?: fail(EngineError.ExtensionFailed("This source has no covers."))
-        return http.client.newCall(GET(url, http.headers)).awaitSuccess().use { it.body.limitedBytes(MAX_COVER_BYTES) }
+        return http.client.newCall(GET(url, http.headers)).limitedBytes(MAX_COVER_BYTES)
     }
 
     private fun known(mangaId: String): SManga {
@@ -216,6 +220,17 @@ internal class SourceCalls(private val records: MangaRecords) {
 // An app may have no more than 192 MB of memory, and several images are fetched at a time.
 internal const val MAX_PAGE_BYTES = 24L * 1024 * 1024
 internal const val MAX_COVER_BYTES = 8L * 1024 * 1024
+
+/** Also cancels the call while the body is read, where [awaitSuccess] no longer does. As in HttpSource.getImage. */
+@OptIn(InternalCoroutinesApi::class)
+internal suspend fun Call.limitedBytes(limit: Long): ByteArray {
+    val handle = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true) { if (it != null) cancel() }
+    try {
+        return awaitSuccess().use { it.body.limitedBytes(limit) }
+    } finally {
+        handle.dispose()
+    }
+}
 
 internal fun ResponseBody.limitedBytes(limit: Long): ByteArray {
     if (contentLength() > limit) imageTooLarge()
