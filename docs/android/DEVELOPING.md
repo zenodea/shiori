@@ -58,7 +58,7 @@ owner or the orchestrator first; adding to it is fine once agreed, changing it b
 | `AppContainer` | `app/.../di` | Every screen receives it. No service locator, no DI library. |
 
 `RealContainer` still uses `NoSources`; replace it with `createSourcesFacade(context)` when `:android:sources` lands.
-`LibraryDownloads` works while the process lives; the foreground service, Wi-Fi only and restart are still to come.
+How downloads run in the background is in [DOWNLOADS.md](DOWNLOADS.md).
 
 ## Navigation and state
 
