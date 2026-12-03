@@ -1,5 +1,6 @@
 package shiori.android.ui.manga
 
+import android.app.Activity
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -60,6 +62,7 @@ import shiori.android.fake.FakeSources
 import shiori.android.nav.Route
 import shiori.android.nav.Navigator
 import shiori.android.nav.rememberNavigator
+import shiori.android.ui.answerCheck
 import shiori.android.testing.Screens
 import shiori.android.testing.TestWindow
 import shiori.android.testing.saveScreenshot
@@ -233,6 +236,41 @@ class MangaScreenTest {
         text("Try again").performClick()
         text("30 of 42 on this phone").assertIsDisplayed()
         compose.saveScreenshot("manga-back-online")
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a browser check is opened, and passing it loads the chapters`() {
+        val sources = FakeSources().apply { failure = EngineException(EngineError.CloudflareChallenge("https://example.org", "agent")) }
+        start(Screens.cover, container(sources))
+        text("Showing only the chapters on this phone. The source asks for a browser check.").assertIsDisplayed()
+        sources.failure = null
+        compose.answerCheck(Activity.RESULT_CANCELED) { text("Open browser check").performClick() }
+        text("30 on this phone").assertIsDisplayed()
+        compose.answerCheck(Activity.RESULT_OK) { text("Open browser check").performClick() }
+        text("30 of 42 on this phone").assertIsDisplayed()
+        gone("browser check")
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a browser check is offered when nothing is saved too`() {
+        nothingSaved()
+        val sources = FakeSources().apply { failure = EngineException(EngineError.CloudflareChallenge("https://example.org", "agent")) }
+        start(Screens.cover, container(sources))
+        text("Chapters could not be loaded").assertIsDisplayed()
+        sources.failure = null
+        compose.answerCheck(Activity.RESULT_OK) { text("Open browser check").performScrollTo().performClick() }
+        text("42 chapters").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `Read opens a saved chapter once the source fails`() {
+        downloads.library.value = downloads.library.value.copy(manga = emptyList())
+        downloads.save(Demo.harbor, Demo.chapters(Demo.harbor).filter { it.number in 5.0..10.0 })
+        val sources = FakeSources()
+        start(Screens.cover, container(sources))
+        text("6 of 42 on this phone")
+        sources.failure = EngineException(EngineError.NetworkUnavailable)
+        compose.onNodeWithTag("chapters").performTouchInput { swipeDown() }
+        text("Not refreshed. Check your connection and try again.")
+        text("Read").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:5"), navigator.current)
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `saved chapters the source dropped stay and can be read`() {

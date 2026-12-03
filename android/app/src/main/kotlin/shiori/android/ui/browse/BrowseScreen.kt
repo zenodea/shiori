@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
+import shiori.android.catalog.browserCheck
 import shiori.android.catalog.forUser
 import shiori.android.catalog.toRef
 import shiori.android.design.layout.LocalWindowLayout
@@ -386,7 +387,9 @@ private fun MoreRow(error: Throwable?, onRetry: () -> Unit) {
             )
         } else {
             Text(error.forUser(), Modifier.weight(1f, fill = false), color = Shiori.colors.textMuted, style = ShioriType.meta)
-            TextAction("Try again", onRetry)
+            val openCheck = rememberBrowserCheck { passed -> if (passed) onRetry() }
+            val check = error.browserCheck()
+            if (check == null) TextAction("Try again", onRetry) else TextAction(OPEN_BROWSER_CHECK, { openCheck(check) })
         }
     }
 }

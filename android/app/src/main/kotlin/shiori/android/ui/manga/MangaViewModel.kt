@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import shiori.android.catalog.MangaRef
+import shiori.android.catalog.browserCheck
 import shiori.android.catalog.chaptersOf
 import shiori.android.catalog.forUser
 import shiori.android.catalog.isSame
@@ -30,6 +31,7 @@ import shiori.app.library.SavedManga
 import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Source
+import shiori.engine.EngineError
 
 /** What came from the source. */
 internal data class LoadedManga(
@@ -38,6 +40,8 @@ internal data class LoadedManga(
     val listed: List<Chapter>? = null,
     /** Why the last load failed; a sentence. */
     val failure: String? = null,
+    /** What ends that failure: the site's browser check, then a refresh. */
+    val browserCheck: EngineError.CloudflareChallenge? = null,
     val refreshing: Boolean = false,
 )
 
@@ -57,8 +61,8 @@ internal data class MangaUi(
     /** The source's chapters are still to come. */
     val waiting: Boolean = onlySaved && loaded.failure == null
 
-    /** Where reading starts; null when not known yet. */
-    val first: String? get() = rows?.lastOrNull()?.id
+    /** Where reading starts; null when not known yet. While the source fails, a chapter that opens without it. */
+    val first: String? get() = (rows?.lastOrNull { loaded.failure == null || states[it.chapter] == ChapterState.Saved } ?: rows?.lastOrNull())?.id
     val order: List<String> = rows.orEmpty().map { it.id }
 
     /** In reading order, so the first chapter is saved first. */
@@ -116,9 +120,9 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
             attempt { container.catalog.chapterList(manga) }
                 .onSuccess { list ->
                     // What the source listed earlier says more than nothing.
-                    loaded.update { if (list.failure == null) it.copy(listed = list.listed, failure = null) else it.copy(failure = list.failure.forUser()) }
+                    loaded.update { if (list.failure == null) it.copy(listed = list.listed, failure = null, browserCheck = null) else it.failed(list.failure) }
                 }
-                .onFailure { error -> loaded.update { it.copy(failure = error.forUser()) } }
+                .onFailure { error -> loaded.update { it.failed(error) } }
             loaded.update { it.copy(refreshing = false) }
         }
     }
@@ -138,6 +142,8 @@ internal class MangaViewModel(ref: MangaRef, private val container: AppContainer
         viewModelScope.launch { withContext(NonCancellable) { attempt { downloads.removeManga(manga) } } }
     }
 }
+
+private fun LoadedManga.failed(error: Throwable) = copy(failure = error.forUser(), browserCheck = error.browserCheck())
 
 /** Download progress changes the state many times a second, but not the rows. */
 private class Rows(private val manga: Manga) {

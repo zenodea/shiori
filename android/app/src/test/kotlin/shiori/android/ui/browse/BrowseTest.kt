@@ -28,6 +28,7 @@ import shiori.android.nav.Route
 import shiori.android.testing.Screens
 import shiori.android.ui.ScreenTestBase
 import shiori.android.ui.TestSources
+import shiori.android.ui.answerCheck
 import shiori.core.Manga
 import shiori.core.Source
 import shiori.engine.EngineError
@@ -131,6 +132,22 @@ class BrowseTest : ScreenTestBase() {
         fail = false
         compose.onNodeWithText("Try again").performClick()
         compose.waitForIdle()
+        compose.onNodeWithTag("results").performScrollToIndex(19)
+        compose.onNodeWithText("Manga 2-9").assertExists()
+    }
+
+    @Test fun `a browser check before the next page is opened, and passing it loads the page`() {
+        var fail = true
+        sources.pages = { page ->
+            if (page == 2 && fail) throw EngineException(EngineError.CloudflareChallenge("https://example.org", "agent"))
+            SourcePage(List(10) { Manga("m$page-$it", "hoshi", "Manga $page-$it", url = "/$page/$it") }, hasNextPage = page == 1)
+        }
+        start()
+        compose.onNodeWithTag("results").performScrollToIndex(9)
+        compose.waitForIdle()
+        compose.onNodeWithTag("results").performScrollToIndex(10)
+        fail = false
+        compose.answerCheck(android.app.Activity.RESULT_OK) { compose.onNodeWithText("Open browser check").performClick() }
         compose.onNodeWithTag("results").performScrollToIndex(19)
         compose.onNodeWithText("Manga 2-9").assertExists()
     }

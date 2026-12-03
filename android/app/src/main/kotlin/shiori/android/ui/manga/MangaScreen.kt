@@ -71,6 +71,7 @@ import shiori.android.nav.Navigator
 import shiori.android.nav.Route
 import shiori.android.nav.sharedCover
 import shiori.android.reader.ChapterState
+import shiori.android.ui.browse.rememberBrowserCheck
 
 private enum class Asking { REMOVE_ALL, DELETE_SELECTED }
 
@@ -86,12 +87,14 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val reveal = rememberStaggeredReveal("chapters", ready = ui.rows != null)
-    val actions = remember(model, navigator) {
+    val openCheck = rememberBrowserCheck { passed -> if (passed) model.refresh() }
+    val actions = remember(model, navigator, openCheck) {
         ChapterActions(
             read = { navigator.open(Route.Reader(manga, it)) },
             download = { model.download(listOf(it)) },
             cancel = { model.cancel(listOf(it)) },
             refresh = model::refresh,
+            openCheck = openCheck,
         )
     }
     BackHandler(selection.active) { selection.stop() }
