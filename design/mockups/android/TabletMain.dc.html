@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Downloaded, unfolded</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFCAD4}a:hover{color:#FFF1F5}
+</style>
+</helmet>
+<div style="width: 960px; height: 720px; box-sizing: border-box; display: flex; overflow: hidden; background: radial-gradient(760px 520px at 0 0, {{glow}}, rgba(180,67,106,0) 70%), {{bg}}; color: {{text}}; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Sections" style="flex: none; width: 88px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 24px">
+    <img src="/_blob/f74b240ff08c1d6c8ead7b138b2bd9b7" alt="Shiori" style="width: 36px; height: 36px; display: block; margin-bottom: 10px">
+    <a href="TabletMain.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: {{text}}; text-decoration: none">
+      <span style="display: flex; align-items: center; justify-content: center; width: 60px; height: 32px; border-radius: 16px; background: #B4436A"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4v16H5zM9 4h4v16H9zM14 5.500l3.800-1 3.700 15-3.800 1z"></path></svg></span>
+      Downloaded
+    </a>
+    <a href="TabletBrowse.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: {{muted}}; text-decoration: none">
+      <span style="display: flex; align-items: center; justify-content: center; width: 60px; height: 32px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.500 8.500l-2 5-5 2 2-5z"></path></svg></span>
+      Browse
+    </a>
+    <a href="TabletActivity.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: {{muted}}; text-decoration: none">
+      <span style="position: relative; display: flex; align-items: center; justify-content: center; width: 60px; height: 32px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 16v2a2 2 0 002 2h10a2 2 0 002-2v-2"></path></svg><span aria-label="2 running" style="position: absolute; right: 10px; top: -1px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: #B4436A; color: #FFF1F5; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center">2</span></span>
+      Activity
+    </a>
+    <span style="flex: 1"></span>
+    <a href="TabletSettings.dc.html" aria-label="Settings" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: {{muted}}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </a>
+  </nav>
+
+  <main style="flex: none; width: 392px; box-sizing: border-box; display: flex; flex-direction: column; padding: 36px 16px 0 4px">
+    <h1 style="margin: 0 0 14px; font-family: Figtree, Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Downloaded</h1>
+    <label for="search" style="flex: none; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; margin-bottom: 16px; border-radius: 999px; background: {{surface}}; box-shadow: {{edge}}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{muted}}" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.500-3.500"></path></svg>
+      <input id="search" type="search" placeholder="Search downloads" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 16px; color: {{text}}">
+    </label>
+    <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 4px 4px 24px">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px">
+        <sc-for list="{{shelf}}" as="m" hint-placeholder-count="4">
+          <button type="button" aria-pressed="{{m.on}}" onClick="{{m.pick}}" style="display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; background: transparent; color: {{text}}; font: inherit; text-align: left; cursor: pointer">
+            <span style="position: relative; display: block; width: 100%">
+              <img src="{{m.cover}}" alt="" style="display: block; width: 100%; aspect-ratio: 5 / 7; object-fit: cover; border-radius: 14px">
+              <span aria-hidden="true" style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 14px; box-shadow: {{m.ring}}"></span>
+              <sc-if value="{{m.busy}}" hint-placeholder-val="{{ false }}">
+                <span style="position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: {{overlay}}">
+                  <span style="font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums">Downloading 7 of 12</span>
+                  <span aria-hidden="true" style="display: block; height: 4px; border-radius: 2px; background: {{track}}"><span style="display: block; width: 58%; height: 4px; border-radius: 2px; background: #B4436A"></span></span>
+                </span>
+              </sc-if>
+            </span>
+            <span style="display: flex; flex-direction: column; gap: 2px">
+              <span style="font-family: Figtree, Inter, sans-serif; font-weight: 600; font-size: 15px">{{m.title}}</span>
+              <span style="font-size: 12px; color: {{muted}}">{{m.count}}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </main>
+
+  <aside aria-label="{{sel.title}}" style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; margin: 12px 12px 12px 8px; border-radius: 24px; background: {{surface}}; box-shadow: {{edge}}; overflow: hidden">
+    <div style="display: flex; gap: 16px; padding: 24px 20px 16px">
+      <img src="{{sel.cover}}" alt="" style="flex: none; width: 92px; height: 129px; object-fit: cover; border-radius: 12px">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding-top: 4px">
+        <h2 style="margin: 0; font-family: Figtree, Inter, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; text-wrap: balance">{{sel.title}}</h2>
+        <div style="font-size: 13px; color: {{muted}}">{{sel.meta}}</div>
+        <div style="font-size: 13px; color: {{pink}}; font-variant-numeric: tabular-nums">{{sel.onPhone}}</div>
+      </div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0 20px 8px">
+      <a href="TabletReader.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; border-radius: 14px; background: #B4436A; color: #FFF1F5; font-size: 15px; font-weight: 600; text-decoration: none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.500-4.500-2-8-2v14c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4c-3.500 0-6 .5-8 2zM12 6v14"></path></svg>
+        Read
+      </a>
+      <a href="TabletManga.dc.html" style="display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 14px; box-shadow: inset 0 0 0 1px {{control}}; color: {{text}}; font-size: 15px; font-weight: 600; text-decoration: none">{{sel.more}}</a>
+    </div>
+    <h3 style="margin: 10px 20px 6px; font-family: Figtree, Inter, sans-serif; font-size: 17px; font-weight: 700">Chapters</h3>
+    <ul style="flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{chapters}}" as="c" hint-placeholder-count="8">
+        <li style="flex: none">
+          <a href="TabletReader.dc.html" style="display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 14px 0 12px; border-radius: 12px; color: {{text}}; text-decoration: none">
+            <span style="flex: none; width: 30px; font-size: 13px; color: {{muted}}; font-variant-numeric: tabular-nums">{{c.num}}</span>
+            <span style="flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.title}}</span>
+            <svg role="img" aria-label="On this phone" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="{{pink}}" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"></path></svg>
+          </a>
+        </li>
+      </sc-for>
+    </ul>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"light":{"editor":"boolean","default":false},"$preview":{"width":960,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { sel: 0 };
+}
+renderVals() {
+const light = this.props.light ?? false;
+const t = light ? {
+bg: '#F6EEE9', glow: 'rgba(255,202,212,0.50)', surface: '#FFFAFB', edge: '0 1px 2px rgba(59,42,48,.05), 0 8px 24px rgba(59,42,48,.06)',
+text: '#3B2A30', muted: '#6B5359', pink: '#B4436A', control: '#E0C8CC', overlay: 'rgba(255,250,251,0.94)', track: '#E0C8CC'
+} : {
+bg: '#160E11', glow: 'rgba(180,67,106,0.16)', surface: '#21161A', edge: 'inset 0 0 0 1px #2E2025',
+text: '#FFF1F5', muted: '#C9AEB6', pink: '#FFCAD4', control: '#3A2830', overlay: 'rgba(22,14,17,0.88)', track: '#3A2830'
+};
+const shelf = [
+{ title: 'Harbor of Paper Lanterns', cover: '/_blob/5bca50206fab461a210f059f7143c4bb', n: 30, total: 42, meta: 'Aki Mori · Hoshi Scans' },
+{ title: 'Moonlit Market', cover: '/_blob/2b71f3d8d2c4409d0b8da8f24102e5b3', n: 18, total: 18, meta: 'Ren Sato · Hoshi Scans' },
+{ title: 'The Blue Hour Letters', cover: '/_blob/7603e57e91daf514d89d1bfb85b4d64a', n: 22, total: 34, meta: 'Yu Hayashi · Kumo Reads', busy: true },
+{ title: 'Salt and Starlings', cover: '/_blob/9643f7a1f292ed3e3697db0eafc6ce43', n: 14, total: 26, meta: 'Emi Kudo · Lantern Library' }
+];
+const s = shelf[this.state.sel];
+const names = ['Salt Wedding', 'Stones for Luck', 'Night Market', 'The Ferryman’s Debt', 'Sato’s Knot', 'Low Water', 'Lanterns Out', 'The Quiet Crew', 'Paper and Oil', 'Second Harbor', 'What the Net Held', 'Fog Bell'];
+return {
+...t,
+shelf: shelf.map((m, i) => ({
+title: m.title, cover: m.cover, busy: !!m.busy, count: m.n + ' chapters', on: i === this.state.sel,
+ring: i === this.state.sel ? 'inset 0 0 0 3px #B4436A' : 'none',
+pick: () => this.setState({ sel: i })
+})),
+sel: {
+title: s.title, cover: s.cover, meta: s.meta,
+onPhone: s.n + ' of ' + s.total + ' on this phone',
+more: s.n < s.total ? 'Get the other ' + (s.total - s.n) : 'All chapters'
+},
+chapters: names.map((title, i) => ({ title, num: String(s.n - i).padStart(3, '0') }))
+};
+}
+}
+</script>
+</body>
+</html>

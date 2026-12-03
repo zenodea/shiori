@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings, unfolded</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFCAD4}a:hover{color:#FFF1F5}
+</style>
+</helmet>
+<div style="width: 960px; height: 720px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: radial-gradient(760px 520px at 0 0, rgba(180,67,106,0.16), rgba(180,67,106,0) 70%), #160E11; color: #FFF1F5; font-family: Inter, system-ui, sans-serif; font-size: 15px">
+
+  <header style="display: flex; align-items: center; gap: 4px; padding: 32px 12px 16px">
+    <a href="TabletMain.dc.html" aria-label="Back" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: #FFF1F5">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <h1 style="margin: 0; font-family: Figtree, Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Settings</h1>
+  </header>
+
+  <main style="flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; padding: 0 32px 32px">
+    <div style="display: flex; flex-direction: column; gap: 24px">
+      <section>
+        <h2 style="margin: 0 4px 8px; font-size: 13px; font-weight: 600; color: #C9AEB6">Appearance</h2>
+        <div role="group" aria-label="Appearance" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; border-radius: 14px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+          <sc-for list="{{themes}}" as="t" hint-placeholder-count="3">
+            <button type="button" aria-pressed="{{t.on}}" onClick="{{t.pick}}" style="height: 44px; border: 0; border-radius: 10px; background: {{t.bg}}; color: {{t.color}}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{t.label}}</button>
+          </sc-for>
+        </div>
+      </section>
+      <section>
+        <h2 style="margin: 0 4px 8px; font-size: 13px; font-weight: 600; color: #C9AEB6">Reading</h2>
+        <div style="border-radius: 16px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px">
+            <span style="font-weight: 600">Page order</span>
+            <div role="group" aria-label="Page order" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 12px; background: #160E11">
+              <sc-for list="{{orders}}" as="o" hint-placeholder-count="2">
+                <button type="button" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="height: 44px; border: 0; border-radius: 9px; background: {{o.bg}}; color: {{o.color}}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{o.label}}</button>
+              </sc-for>
+            </div>
+          </div>
+          <sc-for list="{{reading}}" as="r" hint-placeholder-count="3">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 0 16px; border-top: 1px solid #2E2025">
+              <span style="font-weight: 600">{{r.label}}</span>
+              <button type="button" role="switch" aria-checked="{{r.on}}" aria-label="{{r.label}}" onClick="{{r.toggle}}" style="flex: none; width: 56px; height: 48px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: flex-end; cursor: pointer">
+                <span style="display: flex; align-items: center; justify-content: {{r.side}}; width: 48px; height: 28px; box-sizing: border-box; padding: 3px; border-radius: 14px; background: {{r.track}}"><span style="width: 22px; height: 22px; border-radius: 11px; background: #FFF1F5"></span></span>
+              </button>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 24px">
+      <section>
+        <h2 style="margin: 0 4px 8px; font-size: 13px; font-weight: 600; color: #C9AEB6">Downloaded</h2>
+        <div style="border-radius: 16px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px">
+            <span style="font-weight: 600">On this phone</span>
+            <span style="font-size: 13px; color: #C9AEB6">4 manga · 84 chapters · [size]</span>
+          </div>
+          <sc-for list="{{downloads}}" as="r" hint-placeholder-count="1">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 0 16px; border-top: 1px solid #2E2025">
+              <span style="font-weight: 600">{{r.label}}</span>
+              <button type="button" role="switch" aria-checked="{{r.on}}" aria-label="{{r.label}}" onClick="{{r.toggle}}" style="flex: none; width: 56px; height: 48px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: flex-end; cursor: pointer">
+                <span style="display: flex; align-items: center; justify-content: {{r.side}}; width: 48px; height: 28px; box-sizing: border-box; padding: 3px; border-radius: 14px; background: {{r.track}}"><span style="width: 22px; height: 22px; border-radius: 11px; background: #FFF1F5"></span></span>
+              </button>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+      <section>
+        <h2 style="margin: 0 4px 8px; font-size: 13px; font-weight: 600; color: #C9AEB6">Sources</h2>
+        <a href="TabletBrowse.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 16px; border-radius: 16px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025; color: #FFF1F5; text-decoration: none">
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; color: #FFF1F5">Repositories and extensions</span><span style="font-size: 13px; color: #C9AEB6">2 repositories · 3 sources installed</span></span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFCAD4" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+        </a>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { theme: 'Dark', order: 'Right to left', volume: true, awake: true, unfolded: true, wifi: true };
+}
+renderVals() {
+const seg = (key, labels) => labels.map((label) => {
+const on = this.state[key] === label;
+return { label, on, bg: on ? '#B4436A' : 'transparent', color: on ? '#FFF1F5' : '#C9AEB6', pick: () => this.setState({ [key]: label }) };
+});
+const sw = (key, label) => {
+const on = this.state[key];
+return { label, on, side: on ? 'flex-end' : 'flex-start', track: on ? '#B4436A' : '#4A3840', toggle: () => this.setState({ [key]: !on }) };
+};
+return {
+themes: seg('theme', ['System', 'Light', 'Dark']),
+orders: seg('order', ['Right to left', 'Left to right']),
+reading: [sw('unfolded', 'Two pages when unfolded'), sw('volume', 'Volume keys turn pages'), sw('awake', 'Keep screen on')],
+downloads: [sw('wifi', 'Download on Wi-Fi only')]
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Manga and chapters, unfolded</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFCAD4}a:hover{color:#FFF1F5}
+</style>
+</helmet>
+<div style="width: 960px; height: 720px; box-sizing: border-box; display: flex; overflow: hidden; background: radial-gradient(760px 520px at 0 0, rgba(180,67,106,0.16), rgba(180,67,106,0) 70%), #160E11; color: #FFF1F5; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+  <section style="flex: none; width: 480px; box-sizing: border-box; display: flex; flex-direction: column; padding: 32px 32px 28px 12px">
+    <header style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px">
+      <a href="TabletMain.dc.html" aria-label="Back to Downloaded" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: #FFF1F5">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </a>
+      <button type="button" aria-label="Remove from this phone" style="width: 48px; height: 48px; border: 0; background: transparent; color: #C9AEB6; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"></path></svg>
+      </button>
+    </header>
+    <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding-left: 20px">
+      <img src="/_blob/5bca50206fab461a210f059f7143c4bb" alt="" style="flex: none; width: 250px; height: 350px; object-fit: cover; border-radius: 18px; box-shadow: 0 18px 44px rgba(0,0,0,0.45)">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-family: Figtree, Inter, sans-serif; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.12">Harbor of Paper Lanterns</h1>
+        <div style="font-size: 14px; color: #C9AEB6">Aki Mori · Hoshi Scans</div>
+        <div style="font-size: 14px; color: #FFCAD4; font-variant-numeric: tabular-nums">{{savedCount}} of 42 on this phone</div>
+      </div>
+      <span style="flex: 1"></span>
+      <a href="TabletReader.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 10px; height: 50px; border-radius: 14px; background: #B4436A; box-shadow: 0 8px 22px rgba(180,67,106,0.30); color: #FFF1F5; font-size: 15px; font-weight: 600; text-decoration: none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.500-4.500-2-8-2v14c3.500 0 6 .5 8 2 2-1.500 4.500-2 8-2V4c-3.500 0-6 .5-8 2zM12 6v14"></path></svg>
+        Read
+      </a>
+    </div>
+  </section>
+
+  <section style="flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 12px 12px 12px 8px; border-radius: 24px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025; overflow: hidden">
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 20px 8px 6px 20px">
+      <h2 style="margin: 0; font-family: Figtree, Inter, sans-serif; font-size: 17px; font-weight: 700">{{heading}}</h2>
+      <button type="button" onClick="{{toggleSelect}}" style="height: 44px; padding: 0 12px; border: 0; background: transparent; color: #FFCAD4; font: inherit; font-weight: 600; cursor: pointer">{{selectLabel}}</button>
+    </div>
+    <ul aria-label="Chapters" style="flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{chapters}}" as="c" hint-placeholder-count="10">
+        <li style="flex: none; display: flex; align-items: center; height: 50px; border-radius: 12px; background: {{c.bg}}">
+          <sc-if value="{{selecting}}" hint-placeholder-val="{{ false }}">
+            <label style="flex: 1; min-width: 0; height: 50px; display: flex; align-items: center; gap: 14px; padding: 0 12px; cursor: pointer">
+              <input type="checkbox" checked="{{c.picked}}" onChange="{{c.pick}}" style="flex: none; width: 20px; height: 20px; margin: 0; accent-color: #B4436A">
+              <span style="flex: none; width: 30px; font-size: 13px; color: #B39AA2; font-variant-numeric: tabular-nums">{{c.num}}</span>
+              <span style="min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.title}}</span>
+            </label>
+          </sc-if>
+          <sc-if value="{{notSelecting}}" hint-placeholder-val="{{ true }}">
+            <a href="TabletReader.dc.html" style="flex: 1; min-width: 0; height: 50px; display: flex; align-items: center; gap: 14px; padding-left: 12px; color: #FFF1F5; text-decoration: none">
+              <span style="flex: none; width: 30px; font-size: 13px; color: #B39AA2; font-variant-numeric: tabular-nums">{{c.num}}</span>
+              <span style="min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.title}}</span>
+            </a>
+          </sc-if>
+          <sc-if value="{{c.saved}}" hint-placeholder-val="{{ true }}">
+            <span role="img" aria-label="On this phone" style="flex: none; width: 48px; display: flex; align-items: center; justify-content: center; color: #FFCAD4"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"></path></svg></span>
+          </sc-if>
+          <sc-if value="{{c.loading}}" hint-placeholder-val="{{ false }}">
+            <span style="flex: none; width: 48px; text-align: center; font-size: 12px; font-weight: 600; color: #FFCAD4; font-variant-numeric: tabular-nums">{{c.pct}}</span>
+          </sc-if>
+          <sc-if value="{{c.missing}}" hint-placeholder-val="{{ false }}">
+            <button type="button" aria-label="{{c.downloadLabel}}" onClick="{{c.download}}" style="flex: none; width: 48px; height: 48px; border: 0; background: transparent; color: #E2CCD3; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg></button>
+          </sc-if>
+        </li>
+      </sc-for>
+    </ul>
+    <div style="padding: 12px 20px 20px; border-top: 1px solid #2E2025">
+      <button type="button" disabled="{{nothingToGet}}" onClick="{{downloadMany}}" style="width: 100%; height: 50px; border: 0; border-radius: 14px; background: {{bulkBg}}; box-shadow: {{bulkRing}}; color: {{bulkText}}; font: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+        {{bulkLabel}}
+      </button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.names = ['The Last Ferry', 'Salt on the Rope', 'A Borrowed Coat', 'Tide Tables', 'Letters in Wax', 'Nine Small Boats', 'The Lamp Seller', 'Fog Bell', 'What the Net Held', 'Second Harbor', 'Paper and Oil', 'The Quiet Crew', 'Lanterns Out', 'Low Water', 'Sato’s Knot', 'The Ferryman’s Debt', 'Night Market', 'Stones for Luck', 'Under the Pier', 'Salt Wedding', 'Storm Glass', 'First Catch', 'The Green Door', 'An Empty Net'];
+const status = {};
+for (let n = 1; n <= 42; n++) status[n] = n <= 30 ? 'saved' : 'missing';
+status[31] = 'loading';
+this.state = { status, pct: { 31: 64 }, selecting: false, picked: {} };
+}
+componentDidMount() {
+this.timer = setInterval(() => {
+this.setState((s) => {
+const status = { ...s.status };
+const pct = { ...s.pct };
+let changed = false;
+let running = 0;
+for (let n = 1; n <= 42 && running < 2; n++) {
+if (status[n] !== 'loading' || (n === 31 && pct[31] === 64 && !s.started)) continue;
+running++;
+changed = true;
+pct[n] = (pct[n] || 0) + 20;
+if (pct[n] >= 100) status[n] = 'saved';
+}
+return changed ? { status, pct } : null;
+});
+}, 350);
+}
+componentWillUnmount() { clearInterval(this.timer); }
+start(list) {
+this.setState((s) => {
+const status = { ...s.status };
+list.forEach((n) => { if (status[n] === 'missing') status[n] = 'loading'; });
+return { status, started: true, selecting: false, picked: {} };
+});
+}
+renderVals() {
+const { status, pct, selecting, picked } = this.state;
+const all = [];
+for (let n = 42; n >= 1; n--) all.push(n);
+const missing = all.filter((n) => status[n] === 'missing');
+const chosen = all.filter((n) => picked[n]);
+const toGet = selecting ? chosen.filter((n) => status[n] === 'missing') : missing;
+const nothing = toGet.length === 0;
+const word = toGet.length === 1 ? ' chapter' : ' chapters';
+return {
+selecting, notSelecting: !selecting,
+heading: selecting ? chosen.length + ' selected' : 'Chapters',
+selectLabel: selecting ? 'Cancel' : 'Select',
+toggleSelect: () => this.setState({ selecting: !selecting, picked: {} }),
+savedCount: all.filter((n) => status[n] === 'saved').length,
+chapters: all.map((n) => ({
+num: String(n).padStart(3, '0'), title: this.names[(n - 12 + 48) % this.names.length],
+bg: selecting && picked[n] ? '#3A1F2A' : 'transparent',
+picked: !!picked[n],
+pick: () => this.setState({ picked: { ...picked, [n]: !picked[n] } }),
+saved: status[n] === 'saved', loading: status[n] === 'loading', missing: status[n] === 'missing',
+pct: (pct[n] || 0) + '%',
+downloadLabel: 'Download chapter ' + n,
+download: () => this.start([n])
+})),
+nothingToGet: nothing,
+downloadMany: () => this.start(toGet),
+bulkLabel: nothing ? (selecting ? 'Select chapters to download' : 'All chapters on this phone') : (selecting ? 'Download ' + toGet.length + word : 'Download the other ' + toGet.length),
+bulkBg: selecting && !nothing ? '#B4436A' : 'transparent',
+bulkRing: selecting && !nothing ? 'none' : 'inset 0 0 0 1px #3A2830',
+bulkText: nothing ? '#B39AA2' : '#FFF1F5'
+};
+}
+}
+</script>
+</body>
+</html>

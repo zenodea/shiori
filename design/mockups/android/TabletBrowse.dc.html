@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Browse, unfolded</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFCAD4}a:hover{color:#FFF1F5}
+</style>
+</helmet>
+<div style="width: 960px; height: 720px; box-sizing: border-box; display: flex; overflow: hidden; background: radial-gradient(760px 520px at 0 0, rgba(180,67,106,0.16), rgba(180,67,106,0) 70%), #160E11; color: #FFF1F5; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Sections" style="flex: none; width: 88px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 24px">
+    <img src="/_blob/f74b240ff08c1d6c8ead7b138b2bd9b7" alt="Shiori" style="width: 36px; height: 36px; display: block; margin-bottom: 10px">
+    <a href="TabletMain.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #C9AEB6; text-decoration: none">
+      <span style="display: flex; align-items: center; justify-content: center; width: 60px; height: 32px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4v16H5zM9 4h4v16H9zM14 5.500l3.800-1 3.700 15-3.800 1z"></path></svg></span>
+      Downloaded
+    </a>
+    <a href="TabletBrowse.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #FFF1F5; text-decoration: none">
+      <span style="display: flex; align-items: center; justify-content: center; width: 60px; height: 32px; border-radius: 16px; background: #B4436A"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M15.500 8.500l-2 5-5 2 2-5z"></path></svg></span>
+      Browse
+    </a>
+    <a href="TabletActivity.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #C9AEB6; text-decoration: none">
+      <span style="position: relative; display: flex; align-items: center; justify-content: center; width: 60px; height: 32px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 16v2a2 2 0 002 2h10a2 2 0 002-2v-2"></path></svg><span aria-label="2 running" style="position: absolute; right: 10px; top: -1px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: #B4436A; color: #FFF1F5; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center">2</span></span>
+      Activity
+    </a>
+    <span style="flex: 1"></span>
+    <a href="TabletSettings.dc.html" aria-label="Settings" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: #C9AEB6">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </a>
+  </nav>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 36px 20px 0 4px">
+    <div style="display: grid; grid-template-columns: 376px minmax(0, 1fr); gap: 32px; align-items: center; margin-bottom: 14px">
+      <h1 style="margin: 0; font-family: Figtree, Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Browse</h1>
+      <label for="search" style="display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 18px; border-radius: 999px; background: #21161A; box-shadow: inset 0 0 0 1px #33232A">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9AEB6" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.500-3.500"></path></svg>
+        <input id="search" type="search" placeholder="Search manga" style="flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 16px; color: #FFF1F5">
+      </label>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px">
+      <div role="group" aria-label="Sources" style="display: flex; gap: 8px">
+        <sc-for list="{{sources}}" as="s" hint-placeholder-count="3">
+          <button type="button" aria-pressed="{{s.on}}" onClick="{{s.pick}}" style="flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 8px; border: 0; border-radius: 12px; background: {{s.bg}}; box-shadow: {{s.ring}}; color: #FFF1F5; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+            <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: {{s.tile}}; color: {{s.letterColor}}; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">{{s.letter}}</span>
+            {{s.label}}
+          </button>
+        </sc-for>
+        <button type="button" aria-label="Add a source" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025; color: #FFCAD4; display: flex; align-items: center; justify-content: center; cursor: pointer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        </button>
+      </div>
+      <div role="group" aria-label="Order" style="flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 200px; padding: 2px; border-radius: 12px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025">
+        <button type="button" aria-pressed="{{popular}}" onClick="{{showPopular}}" style="height: 44px; border: 0; border-radius: 10px; background: {{popBg}}; color: {{popText}}; font: inherit; font-weight: 600; cursor: pointer">Popular</button>
+        <button type="button" aria-pressed="{{latest}}" onClick="{{showLatest}}" style="height: 44px; border: 0; border-radius: 10px; background: {{latBg}}; color: {{latText}}; font: inherit; font-weight: 600; cursor: pointer">Latest</button>
+      </div>
+    </div>
+
+    <main style="flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 20px">
+      <div style="display: grid; grid-template-columns: 376px minmax(0, 1fr); gap: 14px 32px">
+        <sc-for list="{{results}}" as="m" hint-placeholder-count="6">
+          <a href="TabletManga.dc.html" style="display: flex; gap: 16px; padding: 14px; border-radius: 20px; background: #21161A; box-shadow: inset 0 0 0 1px #2E2025; color: #FFF1F5; text-decoration: none">
+            <sc-if value="{{m.cover}}" hint-placeholder-val="{{ true }}">
+              <img src="{{m.cover}}" alt="" style="flex: none; width: 92px; height: 129px; object-fit: cover; border-radius: 12px">
+            </sc-if>
+            <sc-if value="{{m.letter}}" hint-placeholder-val="{{ false }}">
+              <span aria-hidden="true" style="flex: none; width: 92px; height: 129px; border-radius: 12px; background: #33262B; color: #EADBDD; display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 700">{{m.letter}}</span>
+            </sc-if>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 4px">
+              <span style="font-family: Figtree, Inter, sans-serif; font-size: 17px; font-weight: 600; color: #FFF1F5">{{m.title}}</span>
+              <span style="font-size: 13px; color: #C9AEB6">{{m.author}}</span>
+              <span style="font-size: 13px; color: #C9AEB6; font-variant-numeric: tabular-nums">{{m.count}}</span>
+              <sc-if value="{{m.saved}}" hint-placeholder-val="{{ false }}">
+                <span style="display: flex; align-items: center; gap: 6px; margin-top: auto; padding-bottom: 4px; font-size: 13px; font-weight: 600; color: #FFCAD4">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"></path></svg>
+                  {{m.saved}}
+                </span>
+              </sc-if>
+            </span>
+          </a>
+        </sc-for>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { source: 'hoshi', order: 'popular' };
+}
+renderVals() {
+const { source, order } = this.state;
+const sources = [
+{ id: 'hoshi', label: 'Hoshi Scans', letter: 'H', tileOff: '#3A2529', colorOff: '#FCD5CE' },
+{ id: 'lantern', label: 'Lantern Library', letter: 'L', tileOff: '#33262B', colorOff: '#EADBDD' },
+{ id: 'kumo', label: 'Kumo Reads', letter: 'K', tileOff: '#3A2A2B', colorOff: '#FFCAD4' }
+].map((s) => {
+const on = s.id === source;
+return {
+label: s.label, letter: s.letter, on,
+bg: on ? '#B4436A' : '#21161A',
+ring: on ? 'none' : 'inset 0 0 0 1px #2E2025',
+tile: on ? 'rgba(255,241,245,0.22)' : s.tileOff,
+letterColor: on ? '#FFF1F5' : s.colorOff,
+pick: () => this.setState({ source: s.id })
+};
+});
+const all = [
+{ title: 'Harbor of Paper Lanterns', author: 'Aki Mori', count: '42 chapters', cover: '/_blob/5bca50206fab461a210f059f7143c4bb', saved: '30 on this phone' },
+{ title: 'Moonlit Market', author: 'Ren Sato', count: '18 chapters', cover: '/_blob/2b71f3d8d2c4409d0b8da8f24102e5b3', saved: '18 on this phone' },
+{ title: 'Quiet Engine', author: 'Nao Ishii', count: '12 chapters', letter: 'Q' },
+{ title: 'Salt and Starlings', author: 'Emi Kudo', count: '26 chapters', cover: '/_blob/9643f7a1f292ed3e3697db0eafc6ce43', saved: '14 on this phone' },
+{ title: 'The Blue Hour Letters', author: 'Yu Hayashi', count: '34 chapters', cover: '/_blob/7603e57e91daf514d89d1bfb85b4d64a', saved: '22 on this phone' },
+{ title: 'Winter Orchard', author: 'Mio Tanabe', count: '20 chapters', letter: 'W' }
+];
+const popular = order === 'popular';
+return {
+sources,
+results: popular ? all : [all[4], all[2], all[0], all[5], all[3], all[1]],
+popular, latest: !popular,
+popBg: popular ? '#B4436A' : 'transparent', popText: popular ? '#FFF1F5' : '#C9AEB6',
+latBg: popular ? 'transparent' : '#B4436A', latText: popular ? '#C9AEB6' : '#FFF1F5',
+showPopular: () => this.setState({ order: 'popular' }),
+showLatest: () => this.setState({ order: 'latest' })
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reader, unfolded</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFCAD4}a:hover{color:#FFF1F5}
+</style>
+</helmet>
+<div style="position: relative; width: 960px; height: 720px; box-sizing: border-box; overflow: hidden; background: #130B0E; color: #FFF1F5; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+  <div style="position: absolute; left: 0; top: 0; width: 960px; height: 720px; transform: {{trackMove}}; transition: {{trackTiming}}">
+    <sc-for list="{{strip}}" as="p" hint-placeholder-count="2">
+      <img src="{{p.src}}" alt="{{p.alt}}" aria-hidden="{{p.away}}" style="position: absolute; left: {{p.left}}; top: 0; width: 480px; height: 720px; display: block; background: #FFFFFF">
+    </sc-for>
+  </div>
+  <span aria-hidden="true" style="position: absolute; left: 479px; top: 0; width: 1px; height: 720px; background: rgba(19,11,14,0.35)"></span>
+
+  <button type="button" aria-label="Next pages" onClick="{{tapNext}}" onPointerDown="{{dragStart}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragEnd}}" onPointerCancel="{{dragCancel}}" style="position: absolute; left: 0; top: 0; width: 340px; height: 720px; border: 0; background: transparent; touch-action: none; cursor: pointer"></button>
+  <button type="button" aria-label="Show or hide controls" onClick="{{tapMiddle}}" onPointerDown="{{dragStart}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragEnd}}" onPointerCancel="{{dragCancel}}" style="position: absolute; left: 340px; top: 0; width: 280px; height: 720px; border: 0; background: transparent; touch-action: none; cursor: pointer"></button>
+  <button type="button" aria-label="Previous pages" onClick="{{tapPrev}}" onPointerDown="{{dragStart}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragEnd}}" onPointerCancel="{{dragCancel}}" style="position: absolute; left: 620px; top: 0; width: 340px; height: 720px; border: 0; background: transparent; touch-action: none; cursor: pointer"></button>
+
+    <div style="opacity: {{chromeOpacity}}; visibility: {{chromeVisible}}; transform: {{topMove}}; transition: {{panelTiming}}; position: absolute; left: 20px; top: 28px; display: flex; gap: 10px">
+      <a href="TabletManga.dc.html" aria-label="Back to Harbor of Paper Lanterns" style="flex: none; width: 48px; height: 48px; border-radius: 24px; background: #21161A; box-shadow: inset 0 0 0 1px #3A2830, 0 10px 28px rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; color: #FFF1F5">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+      </a>
+      <button type="button" onClick="{{openSheet}}" style="display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px 0 18px; border: 0; border-radius: 24px; background: #21161A; box-shadow: inset 0 0 0 1px #3A2830, 0 10px 28px rgba(0,0,0,0.45); color: #FFF1F5; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
+        <span style="color: #B39AA2; font-variant-numeric: tabular-nums">{{chapterNum}}</span>
+        {{chapterTitle}}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFCAD4" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+      </button>
+    </div>
+    <a href="TabletSettings.dc.html" aria-label="Reading settings" style="opacity: {{chromeOpacity}}; visibility: {{chromeVisible}}; transform: {{topMove}}; transition: {{panelTiming}}; position: absolute; right: 20px; top: 28px; width: 48px; height: 48px; border-radius: 24px; background: #21161A; box-shadow: inset 0 0 0 1px #3A2830, 0 10px 28px rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; color: #E2CCD3">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </a>
+    <div style="opacity: {{chromeOpacity}}; visibility: {{chromeVisible}}; transform: {{bottomMove}}; transition: {{panelTiming}}; position: absolute; left: 504px; right: 20px; bottom: 28px; display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 6px; box-sizing: border-box; border-radius: 28px; background: #21161A; box-shadow: inset 0 0 0 1px #3A2830, 0 10px 28px rgba(0,0,0,0.45)">
+      <button type="button" aria-label="Next pages" onClick="{{next}}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; background: #160E11; color: #FFF1F5; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <input type="range" aria-label="Page" dir="rtl" min="1" max="23" value="{{page}}" onChange="{{seek}}" style="flex: 1; min-width: 0; height: 44px; margin: 0 6px; accent-color: #B4436A">
+      <span style="flex: none; width: 84px; text-align: center; font-size: 13px; color: #C9AEB6; font-variant-numeric: tabular-nums"><strong style="font-weight: 600; color: #FFF1F5">{{range}}</strong> / 23</span>
+      <button type="button" aria-label="Previous pages" onClick="{{prev}}" style="flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; background: #160E11; color: #FFF1F5; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+    </div>
+    <button type="button" aria-label="Close chapter list" onClick="{{closeSheet}}" style="opacity: {{sheetOpacity}}; visibility: {{sheetVisible}}; transition: {{panelTiming}}; position: absolute; left: 0; top: 0; width: 960px; height: 720px; border: 0; background: rgba(10,5,7,0.55); cursor: pointer"></button>
+    <section aria-label="Chapters" style="visibility: {{sheetVisible}}; transform: {{sheetMove}}; transition: {{panelTiming}}; position: absolute; left: 492px; right: 12px; top: 12px; bottom: 12px; display: flex; flex-direction: column; border-radius: 24px; background: #21161A; box-shadow: inset 0 0 0 1px #3A2830; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 4px; padding: 18px 8px 6px 20px">
+        <h2 style="flex: 1; margin: 0; font-family: Figtree, Inter, sans-serif; font-size: 17px; font-weight: 700">Chapters</h2>
+        <button type="button" style="height: 44px; padding: 0 12px; border: 0; background: transparent; color: #FFCAD4; font: inherit; font-weight: 600; cursor: pointer">Download all</button>
+        <button type="button" aria-label="Close" onClick="{{closeSheet}}" style="width: 44px; height: 44px; border: 0; background: transparent; color: #C9AEB6; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <ul style="flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 8px 16px; display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{chapters}}" as="c" hint-placeholder-count="10">
+          <li style="flex: none">
+            <button type="button" onClick="{{c.open}}" aria-current="{{c.current}}" style="width: 100%; height: 50px; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: {{c.bg}}; color: #FFF1F5; font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer">
+              <span style="flex: none; width: 30px; font-size: 13px; font-weight: 400; color: {{c.numColor}}; font-variant-numeric: tabular-nums">{{c.num}}</span>
+              <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.title}}</span>
+              <sc-if value="{{c.saved}}" hint-placeholder-val="{{ true }}">
+                <svg role="img" aria-label="On this phone" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFCAD4" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500"></path></svg>
+              </sc-if>
+              <sc-if value="{{c.missing}}" hint-placeholder-val="{{ false }}">
+                <svg role="img" aria-label="Not downloaded" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C9AEB6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg>
+              </sc-if>
+            </button>
+          </li>
+        </sc-for>
+      </ul>
+    </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startOpen":{"editor":"boolean","default":false},"$preview":{"width":960,"height":720}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { page: 12, chapter: 27, chrome: true, sheet: props.startOpen === true, dx: 0, dragging: false };
+this.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+renderVals() {
+const { page, chapter, chrome, sheet, dx, dragging } = this.state;
+const pages = ['/_blob/979b93cc504395a8ffc7c70f606167cb', '/_blob/a28ede83f1c0c7d5d21a2fa91dea98c2', '/_blob/7345da6ef92b0bc7bbb9973a4b969758'];
+const src = (n) => pages[(n + 2) % 3];
+const titles = { 33: 'The Green Door', 32: 'First Catch', 31: 'Storm Glass', 30: 'Salt Wedding', 29: 'Stones for Luck', 28: 'Night Market', 27: 'The Ferryman’s Debt', 26: 'Sato’s Knot', 25: 'Low Water', 24: 'Lanterns Out', 23: 'The Quiet Crew', 22: 'Paper and Oil' };
+const go = (n) => this.setState({ page: n <= 1 ? 1 : Math.min(22, n - (n % 2)), dx: 0, dragging: false });
+const hasLeft = page > 1;
+const goNext = () => go(page === 1 ? 2 : page + 2);
+const goPrev = () => go(page - 2);
+const tap = (fn) => () => {
+if (this.dragged) { this.dragged = false; return; }
+fn();
+};
+const ease = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const strip = [];
+for (let n = 1; n <= 23; n++) {
+const spread = Math.floor(n / 2);
+const onRight = n === 1 || n % 2 === 0;
+strip.push({ src: src(n), alt: 'Page ' + n, away: spread !== Math.floor(page / 2), left: (-spread * 960 + (onRight ? 480 : 0)) + 'px' });
+}
+return {
+page, strip,
+trackMove: 'translateX(' + (Math.floor(page / 2) * 960 + dx) + 'px)',
+trackTiming: dragging || this.calm ? 'none' : 'transform 420ms ' + ease,
+panelTiming: this.calm ? 'none' : 'transform 340ms ' + ease + ', opacity 220ms ease, visibility 340ms',
+chromeOpacity: chrome ? 1 : 0,
+chromeVisible: chrome ? 'visible' : 'hidden',
+topMove: chrome ? 'translateY(0)' : 'translateY(-32px)',
+bottomMove: chrome ? 'translateY(0)' : 'translateY(48px)',
+sheetOpacity: sheet ? 1 : 0,
+sheetVisible: sheet ? 'visible' : 'hidden',
+sheetMove: sheet ? 'translateX(0)' : 'translateX(110%)',
+tapNext: tap(goNext),
+tapPrev: tap(goPrev),
+tapMiddle: tap(() => this.setState({ chrome: !chrome })),
+dragStart: (e) => {
+this.x0 = e.clientX;
+this.dragged = false;
+try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+},
+dragMove: (e) => {
+if (this.x0 == null) return;
+const d = e.clientX - this.x0;
+if (Math.abs(d) > 8) this.dragged = true;
+if (!this.dragged) return;
+const atEnd = (d > 0 && page === 22) || (d < 0 && page === 1);
+this.setState({ dx: atEnd ? d * 0.25 : d, dragging: true });
+},
+dragEnd: (e) => {
+if (this.x0 == null) return;
+const d = e.clientX - this.x0;
+this.x0 = null;
+if (!this.dragged) return;
+if (d > 90) goNext();
+else if (d < -90) goPrev();
+else go(page);
+},
+dragCancel: () => { this.x0 = null; go(page); },
+range: hasLeft ? page + '–' + (page + 1) : '1',
+chapterNum: String(chapter).padStart(3, '0'),
+chapterTitle: titles[chapter],
+next: goNext,
+prev: goPrev,
+seek: (e) => go(Number(e.target.value)),
+toggleChrome: () => this.setState({ chrome: !chrome }),
+openSheet: () => this.setState({ sheet: true }),
+closeSheet: () => this.setState({ sheet: false }),
+chapters: Object.keys(titles).map(Number).sort((a, b) => b - a).map((n) => ({
+num: String(n).padStart(3, '0'), title: titles[n],
+current: n === chapter,
+bg: n === chapter ? '#B4436A' : 'transparent',
+numColor: n === chapter ? '#FFF1F5' : '#B39AA2',
+saved: n <= 30, missing: n > 30,
+open: () => this.setState({ chapter: n, page: 1, sheet: false })
+}))
+};
+}
+}
+</script>
+</body>
+</html>
