@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.time.Duration
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
@@ -55,19 +56,21 @@ class ImageSizeTest {
     @Test
     fun `cancelling ends a cover whose body stalls`() = runBlocking {
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
-            val answered = CompletableDeferred<Unit>()
+            val answered = CompletableDeferred<Socket>()
             thread(isDaemon = true) {
                 val socket = server.accept()
                 socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nsome".toByteArray())
-                answered.complete(Unit)
+                answered.complete(socket)
             }
             val client = OkHttpClient.Builder().readTimeout(Duration.ofSeconds(30)).build()
             val call = client.newCall(Request.Builder().url("http://127.0.0.1:${server.localPort}/").build())
             val job = launch(Dispatchers.IO) { runCatching { call.limitedBytes(MAX_COVER_BYTES) } }
-            answered.await()
-            delay(300) // Into the body.
-            assertTrue(measureTime { job.cancelAndJoin() } < 5.seconds)
-            assertTrue(call.isCanceled())
+            // Held to the end: a garbage-collected socket is closed.
+            answered.await().use {
+                delay(300) // Into the body.
+                assertTrue(measureTime { job.cancelAndJoin() } < 5.seconds)
+                assertTrue(call.isCanceled())
+            }
         }
     }
 
