@@ -62,6 +62,7 @@ import shiori.android.nav.Route
 import shiori.android.shell.HeaderIcon
 import shiori.android.shell.HeaderSettingsButton
 import shiori.android.ui.browse.besideRail
+import shiori.android.ui.manga.thisDevice
 import shiori.app.library.DownloadStatus
 import shiori.app.library.LibraryState
 import kotlin.math.roundToInt
@@ -80,7 +81,7 @@ fun ActivityScreen(container: AppContainer, navigator: Navigator) {
             items.isEmpty() -> EmptyState(
                 ShioriIcons.Activity,
                 "Nothing downloading",
-                "Chapters you download show up here while they are saved to this phone.",
+                "Chapters you download show up here while they are saved to ${thisDevice()}.",
             )
             LocalWindowLayout.current.twoPane -> TwoPane(
                 first = { Pane(scroll, inner = Modifier.padding(start = 4.dp, end = 16.dp)) { ActiveSections(items, library, downloads, large = true) } },
@@ -137,7 +138,7 @@ private fun EndedSections(
             trailing = { ShioriIconButton(ShioriIcons.Close, "Dismiss ${item.manga.title}", { downloads.dismiss(item.id) }, iconSize = 20.dp) },
         ) {
             Detail(item.error ?: "Something went wrong. Try again.")
-            if (item.chaptersDone > 0) Detail("${item.chaptersDone} of ${chapters(item.chapterTotal)} on this phone")
+            if (item.chaptersDone > 0) Detail("${item.chaptersDone} of ${chapters(item.chapterTotal)} on ${thisDevice()}")
             // Its text lines up with the lines above.
             TextAction("Try again", { downloads.retry(item.id) }, Modifier.offset(x = (-12).dp))
         }
@@ -158,8 +159,8 @@ private fun EndedSections(
         ) {
             Detail(
                 when {
-                    complete -> "${chapters(item.chapterTotal)} on this phone"
-                    item.chaptersDone > 0 -> "Cancelled, ${chapters(item.chaptersDone)} on this phone"
+                    complete -> "${chapters(item.chapterTotal)} on ${thisDevice()}"
+                    item.chaptersDone > 0 -> "Cancelled, ${chapters(item.chaptersDone)} on ${thisDevice()}"
                     else -> "Cancelled"
                 },
             )

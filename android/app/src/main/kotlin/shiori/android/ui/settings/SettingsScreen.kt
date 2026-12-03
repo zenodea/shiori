@@ -53,6 +53,7 @@ import shiori.android.nav.Route
 import shiori.android.settings.PageOrder
 import shiori.android.settings.ShioriSettings
 import shiori.android.settings.ThemeMode
+import shiori.android.ui.manga.thisDevice
 import shiori.app.library.LibraryState
 
 @Composable
@@ -99,7 +100,7 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
         val library by container.downloads.library.collectAsStateWithLifecycle()
         Group("Downloaded") {
             Column(Modifier.surface(Radius.group)) {
-                TextPair("On this phone", summary(library), Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+                TextPair("On ${thisDevice()}", summary(library), Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
                 Divider()
                 SwitchRow("Download on Wi-Fi only", settings.downloadOnWifiOnly, { on -> change { it.copy(downloadOnWifiOnly = on) } })
             }

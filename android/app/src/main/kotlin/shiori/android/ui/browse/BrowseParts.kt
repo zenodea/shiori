@@ -55,6 +55,7 @@ import shiori.android.design.theme.Shiori
 import shiori.android.design.theme.ShioriType
 import shiori.android.design.theme.tabular
 import shiori.android.nav.sharedCover
+import shiori.android.ui.manga.thisDevice
 import shiori.android.ui.repositories.SourceIcon
 import shiori.android.ui.repositories.languageCode
 import shiori.android.ui.repositories.languageName
@@ -209,7 +210,7 @@ internal fun ResultCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(ShioriIcons.Check, null, Modifier.size(14.dp), tint = colors.accentText)
-                    Text("${saved.chapters.size} on this phone", color = colors.accentText, style = ShioriType.label.tabular())
+                    Text("${saved.chapters.size} on ${thisDevice()}", color = colors.accentText, style = ShioriType.label.tabular())
                 }
             }
         }

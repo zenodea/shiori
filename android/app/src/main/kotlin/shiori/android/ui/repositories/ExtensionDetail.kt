@@ -41,6 +41,7 @@ import shiori.android.design.parts.surface
 import shiori.android.design.theme.Shiori
 import shiori.android.design.theme.ShioriType
 import shiori.android.design.theme.tabular
+import shiori.android.ui.manga.thisDevice
 import shiori.core.Source
 import shiori.engine.SourceExtension
 
@@ -116,6 +117,6 @@ internal fun ExtensionDetail(
                 removing = false
                 model.uninstall(id)
             })
-        }) { Body("You can’t browse it until you install it again. Chapters on this phone stay.") }
+        }) { Body("You can’t browse it until you install it again. Chapters on ${thisDevice()} stay.") }
     }
 }
