@@ -14,6 +14,9 @@ import shiori.engine.SourcesFacade
 import shiori.engine.TrustCheck
 import java.io.IOException
 
+/** [failure] is set when the source failed and [chapters] are only the ones on the device. */
+data class ChapterList(val chapters: List<Chapter>, val failure: Throwable? = null)
+
 /** One manga, its chapters and pages: from the source, or from the device when the source fails. */
 class MangaCatalog(private val sources: SourcesFacade, private val downloads: DownloadsFacade) {
     /** The saved copy of exactly this manga, after the first scan of the library. */
@@ -23,9 +26,17 @@ class MangaCatalog(private val sources: SourcesFacade, private val downloads: Do
         orSaved({ sources.details(manga.id) }) { saved(manga)?.manga }
 
     /** As the source lists them (newest first); offline, the saved ones, newest first. */
-    suspend fun chapters(manga: Manga): List<Chapter> =
-        orSaved({ sources.chapters(manga.id) }) {
-            saved(manga)?.chapters?.map { it.chapter }?.asReversed()?.takeIf { it.isNotEmpty() }
+    suspend fun chapters(manga: Manga): List<Chapter> = chapterList(manga).chapters
+
+    /** [chapters], and whether they are only the saved ones. Throws when the source fails and nothing is saved. */
+    suspend fun chapterList(manga: Manga): ChapterList =
+        try {
+            ChapterList(sources.chapters(manga.id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val saved = saved(manga)?.chapters?.map { it.chapter }?.asReversed()?.takeIf { it.isNotEmpty() } ?: throw error
+            ChapterList(saved, error)
         }
 
     /** Saved pages are used whenever they exist, so nothing is fetched twice. */
