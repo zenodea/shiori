@@ -22,6 +22,38 @@ Dependency JARs retain their upstream license/notice resources. Before public di
 
 Linux AppImages additionally contain the [AppImage Type 2 runtime](https://github.com/AppImage/type2-runtime/tree/20251108), under the MIT license, including its upstream notice for statically linked libraries. The complete upstream notice is shipped as `licenses/AppImage-runtime-LICENSE.txt` in app resources and under `usr/share/licenses/shiori/` in the AppImage. `scripts/build-appimage.sh` pins both appimagetool and the embedded runtime to versioned assets with SHA-256 verification; appimagetool is a build-time tool, not the application payload.
 
+## Android app
+
+Everything the Android app contains, by Maven group. `./gradlew :android:app:checkNotices` fails when a library is
+missing here. The app ships this file, `LICENSE` (the Apache License 2.0 text) and the licence texts below in
+`assets/licenses/`.
+
+| What | Maven group or file | License |
+| --- | --- | --- |
+| AndroidX and Jetpack Compose — The Android Open Source Project | `androidx.*` | Apache License 2.0 |
+| Protocol Buffers, inside AndroidX DataStore — Google | `androidx.datastore:datastore-preferences-external-protobuf` | BSD 3-Clause, `Protobuf-BSD.txt` |
+| Kotlin and kotlinx libraries — JetBrains and contributors | `org.jetbrains.kotlin`, `org.jetbrains.kotlinx`, `org.jetbrains` | Apache License 2.0 |
+| JSpecify annotations — The JSpecify Authors | `org.jspecify` | Apache License 2.0 |
+| Guava (`ListenableFuture` only) — Google | `com.google.guava` | Apache License 2.0 |
+| OkHttp, Okio — Square and contributors | `com.squareup.okhttp3`, `com.squareup.okio` | Apache License 2.0 |
+| zstd-kmp — Square; contains Zstandard — Meta Platforms | `com.squareup.zstd` | Apache License 2.0; Zstandard BSD 3-Clause, `Zstandard-BSD.txt` |
+| Brotli decoder — the Brotli Authors | `org.brotli` | MIT, `Brotli-MIT.txt` |
+| jsoup — Jonathan Hedley | `org.jsoup` | MIT, `jsoup-MIT.txt` |
+| RxJava 1 — Netflix and contributors | `io.reactivex` | Apache License 2.0 |
+| Injekt — Jayson Minard, Collokia | `uy.kohesive.injekt` | MIT, `Injekt-MIT.txt` |
+| quickjs-java — Square, Hai Zhang; contains QuickJS — Fabrice Bellard, Charlie Gordon | `com.github.zhanghai.quickjs-java` | Apache License 2.0; QuickJS MIT, `QuickJS-MIT.txt` |
+| apksig — The Android Open Source Project | `com.android.tools.build` | Apache License 2.0 |
+| Inter, Figtree, Noto Serif JP (icon glyph) | `Inter-OFL.txt`, `Figtree-OFL.txt`, `NotoSerifJP-OFL.txt` | SIL Open Font License 1.1 |
+
+**Code adapted from [Mihon](https://github.com/mihonapp/mihon)** (Copyright the Mihon and Tachiyomi contributors, Apache
+License 2.0): the interface extensions are compiled against, and some parsing code. The commit, the files and which of
+them Shiori changed are listed in `android/sourceapi/NOTICE.md`, which the app ships as `Mihon-NOTICE.md`. Shiori is not
+affiliated with Mihon.
+
+Robolectric (MIT), JUnit 4 (EPL 1.0) and the AndroidX test libraries (Apache License 2.0) are used to test the app and
+are not part of it. Extensions are not part of it either: the user installs them, under their own licenses, and they run
+third-party code inside the app's own process and permissions.
+
 ## Downloaded or separately installed components
 
 - **Suwayomi-Server** — MPL 2.0, downloaded on first use rather than embedded in this repository's app resources. Version and download URL are pinned in `engine/src/main/kotlin/shiori/engine/SuwayomiProcess.kt`. Source and license: <https://github.com/Suwayomi/Suwayomi-Server>. Shiori does not modify the downloaded server. Redistributing the server or modifications requires complying with MPL 2.0, including source availability.
