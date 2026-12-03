@@ -2,6 +2,7 @@ package shiori.android.ui.shelf
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -72,6 +76,7 @@ import shiori.android.design.theme.ShioriType
 import shiori.android.design.theme.tabular
 import shiori.android.di.AppContainer
 import shiori.android.downloads.DownloadItem
+import shiori.android.nav.LocalSharedTransitionScope
 import shiori.android.nav.Navigator
 import shiori.android.nav.Route
 import shiori.android.nav.sharedCover
@@ -177,6 +182,8 @@ private fun Covers(
 ) {
     RevealViewport(reveal, grid)
     val side = if (selected == null) 16.dp else 4.dp
+    // The bar takes the inset itself; beside the rail the grid reaches the bottom of the window.
+    val bottom = if (LocalWindowLayout.current.useRail) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
     Column(Modifier.fillMaxSize()) {
         SearchField(search, "Search downloads", Modifier.padding(start = side, end = 16.dp, bottom = 8.dp))
         if (manga.isEmpty()) {
@@ -190,7 +197,7 @@ private fun Covers(
             columns = GridCells.Adaptive(150.dp),
             modifier = Modifier.weight(1f).fadingEdges(grid).testTag("shelf"),
             state = grid,
-            contentPadding = PaddingValues(start = side, top = 8.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = side, top = 8.dp, end = 16.dp, bottom = 24.dp + bottom),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
@@ -210,6 +217,7 @@ private fun Covers(
 }
 
 /** [selected] null: a tap opens the manga. Otherwise it selects, and the detail owns the shared cover. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ShelfCover(saved: SavedManga, download: DownloadItem?, selected: Boolean?, onClick: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
@@ -229,7 +237,9 @@ private fun ShelfCover(saved: SavedManga, download: DownloadItem?, selected: Boo
                 (if (selected == null) Modifier.sharedCover(saved.manga.toRef()) else Modifier).fillMaxWidth(),
                 ring = selected == true,
             )
-            DownloadStrip(download, Modifier.align(Alignment.BottomCenter))
+            // A flying cover is drawn above everything, so the strip waits until it has landed.
+            val flying = LocalSharedTransitionScope.current?.isTransitionActive == true
+            DownloadStrip(download.takeUnless { flying }, Modifier.align(Alignment.BottomCenter))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(saved.manga.title, color = colors.text, style = ShioriType.coverTitle)
