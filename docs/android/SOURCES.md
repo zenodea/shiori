@@ -12,14 +12,15 @@ through one object: `createSourcesFacade(context)`, a `shiori.engine.SourcesFaca
    The signing key a repository names is remembered when it is added. Lists are kept on disk and show offline. No
    repository is built in. Redirects may not leave HTTPS, and no cookies are sent.
 2. **Choice.** When two repositories offer the same package, an installed extension stays with its own repository (or
-   one that names its key); otherwise a repository whose key is trusted wins, then the one added first.
+   one that names its key). Otherwise the one that names the key the package had before wins, then one whose key is
+   trusted, then the one added first.
 3. **Check.** `check(package)` downloads the APK to a private staging directory and verifies it without running it:
    size and path limits of the zip, a valid signature by exactly one key (with Google's apksig), the key the repository
    names, package name and version as listed, and a supported extension-lib version.
 4. **Trust.** `trust(signer)` stores that the user confirmed this fingerprint. Nothing installs or loads without it. A
-   different key for an extension that was installed or confirmed before is `SignatureChanged` and is refused, even when
-   that other key is trusted; the user has to uninstall and revoke first. `revoke` unloads at once. Removing a repository
-   does not revoke trust or uninstall anything.
+   confirmed key is good for other packages too, but each package keeps its own: see below. `revoke` stops everything
+   signed with that key at once, even when the change cannot be saved. Removing a repository does not revoke trust or
+   uninstall anything.
 5. **Install.** The verified file is made read-only and moved to `filesDir/extensions`, never to the system's package
    installer. Its SHA-256 and signer are recorded in `filesDir/sources/sources.json`. Older versions are refused.
 6. **Load**, at each start and after each change: every check above again, plus the recorded SHA-256. Then a child-first
@@ -28,6 +29,32 @@ through one object: `createSourcesFacade(context)`, a `shiori.engine.SourcesFaca
 
 Supported extension-lib versions: **1.4 and 1.6**, as in Mihon. All 1,727 extensions of the Keiyoushi repository used
 1.6 on 2026-12-03.
+
+## When the key changes
+
+Shiori remembers the key of every package that was ever installed or confirmed, also after it is uninstalled. Another
+key is `SignatureChanged` and is refused, even when that key is trusted for other packages. `trust` refuses it as well.
+
+If the change is genuine, the user recovers in three steps: uninstall the extension, revoke the old key, install again.
+Shiori then asks about the new key, even if it is already trusted, and keeps the package with it from then on. Other
+extensions with the old key stop until that key is confirmed again; confirm the new key first, because confirming the
+old key binds the packages it had to it again.
+
+States written before this rule existed are read as they are: installed packages and the one package each key was
+confirmed with are remembered. That format did not note other packages uninstalled earlier, so those are not.
+
+## When storage fails
+
+- **`sources.json` makes no sense or is missing.** It is set aside as `sources.json.unreadable` (a later one replaces
+  it). Nothing is trusted and repositories have to be added again. Installed extensions stay: they are found again from
+  their files, shown with a `loadError` that says why, and run once their own key is confirmed. `retryExtension` throws
+  the `NeedsConfirmation` with the signer to show, so this works before a repository is added. Keys of packages that
+  were not installed are forgotten. A file that is itself damaged cannot be shown and is removed at the next start.
+- **It exists but cannot be read.** It is never replaced, no file is deleted, nothing loads, and every call that manages
+  extensions fails with a typed error until a later start can read it.
+- **The disk is full.** A change that cannot be saved has not happened: `EngineError.Other` says so, and the version,
+  trust and installs from before stay. Catalog copies, remembered titles and start attempts are skipped without an
+  error; while attempts cannot be written, an extension that kills the app is not skipped at the next start.
 
 ## Ids
 
@@ -72,7 +99,15 @@ Requests end after 90 seconds, images after 120, starting an extension after 15.
 - `CrashGuard` cannot help on the main thread, against a native crash, or against running out of memory. Then the app
   does close; the rule above keeps it from closing on every start.
 - Cookies are shared by all extensions and the challenge screen.
-- Extensions that need the separate *Keiyoushi Runtime* package, or its settings screens, do not work.
+- **Keiyoushi Runtime.** 2 of 1,727 Keiyoushi extensions (0.12 %: CatharsisWorld and TempleScanEsp, 2026-12-03) use this
+  separate package, only to log in. They load and list manga without it; what needs it fails with their own message as
+  `ExtensionFailed`. That message says to install an app, which does not help here: Shiori does not see other apps.
+  The Runtime is itself an extension and installs from its own repository like any other, but logging in needs a
+  browser on the site, which Shiori does not have. It also rewrites WebView's code in memory for the whole app.
+- **Classes Shiori lacks.** 6 of 1,727 refer to an image decoder (ProComic, GalleryEpic, ToonLook, WebtoonLib, HV2TComics)
+  or to libarchive (Jellyfin). Whatever needs them fails as `ExtensionFailed`; the rest of the extension works.
+- 5 of 1,727 bring Cronet, which loads code from Google Play services and needs `ACCESS_NETWORK_STATE`.
+- Some extensions ask for a newer WebView than the device has, and say so.
 - Search uses a source's default filters. Filters have no interface yet.
 - Buttons and headings in a source's settings are left out; switches, lists and text fields work. Uninstalling forgets
   the settings. A cover-quality choice nobody touched is set to its lowest value before the first list, as on desktop.
@@ -103,8 +138,10 @@ adb -s <emulator> install -r $out/androidTest/$build/live-$build-androidTest.apk
 runner=shiori.sources.live.test/androidx.test.runner.AndroidJUnitRunner
 adb -s <emulator> shell am instrument -w -e live true -e repository <https index address> \
   -e extension <package> -e language en -e query <text> $runner
-# In a new process, with the ids of the run before:
+# Each in a new process, after the run before:
 adb -s <emulator> shell am instrument -w -e restart true \
   -e class shiori.android.sources.live.LiveExtensionTest#idsWorkAfterRestart $runner
+adb -s <emulator> shell am instrument -w -e damaged true -e extension <package> \
+  -e class shiori.android.sources.live.LiveExtensionTest#damagedStateLosesNoExtension $runner
 adb -s <emulator> logcat -d -s SourcesLive
 ```
