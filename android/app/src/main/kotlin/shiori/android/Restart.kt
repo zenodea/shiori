@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Binder
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import android.os.RemoteException
@@ -19,11 +20,14 @@ import androidx.lifecycle.LifecycleEventObserver
 class RestartActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
 
+    /** Kept, or a garbage collection takes the notice of its death with it and this screen stays for good. */
+    private var app: IBinder? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val app = intent.extras?.getBinder(APP)
+        app = intent.extras?.getBinder(APP)
         try {
-            if (app == null) back() else app.linkToDeath({ main.post(::back) }, 0)
+            app?.linkToDeath({ main.post(::back) }, 0) ?: back()
         } catch (_: RemoteException) {
             back()
         }
