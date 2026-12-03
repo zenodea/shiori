@@ -38,6 +38,8 @@ include(":app", ":core", ":engine", ":export", ":library")
 
 if (androidSdk != null) {
     include(":android:design", ":android:sourceapi", ":android:sources", ":android:reader", ":android:app")
+    // A test-only app that runs a real extension in a minified build; the shipped app does not depend on it.
+    if (File(settingsDir, "android/sources/live").isDirectory) include(":android:sources:live")
 } else {
     logger.lifecycle("No Android SDK found (ANDROID_HOME, ANDROID_SDK_ROOT or local.properties): building the desktop app only.")
 }

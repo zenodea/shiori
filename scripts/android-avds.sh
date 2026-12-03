@@ -3,7 +3,7 @@
 #
 #   scripts/android-avds.sh create                  make or refresh all three
 #   scripts/android-avds.sh start shiori-cover      boot one without a window and wait for it
-#   scripts/android-avds.sh posture half|flat|fold  bend shiori-inner
+#   scripts/android-avds.sh posture half|flat|fold  bend shiori-inner (fold: cover size)
 #   scripts/android-avds.sh stop shiori-cover       (or: stop all)
 #
 # Each AVD has its own port, so they run side by side with other people's emulators; always pass
@@ -80,7 +80,7 @@ hw.sensor.hinge.areas=$((width / 2))-0-0-$height
 hw.sensor.hinge.count=1
 hw.sensor.hinge.defaults=180
 hw.sensor.hinge.ranges=0-180
-hw.sensor.hinge.sub_type=1
+hw.sensor.hinge.sub_type=0
 hw.sensor.hinge.type=1
 hw.sensor.hinge_angles_posture_definitions=0-30, 30-150, 150-180
 hw.sensor.hinge.fold_to_displayRegion.0.1_at_posture=1
@@ -108,10 +108,24 @@ start() {
   echo "$name did not boot; see ${TMPDIR:-/tmp}/$name.log" >&2; exit 1
 }
 
+# Apps read the fold from the image's own table (device state to posture: 1 none, 2 half, 3 flat),
+# which does not match the emulator's hinge angle, so pick the state by what apps will see.
+# Folding also shrinks the display to the cover screen.
 posture() {
-  local angle
-  case "$1" in fold) angle=0 ;; half) angle=90 ;; flat) angle=180 ;; *) echo "half, flat or fold" >&2; exit 2 ;; esac
-  "$sdk/platform-tools/adb" -s "emulator-$(port shiori-inner)" emu sensor set hinge-angle0 "$angle"
+  local wanted size density state adb="$sdk/platform-tools/adb" serial
+  serial="emulator-$(port shiori-inner)"
+  case "$1" in
+    fold) wanted=1 size=1248x1972 density=425 ;;
+    half) wanted=2 size=reset density=reset ;;
+    flat) wanted=3 size=reset density=reset ;;
+    *) echo "half, flat or fold" >&2; exit 2 ;;
+  esac
+  state="$("$adb" -s "$serial" shell cmd overlay lookup android android:array/config_device_state_postures |
+    tr -d ' \r' | awk -F: -v want="$wanted" '$2 == want && $1 > 0 { print $1; exit }')"
+  "$adb" -s "$serial" shell cmd device_state state "$state" >/dev/null
+  "$adb" -s "$serial" shell wm size "$size"
+  "$adb" -s "$serial" shell wm density "$density"
+  "$adb" -s "$serial" shell input keyevent WAKEUP
 }
 
 stop() {
