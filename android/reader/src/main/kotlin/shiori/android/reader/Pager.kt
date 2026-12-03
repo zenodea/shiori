@@ -97,7 +97,7 @@ internal fun Pager(
     val frame = reader.frame
     val pages = reader.visiblePages
     val description = when {
-        reader.count == 0 -> reader.chapter?.let { "Chapter ${it.number} ${it.title}" }.orEmpty()
+        reader.count == 0 -> reader.spokenChapter
         reader.sheet.first < 0 -> "Before the first page"
         reader.sheet.first >= reader.count -> "End of the chapter"
         else -> pagesText(pages, reader.count)
@@ -172,7 +172,10 @@ private fun IntSize.center() = IntOffset(width / 2, height / 2)
 private fun SheetContent(reader: ReaderState, sheet: IntRange, current: Boolean, change: FrameChange?, onBack: () -> Unit) {
     when (val load = reader.load) {
         ChapterLoad.Loading -> Loading("Loading chapter")
-        is ChapterLoad.Failed -> Message(reader) { ErrorState("Couldn’t open this chapter", load.message, onAction = reader::retry) }
+        is ChapterLoad.Failed -> Message(reader) {
+            val key = reader.loadKey
+            Failure(reader, "Couldn’t open this chapter", load.message, load.action) { if (reader.loadKey == key) reader.retry() }
+        }
         is ChapterLoad.Ready -> when {
             load.count == 0 -> Message(reader) {
                 val next = reader.neighbour(forward = true)
@@ -202,6 +205,13 @@ internal fun Message(reader: ReaderState, content: @Composable () -> Unit) {
             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(area.topLeft) }
         },
     ) { content() }
+}
+
+/** What went wrong, and the one thing that helps. */
+@Composable
+internal fun Failure(reader: ReaderState, title: String, message: String, action: ReaderAction?, onRetry: () -> Unit) {
+    if (action == null) ErrorState(title, message, onAction = onRetry)
+    else ErrorState(title, message, actionLabel = action.label, onAction = { reader.help(action, onRetry) })
 }
 
 @Composable
@@ -234,6 +244,13 @@ private fun ChapterEnd(label: String, chapter: ReaderChapter?, onOpen: () -> Uni
 }
 
 internal fun ReaderChapter.heading() = listOf(number, title).filter { it.isNotBlank() }.joinToString(" ")
+
+internal fun ReaderChapter.spoken(scanlator: String?) = listOfNotNull("Chapter ${heading()}", scanlator).joinToString(", ")
+
+/** Who translated which chapter (by id), where that tells chapters of the same number apart. */
+internal fun List<ReaderChapter>.scanlatorsOfRepeated(): Map<String, String> =
+    groupBy { it.number.ifBlank { it.title } }.values.filter { it.size > 1 }.flatten()
+        .mapNotNull { chapter -> chapter.scanlator?.takeIf { it.isNotBlank() }?.let { chapter.id to it } }.toMap()
 
 @Composable
 private fun Pages(reader: ReaderState, images: PageImages, sheet: IntRange, current: Boolean, change: FrameChange?) {
@@ -335,7 +352,7 @@ private fun Page(reader: ReaderState, images: PageImages, page: PlacedPage, zoom
                 },
             )
             is PageImage.Failed -> Box(Modifier.fillMaxSize().background(Shiori.colors.surface)) {
-                ErrorState("Page ${page.index + 1} didn’t load", image.message, onAction = { images.retry(page.index) })
+                Failure(reader, "Page ${page.index + 1} didn’t load", image.message, image.action) { images.retry(page.index) }
             }
             PageImage.Loading -> Box(Modifier.fillMaxSize().background(Shiori.colors.surface)) { Loading("Loading page ${page.index + 1}") }
         }

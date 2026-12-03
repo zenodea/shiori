@@ -48,12 +48,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import kotlinx.coroutines.CancellationException
@@ -116,10 +119,13 @@ internal fun BoxScope.ChapterPanel(
     )
 
     val extent = with(LocalDensity.current) { (if (drawer) layout.size.width / 2 else sheetHeight()).toPx() }
+    // A drawer is at the end of the line: on the left in a right-to-left language.
+    val toLeft = drawer && LocalLayoutDirection.current == LayoutDirection.Rtl
     val drag = rememberDraggableState { delta -> scope.launch { shown.snapTo((shown.value - delta / extent).coerceIn(0f, 1f)) } }
     val dragToClose = Modifier.draggable(
         drag,
         if (drawer) Orientation.Horizontal else Orientation.Vertical,
+        reverseDirection = toLeft,
         onDragStopped = { velocity ->
             if (velocity > extent || (shown.value < 0.6f && velocity > -extent)) onClose()
             else shown.animateTo(1f, Motion.spec(Motion.PANEL_MS, reduced))
@@ -134,15 +140,17 @@ internal fun BoxScope.ChapterPanel(
     }
     val insets = readerInsets
     if (drawer) {
-        val start = layout.hinge?.takeIf { it.isVertical }?.bounds?.right ?: (layout.size.width / 2)
+        val hinge = layout.hinge?.takeIf { it.isVertical }?.bounds
+        val half = layout.size.width / 2
+        val space = if (toLeft) hinge?.left ?: half else layout.size.width - (hinge?.right ?: half)
         Column(
             Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
                 .padding(top = 12.dp, end = 12.dp, bottom = 12.dp)
-                .width(layout.size.width - start - 24.dp)
+                .width(space - 24.dp)
                 .fillMaxHeight()
-                .graphicsLayer { translationX = (1 - shown.value) * size.width * 1.1f }
+                .graphicsLayer { translationX = (1 - shown.value) * size.width * if (toLeft) -1.1f else 1.1f }
                 .panel(Radius.pane),
         ) { body(PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp)) }
     } else {
@@ -213,27 +221,50 @@ private fun Chapters(
         if (error != null) ErrorState("Couldn’t load the chapters", error, onAction = onRetry) else SkeletonRows(5, Modifier.padding(8.dp))
         return
     }
+    val numbers = numberWidth(rows)
+    val scanlators = remember(rows) { rows.scanlatorsOfRepeated() }
     LazyColumn(Modifier.fillMaxSize().fadingEdges(list), list, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(rows, key = { it.id }) { chapter -> ChapterRow(chapter, chapter.id == currentId, savedLabel, onOpenChapter, onDownload) }
+        items(rows, key = { it.id }) { chapter -> ChapterRow(chapter, scanlators[chapter.id], numbers, chapter.id == currentId, savedLabel, onOpenChapter, onDownload) }
+    }
+}
+
+/** The widest number, so all titles start at one line. */
+@Composable
+private fun numberWidth(rows: List<ReaderChapter>): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val density = LocalDensity.current
+    val longest = remember(rows) { rows.maxOfOrNull { it.number.length } ?: 0 }
+    // Digits are equally wide.
+    return remember(longest, density, measurer) {
+        if (longest == 0) 0.dp else with(density) { measurer.measure("0".repeat(longest), ShioriType.meta.tabular()).size.width.toDp() + 1.dp }
     }
 }
 
 @Composable
-private fun ChapterRow(chapter: ReaderChapter, current: Boolean, savedLabel: String, onOpen: (String) -> Unit, onDownload: (List<String>) -> Unit) {
+private fun ChapterRow(
+    chapter: ReaderChapter,
+    scanlator: String?,
+    numberWidth: Dp,
+    current: Boolean,
+    savedLabel: String,
+    onOpen: (String) -> Unit,
+    onDownload: (List<String>) -> Unit,
+) {
     val colors = Shiori.colors
     ListRow(
         title = chapter.title.ifBlank { "Chapter ${chapter.number}" },
         modifier = Modifier.semantics { if (current) stateDescription = "Open now" },
+        detail = scanlator,
         current = current,
         onClick = { onOpen(chapter.id) },
         titleLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-        leading = { RowNumber(chapter.number, color = if (current) colors.onAccent else colors.textFaint) },
-        trailing = { ChapterMark(chapter, current, savedLabel) { onDownload(listOf(chapter.id)) } },
+        leading = { if (numberWidth > 0.dp) RowNumber(chapter.number, Modifier.width(numberWidth + 14.dp), color = if (current) colors.onAccent else colors.textFaint) },
+        trailing = { ChapterMark(chapter, scanlator, current, savedLabel) { onDownload(listOf(chapter.id)) } },
     )
 }
 
 @Composable
-private fun RowScope.ChapterMark(chapter: ReaderChapter, current: Boolean, savedLabel: String, onDownload: () -> Unit) {
+private fun RowScope.ChapterMark(chapter: ReaderChapter, scanlator: String?, current: Boolean, savedLabel: String, onDownload: () -> Unit) {
     val colors = Shiori.colors
     val tint = if (current) colors.onAccent else colors.accentText
     when (val state = chapter.state) {
@@ -248,7 +279,7 @@ private fun RowScope.ChapterMark(chapter: ReaderChapter, current: Boolean, saved
             style = ShioriType.label.tabular(),
         )
         ChapterState.Missing -> ShioriIconButton(
-            ShioriIcons.Download, "Download chapter ${chapter.heading()}", onDownload,
+            ShioriIcons.Download, "Download ${chapter.spoken(scanlator).replaceFirstChar { it.lowercase() }}", onDownload,
             tint = if (current) colors.onAccent else colors.textMuted,
             iconSize = 18.dp,
         )

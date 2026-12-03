@@ -20,11 +20,14 @@ import java.util.concurrent.Executors
 
 internal sealed interface PageImage {
     data object Loading : PageImage
-    data class Failed(val message: String) : PageImage
+    data class Failed(val message: String, val action: ReaderAction? = null, val damaged: Boolean = false) : PageImage
     class Ready(val size: IntSize, val bitmap: ImageBitmap, val box: IntSize) : PageImage
 }
 
 private const val MAX_ENCODED_BYTES = 32_000_000
+
+/** How often a failed page is asked for again because other pages load. */
+private const val MAX_FOLLOW_UPS = 3
 
 /**
  * The images of one chapter. Only the pages asked for with [show] are held, each at the size it is
@@ -38,30 +41,53 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
     private val jobs = HashMap<Int, Job>()
     private val encoded = LinkedHashMap<Int, ByteArray>(16, 0.75f, true)
     private var box: (IntSize) -> IntSize = { it }
+    private var current = IntRange.EMPTY
+    private var wanted = emptyList<Int>()
+    private val followUps = HashMap<Int, Int>()
 
     operator fun get(index: Int): PageImage = images[index] ?: PageImage.Loading
 
     /** Kept after the page itself is dropped: the pairing of pages depends on it. */
     fun sizeOf(index: Int): IntSize? = knownSizes[index]
 
-    /** Loads [wanted] (most urgent first), keeps what is loaded of [keep] and drops everything else. */
-    fun show(wanted: List<Int>, keep: IntRange, box: (IntSize) -> IntSize) {
+    /**
+     * Loads [wanted] (most urgent first), keeps what is loaded of [keep] and drops everything else.
+     * A page that failed gets another try when it becomes one of [current].
+     */
+    fun show(current: IntRange, wanted: List<Int>, keep: IntRange, box: (IntSize) -> IntSize) {
+        val before = this.current
+        this.current = current
+        this.wanted = wanted
         this.box = box
         (images.keys + jobs.keys).filter { it !in keep && it !in wanted }.forEach(::drop)
         wanted.filter { it in pages.indices }.forEach { index ->
             val image = images[index]
-            val current = when (image) {
+            val done = when (image) {
                 is PageImage.Ready -> image.box == box(image.size)
-                is PageImage.Failed -> true
+                is PageImage.Failed -> image.damaged || index !in current || index in before
                 else -> false
             }
-            if (!current && jobs[index]?.isActive != true) load(index)
+            if (!done && jobs[index]?.isActive != true) load(index)
+        }
+    }
+
+    fun forgetCurrent() {
+        current = IntRange.EMPTY
+    }
+
+    /** A page came through, so others may too. */
+    private fun followUp() = wanted.forEach { index ->
+        val image = images[index]
+        val times = followUps[index] ?: 0
+        if (image is PageImage.Failed && !image.damaged && times < MAX_FOLLOW_UPS && jobs[index]?.isActive != true) {
+            followUps[index] = times + 1
+            load(index)
         }
     }
 
     fun retry(index: Int) {
         encoded.remove(index)
-        images[index] = PageImage.Loading
+        followUps.remove(index)
         load(index)
     }
 
@@ -86,12 +112,14 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
     private fun drop(index: Int) {
         jobs.remove(index)?.cancel()
         images.remove(index)
+        followUps.remove(index)
     }
 
     private fun load(index: Int) {
-        if (index !in images) images[index] = PageImage.Loading
+        if (images[index] !is PageImage.Ready) images[index] = PageImage.Loading
         jobs[index] = scope.launch {
             try {
+                val loaded = index !in encoded
                 val bytes = bytes(index)
                 val wanted = box
                 val page = decoding { PageDecoder.decode(bytes, wanted) }
@@ -99,12 +127,14 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
                 images[index] = PageImage.Ready(page.size, page.bitmap.asImageBitmap(), wanted(page.size))
                 // The window may have changed meanwhile.
                 if (box(page.size) != wanted(page.size)) load(index)
+                followUps.remove(index)
+                if (loaded) followUp()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: DamagedImageException) {
-                images[index] = PageImage.Failed("The image of this page is damaged.")
+                images[index] = PageImage.Failed("The image of this page is damaged.", damaged = true)
             } catch (error: Exception) {
-                images[index] = PageImage.Failed(content.describe(error))
+                images[index] = PageImage.Failed(content.describe(error), content.actionFor(error))
             }
         }
     }
