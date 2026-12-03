@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.RemoteException
 import androidx.activity.ComponentActivity
+import androidx.annotation.Keep
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
@@ -20,8 +21,8 @@ import androidx.lifecycle.LifecycleEventObserver
 class RestartActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
 
-    /** Kept, or a garbage collection takes the notice of its death with it and this screen stays for good. */
-    private var app: IBinder? = null
+    /** Kept, or a garbage collection takes the notice of its death with it and this screen stays for good. The shrinker would drop it. */
+    @Keep private var app: IBinder? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
