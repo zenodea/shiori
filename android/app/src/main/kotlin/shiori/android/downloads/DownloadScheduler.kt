@@ -55,8 +55,7 @@ internal class DownloadScheduler(private val context: Context) {
                 stopTransfer()
                 scheduleResume(plan.wifiOnly)
             }
-            DownloadService.isRunning -> Unit
-            DownloadService.start(context) -> scheduleResume(plan.wifiOnly, SAFETY_NET_MS)
+            DownloadService.isRunning || DownloadService.start(context) -> scheduleResume(plan.wifiOnly, SAFETY_NET_MS)
             else -> scheduleResume(plan.wifiOnly)
         }
     }
@@ -72,6 +71,12 @@ internal class DownloadScheduler(private val context: Context) {
     fun checkSpaceLater(wifiOnly: Boolean) {
         jobs.cancel(RESUME_JOB)
         scheduleResume(wifiOnly, SPACE_CHECK_MS)
+    }
+
+    /** For a resume job that was not needed. A new one: the system makes one that asks to run again wait longer each time. */
+    fun renewSafetyNet(wifiOnly: Boolean) {
+        jobs.cancel(RESUME_JOB)
+        scheduleResume(wifiOnly, SAFETY_NET_MS)
     }
 
     private fun scheduleResume(wifiOnly: Boolean, delayMillis: Long = 0) {
@@ -103,7 +108,7 @@ internal class DownloadScheduler(private val context: Context) {
     companion object {
         const val TRANSFER_JOB = 4101
         const val RESUME_JOB = 4102
-        private const val WIFI_ONLY = "wifi_only"
+        const val WIFI_ONLY = "wifi_only"
         private const val SPACE_CHECK_MS = 30 * 60_000L
         private const val SAFETY_NET_MS = 2 * 60_000L
         private const val RESUME_BACKOFF_MS = 30_000L

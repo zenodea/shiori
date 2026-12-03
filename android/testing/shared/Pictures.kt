@@ -29,3 +29,37 @@ fun png(width: Int, height: Int): ByteArray {
     chunk("IEND", ByteArray(0))
     return out.toByteArray()
 }
+
+/** The start of a progressive grey JPEG, enough to read its size. */
+fun progressiveJpeg(width: Int, height: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    DataOutputStream(out).apply {
+        writeShort(0xFFD8)
+        writeShort(0xFFC2)
+        writeShort(11)
+        writeByte(8)
+        writeShort(height)
+        writeShort(width)
+        write(byteArrayOf(1, 1, 0x11, 0))
+        // Start of scan and an end.
+        writeShort(0xFFDA)
+        write(byteArrayOf(0, 8, 1, 1, 0, 0, 0, 0))
+        writeShort(0xFFD9)
+    }
+    return out.toByteArray()
+}
+
+/** A lossless WebP of one colour: the same few bytes for every size. */
+fun webp(width: Int, height: Int): ByteArray {
+    // Width, height, alpha and version; no transform, no cache; five codes of one symbol each.
+    val bits = (width - 1).toLong() or ((height - 1).toLong() shl 14)
+    val data = ByteArray(16)
+    data[0] = 0x2f
+    for (i in 0 until 4) data[1 + i] = (bits shr (8 * i)).toByte()
+    // After 3 zero bits: 1 0 0 0 five times, first bit lowest.
+    var rest = 0L
+    for (code in 0 until 5) rest = rest or (1L shl (3 + 4 * code))
+    for (i in 0 until 4) data[5 + i] = (rest shr (8 * i)).toByte()
+    fun le(value: Int) = ByteArray(4) { (value shr (8 * it)).toByte() }
+    return "RIFF".toByteArray() + le(12 + data.size) + "WEBPVP8L".toByteArray() + le(data.size) + data
+}

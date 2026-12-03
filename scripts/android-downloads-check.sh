@@ -4,7 +4,7 @@
 #
 #   scripts/android-downloads-check.sh emulator-5580 [step...]
 #
-# Steps: refuse kill fuzz airplane offline_kill stop swipe metered content limit gone disk full doze reboot
+# Steps: refuse kill fuzz airplane offline_kill stop swipe metered content hostile poison limit gone disk full doze reboot
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -101,6 +101,31 @@ content() {
   for mode in html cut 500; do fresh; tell "mode=$mode&delay=0.1"; queue 1; until_status "FAILED" 60; whole; done
   tell mode=ok; drive retry >/dev/null; until_status "COMPLETE 1/1" 30; whole
 }
+# The most memory the process has had at once.
+peak() { sh_ run-as $app grep VmHWM "/proc/$(app_pid)/status" | grep -oE '[0-9]+ kB'; }
+# Pictures that take gigabytes to decode are refused, the largest allowed ones are not, and the process stays.
+hostile() {
+  fresh; local before; before="$(app_pid)"
+  for mode in webp jpeg30k jpeg65k gainmap strip bigjpeg bigwebp; do
+    tell "mode=$mode&delay=0.1&pages=3"; queue 1
+    case "$mode" in
+      strip | big*) until_status "COMPLETE 1/1" 60 ;;
+      *) until_status "FAILED.*too large to open" 60; whole ;;
+    esac
+    drive remove >/dev/null; drive clear >/dev/null
+    [ "$(app_pid)" = "$before" ] && pass "$mode: same process, at most $(peak) so far" || fail "$mode: the process died"
+  done
+  tell "mode=ok&pages=12"
+}
+# A page during whose decoding the process dies: twice, then the chapter fails and the rest goes on.
+poison() {
+  fresh; tell "mode=bigjpeg&delay=2&pages=1"
+  # The mark counts the decodes that began and never ended.
+  sh_ "run-as $app sh -c 'for n in 1 2; do i=0; while [ \$i -lt 3000 ]; do i=\$((i+1)); [ \"\$(cat no_backup/download-checks/* 2>/dev/null)\" = \$n ] && kill -9 \$(pidof $app) && echo \"  ok    killed while decoding, \$n\" && break; done; done'" &
+  local killer=$!
+  queue 1; wait $killer; launch; until_status "FAILED.*closed Shiori twice" 30; whole
+  tell "mode=ok&pages=12"; drive retry >/dev/null; until_status "COMPLETE 1/1" 60; whole
+}
 limit() { fresh; tell "mode=429&delay=0.1"; queue 1; sleep 5; tell mode=ok; no_requests 8 "Retry-After: 20"; until_status "COMPLETE 1/1" 60; }
 gone() { fresh; queue 1 --es source gone; until_status "FAILED.*not installed or not trusted" 30; }
 free_kb() { sh_ df -k /data | tail -1 | awk '{print $4}'; }
@@ -133,7 +158,7 @@ trap 'kill $server_pid' EXIT
 sleep 1
 a install -r -g android/app/build/outputs/apk/debug/app-debug.apk >/dev/null || exit 1
 sh_ pm clear $app >/dev/null; point_at_server; launch
-[ $# -gt 0 ] || set -- refuse kill fuzz airplane offline_kill stop swipe metered content limit gone disk full doze reboot
+[ $# -gt 0 ] || set -- refuse kill fuzz airplane offline_kill stop swipe metered content hostile poison limit gone disk full doze reboot
 for step; do
   echo "$step (API $(sh_ getprop ro.build.version.sdk | tr -d '\r'))"
   case "$step" in kill | reboot) "${step}_" ;; *) "$step" ;; esac

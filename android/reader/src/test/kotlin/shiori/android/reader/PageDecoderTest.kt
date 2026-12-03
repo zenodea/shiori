@@ -8,11 +8,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import shiori.android.testing.png
+import shiori.android.testing.progressiveJpeg
+import shiori.android.testing.webp
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 internal fun image(width: Int, height: Int, format: Bitmap.CompressFormat = Bitmap.CompressFormat.JPEG, color: Int = Color.LTGRAY): ByteArray {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -49,6 +53,15 @@ class PageDecoderTest {
         assertFailsWith<DamagedImageException> { PageDecoder.decode(byteArrayOf(), box) }
         assertFailsWith<DamagedImageException> { PageDecoder.decode("<html>no</html>".encodeToByteArray(), box) }
         assertFailsWith<DamagedImageException> { PageDecoder.decode(bytes.copyOf(40), box) }
+    }
+
+    @Test fun `a page too large to decode is an error, a long strip is not`() {
+        listOf(png(10_000, 10_000), webp(16_383, 16_383), progressiveJpeg(65_500, 65_500)).forEach { bytes ->
+            assertFailsWith<DamagedImageException> { PageDecoder.decode(bytes, box) }
+        }
+        assertNull(PageDecoder.region(png(10_000, 10_000), IntSize(10_000, 10_000), IntRect(0, 0, 100, 100), 1))
+        assertEquals(IntSize(800, 30_000), PageDecoder.decode(png(800, 30_000), box).size)
+        assertNotNull(PageDecoder.region(png(800, 30_000), IntSize(800, 30_000), IntRect(0, 0, 800, 1_000), 1))
     }
 
     @Test fun `decodes a part for zooming, in every format`() {

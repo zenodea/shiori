@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Build
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import shiori.android.design.images.UntrustedImage
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -33,17 +34,12 @@ internal object PageDecoder {
     }
 
     private fun attempt(bytes: ByteArray, box: (IntSize) -> IntSize): DecodedPage = try {
-        withImageDecoder(bytes) { size -> target(size, box(size)) }
+        UntrustedImage.decoding(bounds(bytes)) { withImageDecoder(bytes) { size -> target(size, box(size)) } }
     } catch (_: Exception) {
         throw DamagedImageException()
     }
 
-    private fun bounds(bytes: ByteArray): IntSize {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        if (options.outWidth <= 0 || options.outHeight <= 0) throw DamagedImageException()
-        return IntSize(options.outWidth, options.outHeight)
-    }
+    private fun bounds(bytes: ByteArray): IntSize = UntrustedImage.size(bytes) ?: throw DamagedImageException()
 
     /** Never larger than the image: the rest is done when drawing. */
     private fun target(image: IntSize, box: IntSize): IntSize {
@@ -65,7 +61,7 @@ internal object PageDecoder {
     /** One part of the image, [sample] times smaller; null when there is nothing better to show. */
     fun region(bytes: ByteArray, size: IntSize, part: IntRect, sample: Int): Bitmap? = try {
         // A turned photo (EXIF) is decoded turned as a whole but not in parts.
-        if (bounds(bytes) != size) null else decodeRegion(bytes, part, sample) ?: cut(bytes, size, part, sample)
+        if (bounds(bytes) != size) null else UntrustedImage.decoding(size) { decodeRegion(bytes, part, sample) ?: cut(bytes, size, part, sample) }
     } catch (_: Exception) {
         null
     } catch (_: OutOfMemoryError) {

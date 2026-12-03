@@ -3,7 +3,10 @@
 
   scripts/android-downloads-server.py 8799
 
-GET /set?mode=ok|slow|429|html|cut|500&delay=0.3&size=200000   changes what page requests get
+GET /set?mode=ok|slow|429|html|cut|500|<hostile>&delay=0.3&size=200000   changes what page requests get
+                                                               hostile: webp, jpeg30k, jpeg65k (gigabytes to decode),
+                                                               gainmap (a small one carrying a huge one), and the
+                                                               largest allowed: bigjpeg, bigwebp, strip
 GET /log                                                       requests so far, one per line
 
   ... | scripts/android-downloads-server.py verify
@@ -38,6 +41,45 @@ def picture(size, seed):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 0)) + chunk(b"IEND", b"")
 
 
+def webp(width, height):
+    """Lossless, one colour: 36 bytes for any size."""
+    bits = (width - 1) | (height - 1) << 14
+    codes = sum(1 << (3 + 4 * code) for code in range(5))
+    data = (b"\x2f" + struct.pack("<II", bits, codes)).ljust(16, b"\0")
+    return b"RIFF" + struct.pack("<I", 12 + len(data)) + b"WEBPVP8L" + struct.pack("<I", len(data)) + data
+
+
+def progressive(width, height, colours=1):
+    """Progressive JPEG of one colour: one bit per block, but the decoder keeps every coefficient."""
+
+    def segment(marker, data):
+        return struct.pack(">HH", marker, len(data) + 2) + data
+
+    blocks = -(-width // 8) * -(-height // 8)
+    parts = b"".join(bytes([c + 1, 0x11, 0]) for c in range(colours))
+    scan = b"".join(bytes([c + 1, 0]) for c in range(colours))
+    return (
+        b"\xff\xd8"
+        + segment(0xFFDB, b"\0" + bytes([1] * 64))
+        + segment(0xFFC2, struct.pack(">BHHB", 8, height, width, colours) + parts)
+        + segment(0xFFC4, b"\0" + bytes([1] + [0] * 15) + b"\0")
+        + segment(0xFFDA, bytes([colours]) + scan + b"\0\0\0")
+        + bytes(-(-blocks * colours // 8))
+        + b"\xff\xd9"
+    )
+
+
+SPECIAL = {
+    "webp": lambda: webp(16383, 16383),
+    "jpeg30k": lambda: progressive(30000, 30000),
+    "jpeg65k": lambda: progressive(65500, 65500),
+    "gainmap": lambda: progressive(100, 100) + progressive(65500, 65500),
+    "bigjpeg": lambda: progressive(7000, 7000, 3),
+    "bigwebp": lambda: webp(7000, 7000),
+    "strip": lambda: progressive(800, 30000, 3),
+}
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
@@ -51,9 +93,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         log.append(f"{time.time():.2f} {state['mode']} {self.path}")
         if url.path == "/pages":
             return self.answer(str(state["pages"]).encode())
-        body = picture(state["size"], len(url.query))
-        time.sleep(state["delay"])
         mode = state["mode"]
+        body = SPECIAL[mode]() if mode in SPECIAL else picture(state["size"], len(url.query))
+        time.sleep(state["delay"])
         if mode == "429":
             return self.answer(b"slow down", 429, {"Retry-After": "20"})
         if mode == "500":
@@ -87,6 +129,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def whole_png(data):
+    if not data.startswith(b"\x89PNG"):
+        return True  # One of the special ones, which are not cut off.
     at, pixels = 8, b""
     while at + 12 <= len(data):
         (length,) = struct.unpack(">I", data[at : at + 4])
@@ -117,7 +161,7 @@ def verify():
                 pages = [f for f in files if f.startswith(folder)]
                 if len(pages) != chapter["pages"] or not all(whole_png(files[f]) for f in pages):
                     bad.append(folder)
-    folders = {f.rsplit("/", 1)[0] + "/" for f in files if f.endswith(".png")}
+    folders = {f.rsplit("/", 1)[0] + "/" for f in files if f.endswith((".png", ".jpg", ".webp")) and not f.endswith("/cover.jpg")}
     temp = {f for f in folders if "/.tmp-" in f}
     # Moved into place but not listed yet: possible for an instant, removed at the next start.
     unlisted = folders - temp - listed

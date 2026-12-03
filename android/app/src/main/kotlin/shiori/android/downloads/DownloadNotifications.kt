@@ -38,7 +38,7 @@ internal class DownloadNotifications(private val context: Context) {
     suspend fun showProgress(entries: Flow<List<QueueEntry>>, gate: Flow<Gate>, hosts: Flow<Set<Host>>) {
         combine(entries, gate, hosts) { list, open, host ->
             val active = list.filter { it.isActive }
-            if (host.isEmpty() || active.isEmpty()) null else Pair(active.map { it.toItem(open) }, Host.RESUME_JOB !in host)
+            if (host.isEmpty() || active.isEmpty()) null else Pair(active.toItems(open), Host.RESUME_JOB !in host)
         }.distinctUntilChanged().conflate().collect { shown ->
             if (shown == null) {
                 manager.cancel(PROGRESS_ID)

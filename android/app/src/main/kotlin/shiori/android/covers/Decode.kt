@@ -2,10 +2,11 @@ package shiori.android.covers
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.ui.unit.IntSize
+import shiori.android.design.images.UntrustedImage
 
 internal const val MAX_IMAGE_BYTES = 10 * 1024 * 1024
 private const val MAX_SIDE = 10_000
-private const val MAX_PIXELS = 50_000_000L
 private const val MAX_SHOWN_SIDE = 2_048
 
 /**
@@ -13,10 +14,12 @@ private const val MAX_SHOWN_SIDE = 2_048
  * is not [isSane].
  */
 internal fun decodeSmall(bytes: ByteArray, minWidth: Int): Bitmap? = try {
-    saneSize(bytes)?.let { (width, height) ->
+    saneSize(bytes)?.let { size ->
         var sample = 1
-        while (width / (sample * 2) >= minWidth || maxOf(width, height) / sample > MAX_SHOWN_SIDE) sample *= 2
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        while (size.width / (sample * 2) >= minWidth || maxOf(size.width, size.height) / sample > MAX_SHOWN_SIDE) sample *= 2
+        UntrustedImage.decoding(size) {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
     }
 } catch (_: OutOfMemoryError) {
     null
@@ -29,11 +32,5 @@ internal fun decodeSmall(bytes: ByteArray, minWidth: Int): Bitmap? = try {
 internal fun isSane(bytes: ByteArray): Boolean = saneSize(bytes) != null
 
 /** Its width and height. */
-internal fun saneSize(bytes: ByteArray): Pair<Int, Int>? {
-    if (bytes.size > MAX_IMAGE_BYTES) return null
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val width = bounds.outWidth
-    val height = bounds.outHeight
-    return (width to height).takeIf { width in 1..MAX_SIDE && height in 1..MAX_SIDE && width.toLong() * height <= MAX_PIXELS }
-}
+internal fun saneSize(bytes: ByteArray): IntSize? =
+    if (bytes.size > MAX_IMAGE_BYTES) null else UntrustedImage.size(bytes)?.takeIf { maxOf(it.width, it.height) <= MAX_SIDE }
