@@ -1,22 +1,238 @@
 package shiori.android.ui.activity
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import shiori.android.catalog.coverSource
+import shiori.android.catalog.isSame
+import shiori.android.catalog.toRef
+import shiori.android.design.layout.LocalWindowLayout
+import shiori.android.design.layout.TwoPane
+import shiori.android.design.motion.Motion
+import shiori.android.design.parts.Cover
+import shiori.android.design.parts.Divider
 import shiori.android.design.parts.EmptyState
+import shiori.android.design.parts.PrimaryButton
+import shiori.android.design.parts.ProgressBar
+import shiori.android.design.parts.Radius
 import shiori.android.design.parts.ScreenHeader
+import shiori.android.design.parts.SectionLabel
+import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
+import shiori.android.design.parts.TextAction
+import shiori.android.design.parts.fadingEdges
+import shiori.android.design.parts.surface
+import shiori.android.design.theme.Shiori
+import shiori.android.design.theme.ShioriType
+import shiori.android.design.theme.tabular
 import shiori.android.di.AppContainer
+import shiori.android.downloads.DownloadItem
+import shiori.android.downloads.DownloadsFacade
+import shiori.android.downloads.WaitReason
 import shiori.android.nav.Navigator
+import shiori.android.nav.Route
 import shiori.android.shell.HeaderIcon
 import shiori.android.shell.HeaderSettingsButton
+import shiori.android.ui.browse.besideRail
+import shiori.app.library.DownloadStatus
+import shiori.app.library.LibraryState
+import kotlin.math.roundToInt
 
-/** Placeholder. Keep the signature. */
 @Composable
 fun ActivityScreen(container: AppContainer, navigator: Navigator) {
+    val downloads = container.downloads
+    val items by downloads.items.collectAsStateWithLifecycle()
+    val library by downloads.library.collectAsStateWithLifecycle()
+    val scroll = rememberScrollState()
+    val secondScroll = rememberScrollState()
+    val read = { item: DownloadItem -> navigator.open(Route.Reader(item.manga.toRef())) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Activity", leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
-        EmptyState(ShioriIcons.Activity, "Activity", "This screen is not built yet.")
+        ScreenHeader("Activity", besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
+        when {
+            items.isEmpty() -> EmptyState(
+                ShioriIcons.Activity,
+                "Nothing downloading",
+                "Chapters you download show up here while they are saved to this phone.",
+            )
+            LocalWindowLayout.current.twoPane -> TwoPane(
+                first = { Pane(scroll, inner = Modifier.padding(start = 4.dp, end = 16.dp)) { ActiveSections(items, library, downloads, large = true) } },
+                second = { Pane(secondScroll, inner = Modifier.padding(start = 16.dp, end = 20.dp)) { EndedSections(items, library, downloads, read, large = true) } },
+                modifier = Modifier.weight(1f),
+            )
+            else -> Pane(scroll, Modifier.weight(1f), Modifier.padding(horizontal = 16.dp)) {
+                ActiveSections(items, library, downloads, large = false)
+                EndedSections(items, library, downloads, read, large = false)
+            }
+        }
     }
 }
+
+@Composable
+private fun Pane(scroll: ScrollState, modifier: Modifier = Modifier, inner: Modifier, content: @Composable () -> Unit) {
+    Column(
+        // The shadows of light cards need the room at the sides, so the pane pads inside its scroll.
+        modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll).then(inner)
+            .windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) { content() }
+}
+
+@Composable
+private fun ActiveSections(items: List<DownloadItem>, library: LibraryState, downloads: DownloadsFacade, large: Boolean) {
+    Section("Downloading", items.filter { it.status == DownloadStatus.RUNNING }) { item ->
+        Entry(item, library, large, trailing = { CancelButton(item, downloads) }) {
+            val percent = (item.progress * 100).roundToInt()
+            val shown by animateFloatAsState(item.progress, Motion.spec(Motion.FADE_MS), label = "progress")
+            Row(Modifier.fillMaxWidth()) {
+                Detail(item.position(), Modifier.weight(1f))
+                Detail("$percent%")
+            }
+            ProgressBar(shown)
+        }
+    }
+    Section("Up next", items.filter { it.status == DownloadStatus.QUEUED }) { item ->
+        Entry(item, library, large, trailing = { CancelButton(item, downloads) }) { Detail(item.waiting()) }
+    }
+}
+
+@Composable
+private fun EndedSections(
+    items: List<DownloadItem>,
+    library: LibraryState,
+    downloads: DownloadsFacade,
+    onRead: (DownloadItem) -> Unit,
+    large: Boolean,
+) {
+    Section("Not finished", items.filter { it.status == DownloadStatus.FAILED }) { item ->
+        Entry(
+            item, library, large,
+            trailing = { ShioriIconButton(ShioriIcons.Close, "Dismiss ${item.manga.title}", { downloads.dismiss(item.id) }, iconSize = 20.dp) },
+        ) {
+            Detail(item.error ?: "Something went wrong. Try again.")
+            if (item.chaptersDone > 0) Detail("${item.chaptersDone} of ${chapters(item.chapterTotal)} on this phone")
+            // Its text lines up with the lines above.
+            TextAction("Try again", { downloads.retry(item.id) }, Modifier.offset(x = (-12).dp))
+        }
+    }
+    val finished = items.filter { it.status == DownloadStatus.COMPLETE || it.status == DownloadStatus.CANCELLED }
+    Section(
+        "Finished", finished,
+        // One by one: a failed download still waits for its retry.
+        trailing = { TextAction("Clear finished", { finished.forEach { downloads.dismiss(it.id) } }) },
+    ) { item ->
+        val complete = item.status == DownloadStatus.COMPLETE
+        Entry(
+            item, library, large,
+            trailing = {
+                if (complete) PrimaryButton("Read", { onRead(item) }, Modifier.padding(end = 8.dp).semantics { contentDescription = "Read ${item.manga.title}" })
+                else ShioriIconButton(ShioriIcons.Close, "Dismiss ${item.manga.title}", { downloads.dismiss(item.id) }, iconSize = 20.dp)
+            },
+        ) {
+            Detail(
+                when {
+                    complete -> "${chapters(item.chapterTotal)} on this phone"
+                    item.chaptersDone > 0 -> "Cancelled, ${chapters(item.chaptersDone)} on this phone"
+                    else -> "Cancelled"
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Section(
+    title: String,
+    items: List<DownloadItem>,
+    trailing: @Composable () -> Unit = {},
+    row: @Composable (DownloadItem) -> Unit,
+) {
+    if (items.isEmpty()) return
+    Column {
+        SectionLabel(title, Modifier.heightIn(min = 44.dp), trailing)
+        Column(Modifier.fillMaxWidth().surface(Radius.card).animateContentSize(Motion.spec(Motion.FADE_MS))) {
+            items.forEachIndexed { index, item ->
+                key(item.id) {
+                    if (index > 0) Divider(Modifier.padding(horizontal = 12.dp))
+                    row(item)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Entry(
+    item: DownloadItem,
+    library: LibraryState,
+    large: Boolean,
+    trailing: @Composable () -> Unit,
+    lines: @Composable () -> Unit,
+) {
+    val saved = remember(library, item.manga) { library.manga.firstOrNull { it.manga.isSame(item.manga) } }
+    val width = if (large) 52.dp else 44.dp
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (large) 14.dp else 12.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width, width * 7 / 5)) { Cover(item.manga.coverSource(saved), Modifier.width(width), Radius.tile) }
+        Column(
+            Modifier.weight(1f).semantics(mergeDescendants = item.status != DownloadStatus.FAILED) {},
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(item.manga.title, color = Shiori.colors.text, style = ShioriType.row, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            lines()
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun Detail(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, color = Shiori.colors.textMuted, style = ShioriType.meta.tabular())
+
+@Composable
+private fun CancelButton(item: DownloadItem, downloads: DownloadsFacade) =
+    ShioriIconButton(ShioriIcons.Close, "Cancel ${item.manga.title}", { downloads.cancel(item.id) }, tint = Shiori.colors.textMuted, iconSize = 20.dp)
+
+internal fun DownloadItem.position(): String = "Chapter ${(chaptersDone + 1).coerceAtMost(chapterTotal)} of $chapterTotal"
+
+internal fun DownloadItem.waiting(): String {
+    val count = chapters(chapterTotal)
+    return when (waitingFor) {
+        WaitReason.WIFI -> "$count, waiting for Wi-Fi"
+        WaitReason.NETWORK -> "$count, waiting for a connection"
+        WaitReason.STORAGE -> "$count, waiting for free space"
+        null -> "$count, waiting"
+    }
+}
+
+private fun chapters(count: Int): String = if (count == 1) "1 chapter" else "$count chapters"

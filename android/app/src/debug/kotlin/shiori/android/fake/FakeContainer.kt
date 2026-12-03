@@ -13,6 +13,7 @@ import shiori.android.downloads.DownloadsFacade
 import shiori.android.settings.SettingsStore
 import shiori.android.settings.ShioriSettings
 import shiori.engine.SourcesFacade
+import java.io.File
 
 class FakeSettings(initial: ShioriSettings? = ShioriSettings()) : SettingsStore {
     override val settings = MutableStateFlow(initial)
@@ -34,6 +35,8 @@ class FakeContainer(
             val sources = FakeSources(
                 asset = { path -> withContext(Dispatchers.IO) { context.assets.open(path).use { it.readBytes() } } },
                 delayMillis = delayMillis,
+                // adb shell run-as app.shiori.android.debug sh -c "echo 1700 > files/fake-extensions"
+                moreExtensions = File(context.filesDir, "fake-extensions").takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull() ?: 0,
             )
             return FakeContainer(sources = sources, settings = settings)
         }

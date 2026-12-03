@@ -53,7 +53,7 @@ class NavigationTest {
         compose.onNodeWithText("Read").performClick()
         compose.onNodeWithText("001 Low Water", substring = true).assertExists()
         compose.onNodeWithContentDescription("Reading settings").performClick()
-        compose.onNodeWithText("Licences").performScrollTo().performClick()
+        compose.onNodeWithText("Open source licences").performScrollTo().performClick()
         back()
         compose.onNodeWithText("Repositories and extensions").performScrollTo().performClick()
         back()

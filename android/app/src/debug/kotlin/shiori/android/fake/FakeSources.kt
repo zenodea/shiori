@@ -27,6 +27,8 @@ import shiori.engine.TrustCheck
 class FakeSources(
     private val asset: suspend (String) -> ByteArray = { byteArrayOf() },
     var delayMillis: Long = 0,
+    /** More extensions to list, for a catalog as long as a real one. */
+    moreExtensions: Int = 0,
 ) : SourcesFacade {
     var failure: EngineException? = null
     val untrusted = mutableSetOf("demo.tide")
@@ -40,7 +42,8 @@ class FakeSources(
     override val trustedSigners: Flow<List<ExtensionSigner>> = signers
     private val extensions = MutableStateFlow(
         Demo.sources.mapIndexed { i, it -> extension(it.extensionPackageName!!, it.name, installed = true, update = i == 1) } +
-            extension("demo.tide", "Tide Pool") + extension("demo.reef", "Reef Reader"),
+            extension("demo.tide", "Tide Pool") + extension("demo.reef", "Reef Reader") +
+            List(moreExtensions) { extension("demo.more.x$it", "Example Source ${it.toString().padStart(4, '0')}") },
     )
 
     private suspend fun step() {
