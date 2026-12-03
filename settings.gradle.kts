@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Shiori"
-include(":app", ":core", ":engine", ":export")
+include(":app", ":core", ":engine", ":export", ":library")

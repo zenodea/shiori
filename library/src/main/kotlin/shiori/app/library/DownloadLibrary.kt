@@ -22,15 +22,17 @@ import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /** One chapter saved on disk. [pageCount] and [sizeBytes] describe the saved files. */
 data class SavedChapter(
@@ -55,10 +57,6 @@ data class LibraryState(
     val loaded: Boolean = false,
 )
 
-/** `~/Documents/Shiori` on both macOS and Linux. */
-fun defaultLibraryDirectory(): Path =
-    Paths.get(System.getProperty("user.home"), "Documents", "Shiori")
-
 /**
  * Chapters saved on disk under [root]:
  * `<root>/<manga title>/manga.json`, `cover.jpg`, and `<number> <chapter name>/001.jpg ...`.
@@ -72,7 +70,11 @@ fun defaultLibraryDirectory(): Path =
  * take a [Manga] (and [Chapter]) check that; the id-only ones answer for the stored record.
  * When two saved manga share an id, [state] and the id-only lookups show the first by title.
  */
-class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
+class DownloadLibrary(
+    val root: Path,
+    /** Names of files the operating system leaves in folders; they go away with a removed manga. */
+    private val systemFileNames: Set<String> = emptySet(),
+) {
     private val lock = Any()
     private val activeTempDirs = ConcurrentHashMap.newKeySet<Path>()
     // Temp folder -> manga of every writer that may still commit; guarded by lock.
@@ -254,7 +256,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
         /** Stores the original image bytes of page [index] (zero-based). Blocking. */
         fun writePage(index: Int, bytes: ByteArray) {
             require(index >= 0) { "index must not be negative" }
-            val name = "%03d.%s".format(index + 1, imageExtension(bytes))
+            val name = "%03d.%s".format(Locale.ROOT, index + 1, imageExtension(bytes))
             Files.write(tempDir.resolve(name), bytes)
             written[index] = bytes.size.toLong()
         }
@@ -441,7 +443,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
             // A folder is taken when its manga.json, or a download in progress, belongs to a different manga.
             openWriters.any { (temp, owner) -> owner != key && temp.parent == folder } ||
                 (metadata.isRegularFile() && runCatching {
-                    val obj = json.parseToJsonElement(Files.readString(metadata)).jsonObject
+                    val obj = json.parseToJsonElement(metadata.readText()).jsonObject
                     MangaKey(obj.string("id") ?: "", obj.string("sourceId") ?: "", obj.string("url") ?: "")
                 }.getOrNull() != key)
         }
@@ -458,7 +460,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
         }
         val metadata = folder.resolve(METADATA_FILE)
         if (!metadata.isRegularFile()) return null
-        val obj = json.parseToJsonElement(Files.readString(metadata)).jsonObject
+        val obj = json.parseToJsonElement(metadata.readText()).jsonObject
         val manga = Manga(
             id = obj.string("id") ?: return null,
             sourceId = obj.string("sourceId") ?: "",
@@ -529,7 +531,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
             })
         }
         val temp = saved.folder.resolve(".$METADATA_FILE.tmp")
-        Files.writeString(temp, json.encodeToString(JsonElement.serializer(), document))
+        temp.writeText(json.encodeToString(JsonElement.serializer(), document))
         moveReplacing(temp, saved.folder.resolve(METADATA_FILE))
     }
 
@@ -537,7 +539,7 @@ class DownloadLibrary(val root: Path = defaultLibraryDirectory()) {
     private fun deleteMangaFiles(saved: SavedManga) {
         runCatching { Files.deleteIfExists(saved.folder.resolve(METADATA_FILE)) }
         runCatching { Files.deleteIfExists(saved.folder.resolve(COVER_FILE)) }
-        runCatching { Files.deleteIfExists(saved.folder.resolve(".DS_Store")) }
+        systemFileNames.forEach { name -> runCatching { Files.deleteIfExists(saved.folder.resolve(name)) } }
         runCatching { Files.delete(saved.folder) }
     }
 
@@ -637,7 +639,7 @@ private fun uniqueName(base: String, taken: (String) -> Boolean): String {
 }
 
 /** A file or folder name that is valid on macOS and Linux (and harmless on Windows shares). */
-internal fun sanitiseFileName(raw: String, maxLength: Int = 80): String {
+fun sanitiseFileName(raw: String, maxLength: Int = 80): String {
     val cleaned = raw
         .map { if (it in "/\\:*?\"<>|" || it.isISOControl()) ' ' else it }
         .joinToString("")
@@ -659,9 +661,9 @@ internal fun chapterFolderName(chapter: Chapter): String {
     val whole = number.toLong()
     val fraction = number - whole
     val prefix = if (fraction < 1e-6) {
-        "%04d".format(whole)
+        "%04d".format(Locale.ROOT, whole)
     } else {
-        "%04d".format(whole) + "." + "%.3f".format(java.util.Locale.ROOT, fraction).substringAfter('.').trimEnd('0').ifEmpty { "0" }
+        "%04d".format(Locale.ROOT, whole) + "." + "%.3f".format(Locale.ROOT, fraction).substringAfter('.').trimEnd('0').ifEmpty { "0" }
     }
     val name = sanitiseFileName(chapter.name, maxLength = 70)
     return "$prefix $name"

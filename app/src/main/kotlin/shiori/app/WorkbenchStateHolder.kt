@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import shiori.app.device.KindleDeviceTransferCoordinator
 import shiori.app.library.DownloadLibrary
+import shiori.app.library.desktopDownloadLibrary
 import shiori.app.ui.AppSection
 import shiori.app.ui.reader.ReaderSource
 import shiori.app.ui.BrowseMode
@@ -69,7 +70,7 @@ class WorkbenchStateHolder internal constructor(
     private val settingsStore: WorkbenchSettingsStore = WorkbenchSettingsStore(),
     private val calibre: CalibreConverter = CalibreConverter(),
     private val imageProcessor: ImageProcessor = ImageProcessor(),
-    library: DownloadLibrary = DownloadLibrary(),
+    library: DownloadLibrary = desktopDownloadLibrary(),
 ) : WorkbenchController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val savedSettings = settingsStore.load()

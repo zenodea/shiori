@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import shiori.app.DownloadsController
 import shiori.app.ExportJobManager
 import shiori.app.library.DownloadLibrary
+import shiori.app.library.desktopDownloadLibrary
 import shiori.app.ui.reader.ReaderSource
 import shiori.app.device.KindleDevice
 import shiori.app.device.HeldMtpSession
@@ -126,7 +127,7 @@ class FakeWorkbenchStateHolder(
         scope = scope,
         state = _state,
         engine = engine,
-        library = library ?: DownloadLibrary(ownedLibraryDirectory!!),
+        library = library ?: desktopDownloadLibrary(ownedLibraryDirectory!!),
         onOpenManga = {
             appearanceController.close()
             _state.update { it.copy(appearance = shiori.core.ExportAppearance()) }
