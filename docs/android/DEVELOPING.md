@@ -51,8 +51,8 @@ owner or the orchestrator first; adding to it is fine once agreed, changing it b
 | `ExtensionTrust` | `:core` | `check` first. `NeedsConfirmation` means: show repository and fingerprint, then `trust`, then `installExtension`. `SignatureChanged` and `Rejected` are refused, with no way round. |
 | `DownloadsFacade` | `app/.../downloads` | What is saved (`library`), what is running (`items`), and the actions. `WaitReason` says why a queued item waits. |
 | `SettingsStore` | `app/.../settings` | One `ShioriSettings` value; `update { it.copy(...) }`. |
-| `MangaCatalog` | `app/.../catalog` | Details, chapters and pages from the source, or from the device when offline. Use it instead of `sources.chapters` and `sources.pages`. |
-| `Throwable.forUser()` | `app/.../catalog` | The sentence to show for a failure. Never show exception messages directly. |
+| `MangaCatalog` | `app/.../catalog` | Details, chapters and pages from the source, or from the device when offline. Use it instead of `sources.chapters` and `sources.pages`. `knownChapters` is the source's answer of the last half hour, so the reader does not load the manga screen's list again. |
+| `Throwable.forUser()` | `app/.../catalog` | The sentence to show for a failure. Never show exception messages directly. `Throwable.browserCheck()` is set when a site's browser check would help: offer it with `rememberBrowserCheck`. |
 | `ReaderContent`, `Reader` | `:android:reader` | `readerhost` connects them to the catalog. `ChapterStates` there says saved, queued, downloading or missing for chapter rows. |
 | `readingOrder()`, `neighbour()` | `app/.../catalog` | The one list of a manga's listed and saved chapters, first chapter first, and the chapter to read next. Screens and reader use these; nobody sorts chapters themselves. |
 | `VolumeKeys` | `:android:reader` | `LocalVolumeKeys.current.handler` while the reader shows; clear it on leave. |
@@ -63,7 +63,8 @@ How downloads run in the background is in [DOWNLOADS.md](DOWNLOADS.md).
 
 ## Navigation and state
 
-`Route` lists every screen. `Navigator.open(route)` pushes, `back()` pops, `select(section)` switches section. Each
+`Route` lists every screen. `Navigator.open(route)` pushes, `back()` pops, `select(section)` switches section. `AppRoot` gives each screen its own with
+`navigator.from(screen)`, which does nothing once another screen is current, so a second quick tap is ignored. Each
 section keeps its own stack, scroll positions and view models.
 
 - Folding, unfolding and rotating do **not** recreate the activity (`configChanges`), so a page can animate into a

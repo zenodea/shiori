@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -132,10 +133,89 @@ class CatalogReaderContentTest {
         assertEquals(null, content.chapters.value)
         answer.complete(listOf(chapter(7), chapter(5)))
         assertEquals(listOf("c5", "c7"), content.await(2).map { it.id })
+    }
 
-        val offline = content(sources { throw EngineException(EngineError.NetworkUnavailable) }, onDisk(chapter(5)), "c7")
-        assertEquals("Check your connection and try again.", runBlocking { withTimeout(10_000) { offline.chaptersError.filterNotNull().first() } })
-        assertEquals(null, offline.chapters.value)
+    private fun CatalogReaderContent.error() = runBlocking { withTimeout(10_000) { chaptersError.filterNotNull().first() } }
+
+    @Test fun `offline, saved chapters stay reachable from a chapter that is not saved`() {
+        val online = CompletableDeferred<List<Chapter>>()
+        var calls = 0
+        val sources = sources { if (calls++ == 0) throw EngineException(EngineError.NetworkUnavailable) else online.await() }
+        val content = content(sources, onDisk(chapter(5), chapter(6)), "c7")
+        assertEquals("Check your connection and try again.", content.error())
+        assertEquals(listOf("c5", "c6"), content.list().map { it.id })
+        assertTrue(content.opens("c6"))
+        // Trying again waits again, instead of staying at what is saved.
+        content.retryChapters()
+        runBlocking { withTimeout(10_000) { content.chapters.first { it == null } } }
+        assertEquals(null, content.chaptersError.value)
+        online.complete(listOf(chapter(7), chapter(6)))
+        assertEquals(listOf("c5", "c6", "c7"), content.await(3).map { it.id })
+    }
+
+    @Test fun `without anything saved a failure is only an error`() {
+        val content = content(sources { throw EngineException(EngineError.NetworkUnavailable) }, FakeDownloads(), "c7")
+        assertEquals("Check your connection and try again.", content.error())
+        assertEquals(null, content.chapters.value)
+    }
+
+    @Test fun `the list the manga screen has loaded is not loaded again`() {
+        var calls = 0
+        var clock = 0L
+        var down = false
+        val sources = sources {
+            calls++
+            if (down) throw EngineException(EngineError.NetworkUnavailable)
+            listOf(chapter(8), chapter(7), chapter(5)).drop(if (calls > 1) 0 else 1)
+        }
+        val downloads = onDisk(chapter(5))
+        val catalog = MangaCatalog(sources, downloads) { clock }
+        runBlocking { catalog.chapterList(manga) }
+
+        val soon = CatalogReaderContent(manga, catalog, downloads, "c7")
+        assertEquals(listOf("c5", "c7"), soon.list().map { it.id })
+        assertEquals(1, calls)
+
+        // Later it is shown at once and asked for again behind it.
+        clock = 10 * 60_000
+        down = true
+        val offline = CatalogReaderContent(manga, catalog, downloads, "c7")
+        assertEquals(listOf("c5", "c7"), offline.list().map { it.id })
+        assertEquals(2, calls)
+        assertEquals(null, offline.chaptersError.value)
+        down = false
+        val later = CatalogReaderContent(manga, catalog, downloads, "c7")
+        assertEquals(listOf("c5", "c7", "c8"), later.await(3).map { it.id })
+        assertEquals(3, calls)
+
+        // Much later it is too old to show.
+        clock += 2 * 60 * 60_000
+        down = true
+        val old = CatalogReaderContent(manga, catalog, downloads, "c7")
+        assertEquals("Check your connection and try again.", old.error())
+        // And never another manga's.
+        assertEquals(null, catalog.knownChapters(manga.copy(url = "/elsewhere")))
+    }
+
+    @Test fun `a browser check is offered and its result decides whether to try again`() = runBlocking {
+        val challenge = EngineError.CloudflareChallenge("https://example.org", "agent")
+        val content = content(sources { throw EngineException(challenge) }, FakeDownloads(), "c7")
+        content.error()
+        val action = checkNotNull(content.chaptersAction.value)
+        assertEquals("Open browser check", action.label)
+        for (passed in listOf(true, false)) {
+            val result = async { action.run() }
+            assertEquals(challenge, withTimeout(10_000) { content.browserChecks.first() })
+            content.checked(passed)
+            assertEquals(passed, result.await())
+        }
+        assertEquals("Open browser check", content.actionFor(java.io.IOException(EngineException(challenge)))?.label)
+        assertEquals(null, content.actionFor(EngineException(EngineError.NetworkUnavailable)))
+    }
+
+    @Test fun `who translated a chapter is passed on`() {
+        val content = content(sources { listOf(chapter(1, team = "a")) }, FakeDownloads())
+        assertEquals(listOf<String?>("a"), content.list().map { it.scanlator })
     }
 
     @Test fun `another manga with the same id is not this one`() {
