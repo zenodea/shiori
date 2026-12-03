@@ -6,7 +6,6 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import java.io.IOException
@@ -33,17 +32,10 @@ internal object PageDecoder {
         }
     }
 
-    private fun attempt(bytes: ByteArray, box: (IntSize) -> IntSize): DecodedPage {
-        val raw = bounds(bytes)
-        return try {
-            if (Build.VERSION.SDK_INT >= 28) {
-                withImageDecoder(bytes) { size -> target(size, box(size)) }
-            } else {
-                DecodedPage(raw, withBitmapFactory(bytes, raw, target(raw, box(raw))))
-            }
-        } catch (_: Exception) {
-            throw DamagedImageException()
-        }
+    private fun attempt(bytes: ByteArray, box: (IntSize) -> IntSize): DecodedPage = try {
+        withImageDecoder(bytes) { size -> target(size, box(size)) }
+    } catch (_: Exception) {
+        throw DamagedImageException()
     }
 
     private fun bounds(bytes: ByteArray): IntSize {
@@ -59,7 +51,6 @@ internal object PageDecoder {
         return if (fitted.width >= image.width || fitted.height >= image.height) image else fitted
     }
 
-    @RequiresApi(28)
     private fun withImageDecoder(bytes: ByteArray, target: (IntSize) -> IntSize): DecodedPage {
         var full = IntSize.Zero
         // Throws when the file ends too early.
@@ -69,23 +60,6 @@ internal object PageDecoder {
             if (size != full) decoder.setTargetSize(size.width, size.height)
         }
         return DecodedPage(full, bitmap)
-    }
-
-    private fun withBitmapFactory(bytes: ByteArray, size: IntSize, target: IntSize): Bitmap {
-        var sample = 1
-        while (size.width / (sample * 2) >= target.width && size.height / (sample * 2) >= target.height) sample *= 2
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            if (target.width < size.width / sample) {
-                // Scales to exactly the wanted width.
-                inDensity = size.width / sample
-                inTargetDensity = target.width
-            }
-            inPreferredConfig = Bitmap.Config.HARDWARE
-        }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            ?: BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options.apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
-            ?: throw DamagedImageException()
     }
 
     /** One part of the image, [sample] times smaller; null when there is nothing better to show. */

@@ -22,9 +22,9 @@ internal fun image(width: Int, height: Int, format: Bitmap.CompressFormat = Bitm
     return ByteArrayOutputStream().also { bitmap.compress(format, 90, it) }.toByteArray()
 }
 
-/** On Android 8, where pages are decoded another way, and on a current one. */
+/** On the oldest Android, where parts are decoded with an older call, and on a current one. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [26, 36])
+@Config(sdk = [29, 36])
 class PageDecoderTest {
     private val box = { _: IntSize -> IntSize(480, 720) }
 
