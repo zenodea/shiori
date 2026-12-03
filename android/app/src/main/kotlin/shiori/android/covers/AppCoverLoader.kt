@@ -1,7 +1,6 @@
 package shiori.android.covers
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -31,12 +30,15 @@ class AppCoverLoader(private val fetch: suspend (Manga) -> ByteArray) : CoverLoa
                 withContext(Dispatchers.IO) {
                     val bytes = source.file?.let(::File)?.takeIf { it.isFile }?.readBytes()
                         ?: (source.remote as? Manga)?.let { fetch(it) }
-                    bytes?.let { decode(it, widthPx) }
+                    // Covers are shown at several sizes; never below 320px so one copy serves them all.
+                    bytes?.let { decodeSmall(it, maxOf(widthPx, 320)) }
                 }?.also { cache.put(key, it) }?.asImageBitmap()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // No cover is fine: the letter tile stays.
+                null
+            } catch (_: OutOfMemoryError) {
                 null
             }
         }
@@ -44,13 +46,4 @@ class AppCoverLoader(private val fetch: suspend (Manga) -> ByteArray) : CoverLoa
 
     // A saved cover never replaces a different one at the same path while the app is open.
     private fun CoverSource.key(): Any? = file ?: (remote as? Manga)?.let { it.sourceId to it.coverUrl }
-
-    private fun decode(bytes: ByteArray, widthPx: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        // Covers are shown at several sizes; never below 320px so one copy serves them all.
-        while (bounds.outWidth / (sample * 2) >= maxOf(widthPx, 320)) sample *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-    }
 }

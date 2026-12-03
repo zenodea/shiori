@@ -2,7 +2,6 @@ package shiori.android.ui.repositories
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -28,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import shiori.android.covers.decodeSmall
 import shiori.android.design.parts.LetterTile
 import shiori.android.design.parts.Radius
 import shiori.android.design.theme.Shiori
@@ -56,6 +56,8 @@ class IconLoader(private val directory: File, private val fetch: (String) -> Byt
             throw cancelled
         } catch (_: Exception) {
             null
+        } catch (_: OutOfMemoryError) {
+            null
         }
     }
 
@@ -63,7 +65,7 @@ class IconLoader(private val directory: File, private val fetch: (String) -> Byt
         val file = File(directory, MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
         val fresh = file.isFile && System.currentTimeMillis() - file.lastModified() < TimeUnit.DAYS.toMillis(30)
         val bytes = if (fresh) file.readBytes() else fetch(url)
-        val bitmap = decode(bytes)
+        val bitmap = decodeSmall(bytes, minWidth = 144)
         if (bitmap == null) file.delete() else if (!fresh) {
             directory.mkdirs()
             val part = File.createTempFile("icon", null, directory)
@@ -71,15 +73,6 @@ class IconLoader(private val directory: File, private val fetch: (String) -> Byt
             if (!part.renameTo(file)) part.delete()
         }
         return bitmap
-    }
-
-    private fun decode(bytes: ByteArray): Bitmap? {
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
-        if (size.outWidth <= 0) return null
-        var sample = 1
-        while (size.outWidth / (sample * 2) >= 144) sample *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     companion object {

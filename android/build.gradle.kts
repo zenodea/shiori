@@ -31,6 +31,10 @@ subprojects {
             kotlin.directories.add(rootDir.resolve("android/testing/kotlin").path)
             resources.directories.add(rootDir.resolve("android/testing/resources").path)
         }
+        // These need nothing but Android, so tests on a device have them too.
+        listOf("test", "androidTest").forEach { tests ->
+            extensions.getByType<CommonExtension>().sourceSets.getByName(tests).kotlin.directories.add(rootDir.resolve("android/testing/shared").path)
+        }
     }
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
