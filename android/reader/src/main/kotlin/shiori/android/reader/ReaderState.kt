@@ -281,6 +281,19 @@ internal class ReaderState(
         attempt++
     }
 
+    private var returns = content.networkReturns.value
+
+    /** Once for each time the network came back, also when that was while another screen was on top. */
+    fun networkReturned(times: Int) {
+        if (times == returns) return
+        returns = times
+        if (content.chaptersError.value != null) content.retryChapters()
+        when (val load = load) {
+            is ChapterLoad.Ready -> load.images.networkReturned()
+            else -> retry()
+        }
+    }
+
     private var helping: Job? = null
 
     /** Does what helps after a failure, then [retry]. */

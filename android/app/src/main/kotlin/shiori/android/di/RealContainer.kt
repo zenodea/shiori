@@ -6,9 +6,13 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import shiori.android.catalog.MangaCatalog
 import shiori.android.covers.AppCoverLoader
+import shiori.android.downloads.NetworkMonitor
 import shiori.android.downloads.createDownloads
+import shiori.android.downloads.returns
 import shiori.android.settings.DataStoreSettings
 import shiori.android.sources.createSourcesFacade
 import shiori.engine.SourcesFacade
@@ -20,11 +24,14 @@ class RealContainer(
 ) : AppContainer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val network = NetworkMonitor(context).state
+
     override val settings = DataStoreSettings(
         PreferenceDataStoreFactory.create(scope = scope) { context.preferencesDataStoreFile("settings") },
         scope,
     )
-    override val downloads = createDownloads(context, sources, settings, scope)
+    override val downloads = createDownloads(context, sources, settings, scope, network)
     override val covers = AppCoverLoader(sources::fetchCover)
     override val catalog = MangaCatalog(sources, downloads)
+    override val networkReturns = network.returns().stateIn(scope, SharingStarted.Eagerly, 0)
 }

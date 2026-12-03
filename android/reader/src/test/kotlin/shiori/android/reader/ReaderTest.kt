@@ -74,6 +74,7 @@ class FakeReaderContent(private val pagesPerChapter: List<Int> = listOf(5, 5, 5)
     }
     override val chapters = MutableStateFlow<List<ReaderChapter>?>(loaded)
     override val chaptersError = MutableStateFlow<String?>(null)
+    override val networkReturns = MutableStateFlow(0)
     val downloaded = mutableListOf<String>()
     var offline = false
     var damaged = emptySet<Int>()
@@ -456,6 +457,110 @@ class ReaderTest {
         content.failing = emptySet()
         compose.onAllNodes(hasText("Try again")).onFirst().performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("didn’t load", substring = true)).fetchSemanticsNodes().isEmpty() }
+    }
+
+    private fun nothingFailed() = compose.waitUntil(5_000) { compose.onAllNodes(hasText("didn’t load", substring = true)).fetchSemanticsNodes().isEmpty() }
+
+    @Test fun `a page that failed or hangs loads when the network returns, each time once`() {
+        val content = FakeReaderContent().apply { failing = setOf(0); hanging = setOf(1); damaged = setOf(2) }
+        show(content)
+        compose.waitUntilAtLeastOneExists(hasText("Page 1 didn’t load"), 5_000)
+        compose.waitUntil(5_000) { content.asked.toList().containsAll(listOf(0, 1, 2)) }
+        // It is still away.
+        content.networkReturns.value++
+        compose.waitUntil(5_000) { content.asked.count { it == 0 } == 2 && content.asked.count { it == 1 } == 2 }
+        compose.waitUntilAtLeastOneExists(hasText("Page 1 didn’t load"), 5_000)
+        repeat(5) { Thread.sleep(30); compose.waitForIdle() }
+        assertEquals(2, content.asked.count { it == 0 })
+        content.failing = emptySet()
+        content.hanging = emptySet()
+        content.networkReturns.value++
+        nothingFailed()
+        awaitLoaded()
+        assertEquals(listOf(3, 3, 1), listOf(0, 1, 2).map { page -> content.asked.count { it == page } })
+        content.networkReturns.value++
+        compose.waitForIdle()
+        assertEquals(3, content.asked.count { it == 0 })
+    }
+
+    @Test fun `what failed also recovers when the network returned behind another screen`() {
+        val content = FakeReaderContent().apply { offline = true }
+        show(content)
+        compose.waitUntilAtLeastOneExists(hasText("Couldn’t open this chapter"), 5_000)
+        away = true
+        compose.waitForIdle()
+        content.offline = false
+        content.networkReturns.value++
+        compose.waitForIdle()
+        away = false
+        awaitPage("Page 1 of 5")
+    }
+
+    @Test fun `the chapters load when the network returns`() {
+        val content = FakeReaderContent()
+        content.onlySaved()
+        show(content, chapter = "c2")
+        compose.onNodeWithText("Couldn’t open this chapter").assertExists()
+        content.networkReturns.value++
+        awaitPage("Page 1 of 5")
+        compose.onNodeWithContentDescription("Chapter 002 The Ferryman’s Debt").assertExists()
+    }
+
+    private fun openList() {
+        compose.onNode(hasContentDescription("Chapter 001 Lanterns Out") and SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions)).performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Close chapter list"), 5_000)
+        compose.waitForIdle()
+    }
+
+    @Test fun `the list says that only saved chapters are shown and tries again`() {
+        val content = FakeReaderContent()
+        content.onlySaved()
+        show(content)
+        awaitPage("Page 1 of 5")
+        openList()
+        compose.onNodeWithText("Showing only the chapters on this phone. Check your connection and try again.").assertExists()
+        compose.saveScreenshot("list-only-saved")
+        val heading = compose.onNodeWithText("Chapters").getUnclippedBoundsInRoot()
+        val notice = compose.onNodeWithText("Showing only", substring = true).getUnclippedBoundsInRoot()
+        assertTrue(notice.top - heading.bottom >= 8.dp, "${notice.top - heading.bottom}")
+        compose.onNodeWithText("Try again").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Night Market"), 5_000)
+        compose.onNodeWithText("Showing only", substring = true).assertDoesNotExist()
+        assertEquals(1, content.chapterLoads)
+    }
+
+    @Test fun `the list offers the browser check when that is what helps`() {
+        var checks = 0
+        val content = FakeReaderContent()
+        content.onlySaved()
+        content.chaptersAction.value = ReaderAction("Open browser check") { ++checks > 0 }
+        show(content)
+        awaitPage("Page 1 of 5")
+        openList()
+        compose.onNodeWithText("Open browser check").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Night Market"), 5_000)
+        assertEquals(1, checks)
+    }
+
+    @Test fun `the list's heading has room above a single chapter`() {
+        val content = FakeReaderContent(listOf(5))
+        show(content)
+        awaitPage("Page 1 of 5")
+        openList()
+        val heading = compose.onNodeWithText("Chapters").getUnclippedBoundsInRoot()
+        val row = compose.onNode(hasText("Lanterns Out") and hasClickAction()).getUnclippedBoundsInRoot()
+        assertTrue(row.top - heading.bottom >= 8.dp, "${row.top - heading.bottom}")
+    }
+
+    @Test @Config(qualifiers = Screens.INNER) fun `the list that says so, unfolded and with large text`() {
+        layout = Screens.inner
+        val content = FakeReaderContent()
+        content.onlySaved()
+        show(content, dark = false, fontScale = 2f)
+        awaitPage("Page 1 of 5")
+        openList()
+        compose.onNodeWithText("Try again").assertExists()
+        compose.saveScreenshot("list-only-saved-inner-large")
     }
 
     @Test fun `a page that keeps failing is not asked for without end`() {

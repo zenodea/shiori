@@ -48,7 +48,7 @@ internal class BackgroundDownloads(
     private val settings: SettingsStore,
     private val scope: CoroutineScope,
     queueFile: QueueFile,
-    network: StateFlow<NetworkState> = NetworkMonitor(context).state,
+    network: StateFlow<NetworkState>,
     checkImage: (ByteArray) -> Unit = ::checkPageImage,
 ) : DownloadsFacade {
     private val reader = LibraryBackedEngine(sources, store)
@@ -138,9 +138,11 @@ internal class BackgroundDownloads(
 }
 
 /** App-private storage only, so no storage permission is needed. */
-fun createDownloads(context: Context, sources: SourcesFacade, settings: SettingsStore, scope: CoroutineScope): DownloadsFacade {
+internal fun createDownloads(
+    context: Context, sources: SourcesFacade, settings: SettingsStore, scope: CoroutineScope, network: StateFlow<NetworkState>,
+): DownloadsFacade {
     val library = DownloadLibrary(File(context.filesDir, "downloads").toPath(), ownsRoot = true, acceptsCover = ::isSane)
-    return BackgroundDownloads(context, sources, library, settings, scope, QueueFile(File(context.noBackupFilesDir, "download-queue.json")))
+    return BackgroundDownloads(context, sources, library, settings, scope, QueueFile(File(context.noBackupFilesDir, "download-queue.json")), network)
 }
 
 // Other apps' caches are not counted as free: plain writes do not make the system clear them.

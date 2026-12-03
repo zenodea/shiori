@@ -40,6 +40,7 @@ internal class CatalogReaderContent(
     private val downloads: DownloadsFacade,
     /** The chapter the reader starts with; null for the first one. */
     start: String? = null,
+    override val networkReturns: StateFlow<Int> = MutableStateFlow(0),
 ) : ViewModel(), ReaderContent {
     private val listed = MutableStateFlow<List<Chapter>?>(null)
     private val _opened = MutableStateFlow(start)
@@ -52,14 +53,14 @@ internal class CatalogReaderContent(
     /** Browser checks to open now; say how each ended with [checked]. */
     val browserChecks: Flow<EngineError.CloudflareChallenge> = checks.receiveAsFlow()
 
-    /** The chapter whose pages were asked for last. */
+    /** The chapter whose pages were asked for last; before that, the one to start with. */
     val opened: StateFlow<String?> = _opened.asStateFlow()
 
-    /** First chapter first. Saved chapters do not wait for the source; a [start] that is not saved does, until that fails. */
+    /** First chapter first. Saved chapters do not wait for the source; an [opened] one that is not saved does, until that fails. */
     private val ordered: StateFlow<List<Chapter>?> =
-        combine(listed, downloads.library, failure) { listed, library, failure ->
+        combine(listed, downloads.library, failure, _opened) { listed, library, failure, opened ->
             library.chaptersOf(manga, listed)
-                ?.takeIf { chapters -> listed != null || start == null || failure != null || chapters.any { it.id == start } }
+                ?.takeIf { chapters -> listed != null || opened == null || failure != null || chapters.any { it.id == opened } }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     override val mangaTitle: String = manga.title

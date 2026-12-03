@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,8 +46,10 @@ import shiori.android.shell.AppRoot
 import shiori.android.testing.Screens
 import shiori.android.testing.TestWindow
 import shiori.android.testing.saveScreenshot
+import shiori.core.Chapter
 import shiori.engine.EngineError
 import shiori.engine.EngineException
+import shiori.engine.SourcesFacade
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
@@ -165,6 +168,27 @@ class ShelfScreenTest {
         start(Screens.inner, FakeContainer(sources))
         compose.onNodeWithText("30 on this phone").assertIsDisplayed()
         compose.onNodeWithText("All chapters").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.INNER) fun `the detail learns what the source lists when the network returns`() {
+        val failure = EngineException(EngineError.NetworkUnavailable)
+        val base = FakeSources()
+        val container = FakeContainer(object : SourcesFacade by base {
+            var calls = 0
+            override suspend fun chapters(mangaId: String): List<Chapter> =
+                // One that fails, one that hangs, then the answer.
+                when (calls++) { 0 -> throw failure; 1 -> awaitCancellation(); 2 -> base.chapters(mangaId); else -> error("Asked too often") }
+        })
+        start(Screens.inner, container)
+        compose.onNodeWithText("All chapters").assertIsDisplayed()
+        container.networkReturns.value++
+        compose.waitForIdle()
+        compose.onNodeWithText("All chapters").assertIsDisplayed()
+        container.networkReturns.value++
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Get the other 12").fetchSemanticsNodes().isNotEmpty() }
+        container.networkReturns.value++
+        compose.waitForIdle()
+        compose.onNodeWithText("Get the other 12").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = Screens.INNER) fun `folding keeps the selection`() {

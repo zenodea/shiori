@@ -85,6 +85,14 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
         }
     }
 
+    /** Whatever waits for a network that is gone, or failed without one. */
+    fun networkReturned() = wanted.forEach { index ->
+        val image = images[index]
+        if (image is PageImage.Ready || (image as? PageImage.Failed)?.damaged == true) return@forEach
+        jobs[index]?.cancel()
+        load(index)
+    }
+
     fun retry(index: Int) {
         encoded.remove(index)
         followUps.remove(index)

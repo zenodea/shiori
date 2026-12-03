@@ -100,6 +100,7 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     val sources by container.sources.installedSources.collectAsStateWithLifecycle()
     val model = viewModel { ShelfViewModel(container.catalog) }
     val listed by model.listed.collectAsStateWithLifecycle()
+    val returns by container.networkReturns.collectAsStateWithLifecycle()
     val search = rememberTextFieldState()
     val grid = rememberLazyGridState()
     val twoPane = LocalWindowLayout.current.twoPane && library.manga.isNotEmpty()
@@ -112,7 +113,7 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     val details = rememberSaveableStateHolder()
     val active = items.filter { it.isActive }
 
-    if (twoPane && selected != null) LaunchedEffect(selected.manga.key()) { model.need(selected.manga) }
+    if (twoPane && selected != null) LaunchedEffect(selected.manga.key(), returns) { model.need(selected.manga, returns) }
 
     val shelf = @Composable {
         Column(Modifier.fillMaxSize()) {

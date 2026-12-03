@@ -1,5 +1,6 @@
 package shiori.android.di
 
+import kotlinx.coroutines.flow.StateFlow
 import shiori.android.catalog.MangaCatalog
 import shiori.android.design.parts.CoverLoader
 import shiori.android.downloads.DownloadsFacade
@@ -13,4 +14,7 @@ interface AppContainer {
     val settings: SettingsStore
     val covers: CoverLoader
     val catalog: MangaCatalog
+
+    /** Grows whenever the network comes back. What failed without one is worth another try then. */
+    val networkReturns: StateFlow<Int>
 }

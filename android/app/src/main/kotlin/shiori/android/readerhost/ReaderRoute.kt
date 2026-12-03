@@ -26,7 +26,7 @@ import shiori.android.ui.manga.thisDevice
 fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, chapterId: String?) {
     // The chapter to come back to after process death, when the list is loaded again.
     var opened by rememberSaveable { mutableStateOf(chapterId) }
-    val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads, opened) }
+    val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads, opened, container.networkReturns) }
     LaunchedEffect(content) { content.opened.collect { if (it != null) opened = it } }
     val openCheck = rememberBrowserCheck(content::checked)
     LaunchedEffect(content, openCheck) { content.browserChecks.collect { openCheck(it) } }

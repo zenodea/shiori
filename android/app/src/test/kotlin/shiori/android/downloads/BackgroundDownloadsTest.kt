@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -132,6 +133,22 @@ class BackgroundDownloadsTest {
         eventually { assertNotNull(jobs.getPendingJob(DownloadScheduler.TRANSFER_JOB)) }
     }
 
+    @Test fun `a network without internet is no network`() {
+        val monitor = NetworkMonitor(app)
+        val callback = shadowOf(app.getSystemService(android.net.ConnectivityManager::class.java)).networkCallbacks.single()
+        val network = org.robolectric.shadows.ShadowNetwork.newInstance(7)
+        val capabilities = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(capabilities).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(capabilities).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        callback.onCapabilitiesChanged(network, capabilities)
+        assertEquals(NetworkState.NONE, monitor.state.value)
+        shadowOf(capabilities).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        callback.onCapabilitiesChanged(network, capabilities)
+        assertEquals(NetworkState.UNMETERED, monitor.state.value)
+        callback.onLost(network)
+        assertEquals(NetworkState.NONE, monitor.state.value)
+    }
+
     @Test @Config(sdk = [33]) fun `up to Android 13 a foreground service runs, with the job as a safety net`() {
         val downloads = downloads()
         downloads.enqueue(Demo.letters, chapters)
@@ -166,7 +183,14 @@ class BackgroundDownloadsTest {
         eventually { assertEquals(WaitReason.NETWORK, downloads.items.value.single().waitingFor) }
     }
 
-    @Test fun `notifications are asked for once, at the first download`() {
+    @Test fun `what came back is counted, not what was there or only changed`() {
+        val counted = mutableListOf<Int>()
+        scope.launch(Dispatchers.Unconfined) { network.returns().collect { counted += it } }
+        listOf(NetworkState.METERED, NetworkState.NONE, NetworkState.UNMETERED, NetworkState.METERED, NetworkState.NONE, NetworkState.METERED).forEach { network.value = it }
+        assertEquals(listOf(0, 1, 2), counted)
+    }
+
+    @Test fun `notifications are asked for once, when the first download shows progress`() {
         val downloads = downloads()
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         assertNull(shadowOf(activity).lastRequestedPermission)

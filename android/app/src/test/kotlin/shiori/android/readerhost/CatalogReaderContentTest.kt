@@ -144,13 +144,25 @@ class CatalogReaderContentTest {
         val content = content(sources, onDisk(chapter(5), chapter(6)), "c7")
         assertEquals("Check your connection and try again.", content.error())
         assertEquals(listOf("c5", "c6"), content.list().map { it.id })
-        assertTrue(content.opens("c6"))
         // Trying again waits again, instead of staying at what is saved.
         content.retryChapters()
         runBlocking { withTimeout(10_000) { content.chapters.first { it == null } } }
         assertEquals(null, content.chaptersError.value)
         online.complete(listOf(chapter(7), chapter(6)))
         assertEquals(listOf("c5", "c6", "c7"), content.await(3).map { it.id })
+    }
+
+    @Test fun `trying again leaves a saved chapter open that was opened instead`() {
+        var calls = 0
+        val sources = sources { if (calls++ == 0) throw EngineException(EngineError.NetworkUnavailable) else awaitCancellation() }
+        val content = content(sources, onDisk(chapter(5), chapter(6)), "c7")
+        content.error()
+        content.list()
+        assertTrue(content.opens("c6"))
+        content.retryChapters()
+        Thread.sleep(200)
+        assertEquals(listOf("c5", "c6"), content.list().map { it.id })
+        assertTrue(content.opens("c6"))
     }
 
     @Test fun `without anything saved a failure is only an error`() {

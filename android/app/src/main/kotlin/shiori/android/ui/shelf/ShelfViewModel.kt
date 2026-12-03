@@ -3,6 +3,8 @@ package shiori.android.ui.shelf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,12 +21,15 @@ internal class ShelfViewModel(private val catalog: MangaCatalog) : ViewModel() {
 
     /** The source's chapters by manga key. Nothing while loading or offline. */
     val listed: StateFlow<Map<String, List<Chapter>>> = _listed.asStateFlow()
-    private val asked = HashSet<String>()
+    private class Asked(val returns: Int, val job: Job)
+    private val asked = HashMap<String, Asked>()
 
-    fun need(manga: Manga) {
+    /** Loads them if that has not been done. Asks again when the network came back since: [returns] counts that. */
+    fun need(manga: Manga, returns: Int) {
         val key = manga.key()
-        if (!asked.add(key)) return
-        viewModelScope.launch {
+        if (key in _listed.value || asked[key]?.returns == returns) return
+        asked.remove(key)?.job?.cancel()
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val list = catalog.chapterList(manga)
                 if (list.failure == null) {
@@ -39,5 +44,7 @@ internal class ShelfViewModel(private val catalog: MangaCatalog) : ViewModel() {
                 asked -= key
             }
         }
+        asked[key] = Asked(returns, job)
+        job.start()
     }
 }

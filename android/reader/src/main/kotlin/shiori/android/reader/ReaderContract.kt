@@ -50,6 +50,9 @@ interface ReaderContent {
     /** Loads [chapters] again after an error. */
     fun retryChapters()
 
+    /** Grows whenever the network comes back: the reader then asks again for what it could not load. */
+    val networkReturns: StateFlow<Int> get() = NoReturns
+
     /**
      * The chapter to open after this one, or before it; null at the ends. Not always the one beside
      * it in [chapters]: other scanlators' versions of the same number are skipped.
@@ -76,6 +79,7 @@ interface ReaderContent {
     fun actionFor(error: Throwable): ReaderAction? = null
 }
 
+private val NoReturns = MutableStateFlow(0)
 private val NoAction = MutableStateFlow<ReaderAction?>(null)
 
 data class ReaderSettings(

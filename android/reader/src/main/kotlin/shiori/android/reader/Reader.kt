@@ -64,6 +64,8 @@ fun Reader(
     var listOpen by rememberSaveable { mutableStateOf(false) }
     val chapters by content.chapters.collectAsStateWithLifecycle()
     val error by content.chaptersError.collectAsStateWithLifecycle()
+    val action by content.chaptersAction.collectAsStateWithLifecycle()
+    val returns by content.networkReturns.collectAsStateWithLifecycle()
 
     val appContext = LocalContext.current.applicationContext
     val held = viewModel { HeldReader(appContext) }
@@ -83,6 +85,7 @@ fun Reader(
         onDispose(reader::leave)
     }
     LaunchedEffect(reader, reader.loadKey) { reader.loadPages() }
+    LaunchedEffect(reader, returns) { reader.networkReturned(returns) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(reader, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -160,6 +163,7 @@ fun Reader(
                 open = listOpen,
                 chapters = chapters,
                 error = error,
+                help = action?.label ?: "Try again",
                 currentId = reader.chapter?.id,
                 savedLabel = settings.savedLabel,
                 onClose = { listOpen = false },
@@ -168,7 +172,7 @@ fun Reader(
                     listOpen = false
                 },
                 onDownload = content::download,
-                onRetry = content::retryChapters,
+                onHelp = { action?.let { reader.help(it, content::retryChapters) } ?: content.retryChapters() },
             )
         }
     }

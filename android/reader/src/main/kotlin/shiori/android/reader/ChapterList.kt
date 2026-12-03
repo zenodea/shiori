@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,8 +51,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -83,12 +87,14 @@ internal fun BoxScope.ChapterPanel(
     open: Boolean,
     chapters: List<ReaderChapter>?,
     error: String?,
+    /** What [onHelp] does about the [error]. */
+    help: String,
     currentId: String?,
     savedLabel: String,
     onClose: () -> Unit,
     onOpenChapter: (String) -> Unit,
     onDownload: (List<String>) -> Unit,
-    onRetry: () -> Unit,
+    onHelp: () -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
     val scope = rememberCoroutineScope()
@@ -136,7 +142,7 @@ internal fun BoxScope.ChapterPanel(
     val list = rememberLazyListState(remember { ((rows?.indexOfFirst { it.id == currentId } ?: 0) - 2).coerceAtLeast(0) })
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         Header(drawer, chapters, onClose, onDownload, dragToClose)
-        Chapters(rows, list, error, currentId, savedLabel, padding, onOpenChapter, onDownload, onRetry)
+        Chapters(rows, list, error, help, currentId, savedLabel, padding, onOpenChapter, onDownload, onHelp)
     }
     val insets = readerInsets
     if (drawer) {
@@ -194,7 +200,7 @@ private fun Header(drawer: Boolean, chapters: List<ReaderChapter>?, onClose: () 
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (drawer) 14.dp else 4.dp, bottom = if (drawer) 6.dp else 0.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (drawer) 14.dp else 4.dp, bottom = if (drawer) 6.dp else 0.dp).heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -210,21 +216,44 @@ private fun Chapters(
     rows: List<ReaderChapter>?,
     list: LazyListState,
     error: String?,
+    help: String,
     currentId: String?,
     savedLabel: String,
     padding: PaddingValues,
     onOpenChapter: (String) -> Unit,
     onDownload: (List<String>) -> Unit,
-    onRetry: () -> Unit,
+    onHelp: () -> Unit,
 ) {
     if (rows == null) {
-        if (error != null) ErrorState("Couldn’t load the chapters", error, onAction = onRetry) else SkeletonRows(5, Modifier.padding(8.dp))
+        if (error != null) ErrorState("Couldn’t load the chapters", error, actionLabel = help, onAction = onHelp) else SkeletonRows(5, Modifier.padding(8.dp))
         return
     }
     val numbers = numberWidth(rows)
     val scanlators = remember(rows) { rows.scanlatorsOfRepeated() }
+    if (error != null) OnlySaved("Showing only the chapters ${savedLabel.replaceFirstChar { it.lowercase() }}. $error", help, onHelp)
     LazyColumn(Modifier.fillMaxSize().fadingEdges(list), list, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(rows, key = { it.id }) { chapter -> ChapterRow(chapter, scanlators[chapter.id], numbers, chapter.id == currentId, savedLabel, onOpenChapter, onDownload) }
+    }
+}
+
+/** Why the list is short. Above it, so it is seen wherever the list stands. */
+@Composable
+private fun OnlySaved(text: String, help: String, onHelp: () -> Unit) {
+    val message = @Composable { modifier: Modifier ->
+        Text(text, modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Shiori.colors.textMuted, style = ShioriType.meta)
+    }
+    val around = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp)
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(around) {
+            message(Modifier.padding(end = 12.dp))
+            // Its text lines up with the one above.
+            TextAction(help, onHelp, Modifier.offset(x = (-12).dp))
+        }
+    } else {
+        Row(around, verticalAlignment = Alignment.CenterVertically) {
+            message(Modifier.weight(1f))
+            TextAction(help, onHelp)
+        }
     }
 }
 
