@@ -1,6 +1,8 @@
 package shiori.android.ui.browse
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,8 +11,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -84,6 +88,18 @@ class BrowseTest : ScreenTestBase() {
         compose.waitForIdle()
         compose.onNodeWithText("Quiet Engine").assertExists()
         assertEquals("hoshi/popular:1", sources.requests.last())
+    }
+
+    @Test fun `Enter on a real keyboard searches and leaves the focus where it is`() {
+        start()
+        val field = compose.onNodeWithContentDescription("Search manga")
+        field.performClick()
+        field.performTextInput("moon")
+        field.performKeyInput { pressKey(Key.Enter) }
+        awaitSearch()
+        compose.onNodeWithText("Results for “moon”").assertIsDisplayed()
+        field.assertIsFocused()
+        assertEquals(1, sources.requests.count { it == "hoshi/search/moon:1" })
     }
 
     @Test fun `loads more near the end, without repeats`() {

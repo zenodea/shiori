@@ -23,7 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -45,6 +51,7 @@ fun SearchField(
 ) {
     val colors = Shiori.colors
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier
@@ -59,7 +66,18 @@ fun SearchField(
             if (state.text.isEmpty() && !focused) Text(placeholder, color = colors.textMuted, style = ShioriType.input, maxLines = 1)
             BasicTextField(
                 state = state,
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = placeholder },
+                modifier = Modifier.fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+                    .onPreviewKeyEvent {
+                        // With a real keyboard, focus that is cleared jumps to the first button of the screen.
+                        val enter = it.key == Key.Enter || it.key == Key.NumPadEnter
+                        if (enter && it.type == KeyEventType.KeyDown) {
+                            keyboard?.hide()
+                            onSearch()
+                        }
+                        enter
+                    }
+                    .semantics { contentDescription = placeholder },
                 textStyle = ShioriType.input.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 lineLimits = TextFieldLineLimits.SingleLine,

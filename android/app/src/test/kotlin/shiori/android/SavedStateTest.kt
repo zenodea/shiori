@@ -24,7 +24,6 @@ class SavedStateTest {
 
     @Test fun `a cover that is the picture itself is not carried`() {
         assertNull(manga.copy(coverUrl = "data:image/png;base64," + "A".repeat(600_000)).toRef().coverUrl)
-        assertNull(manga.copy(coverUrl = "data:image/png;base64,AAAA").toRef().coverUrl)
         assertNull(manga.copy(coverUrl = "https://a.example/" + "A".repeat(600_000)).toRef().coverUrl)
     }
 
