@@ -47,6 +47,10 @@ data class DownloadJob(
     /** Pages in the current chapter, 0 until the page list has loaded. */
     val currentPageCount: Int = 0,
     val error: String? = null,
+    /** The chapter being saved right now. */
+    val currentChapterId: String? = null,
+    /** Chapters of this job that have not started. */
+    val queuedChapterIds: Set<String> = emptySet(),
 ) {
     val isActive: Boolean get() = status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING
 }
@@ -94,11 +98,19 @@ class DownloadManager(
                 val queuedIds = queue.mapTo(HashSet()) { it.id }
                 val added = missing.filterNot { it.id in queuedIds || it.id == currentChapterIds[existing.id] }
                 queue.addAll(added)
-                updateJob(existing.id) { it.copy(chapterTotal = it.chapterTotal + added.size) }
+                updateJob(existing.id) {
+                    it.copy(
+                        chapterTotal = it.chapterTotal + added.size,
+                        queuedChapterIds = it.queuedChapterIds + added.map { chapter -> chapter.id },
+                    )
+                }
                 return _jobs.value.first { it.id == existing.id }
             }
             val id = UUID.randomUUID().toString()
-            val job = DownloadJob(id, manga, DownloadStatus.QUEUED, chapterTotal = missing.size)
+            val job = DownloadJob(
+                id, manga, DownloadStatus.QUEUED, chapterTotal = missing.size,
+                queuedChapterIds = missing.mapTo(LinkedHashSet()) { it.id },
+            )
             pending[id] = ArrayDeque(missing)
             if (forEnsure) ensureOwned.add(id)
             _jobs.update { it + job }
@@ -223,13 +235,20 @@ class DownloadManager(
                                     status = DownloadStatus.COMPLETE,
                                     chaptersDone = it.chapterTotal,
                                     currentChapterName = null,
+                                    currentChapterId = null,
                                     error = null,
                                 )
                             }
                         } else {
                             currentChapterIds[jobId] = next.id
                             updateJob(jobId) {
-                                it.copy(currentChapterName = next.name, currentPage = 0, currentPageCount = 0)
+                                it.copy(
+                                    currentChapterName = next.name,
+                                    currentChapterId = next.id,
+                                    queuedChapterIds = it.queuedChapterIds - next.id,
+                                    currentPage = 0,
+                                    currentPageCount = 0,
+                                )
                             }
                         }
                         next

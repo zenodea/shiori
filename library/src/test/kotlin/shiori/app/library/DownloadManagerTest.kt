@@ -35,8 +35,10 @@ class DownloadManagerTest {
         val library = DownloadLibrary(root)
         val manager = DownloadManager(TestEngine(), library, scope)
         val job = manager.enqueue(manga(), listOf(chapter(1), chapter(2)))!!
+        assertEquals(setOf("m1-c1", "m1-c2"), job.queuedChapterIds)
         val end = manager.awaitEnd(job.id)
         assertEquals(DownloadStatus.COMPLETE, end.status)
+        assertTrue(end.queuedChapterIds.isEmpty() && end.currentChapterId == null)
         assertEquals(2, end.chaptersDone)
         assertTrue(library.isSaved(manga(), chapter(1)) && library.isSaved(manga(), chapter(2)))
         assertNull(manager.enqueue(manga(), listOf(chapter(1))))
