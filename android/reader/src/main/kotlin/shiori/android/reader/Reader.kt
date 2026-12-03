@@ -125,7 +125,7 @@ fun Reader(
             .onKeyEvent(::onKey),
     ) {
         if (reader.chapter == null) {
-            NoChapter(content, loaded = chapters != null, error, onBack)
+            NoChapter(reader, content, loaded = chapters != null, error, onBack)
         } else {
             Box(if (listOpen) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
                 // The half of a bent screen without pages.
@@ -159,10 +159,10 @@ fun Reader(
 }
 
 @Composable
-private fun NoChapter(content: ReaderContent, loaded: Boolean, error: String?, onBack: () -> Unit) {
+private fun NoChapter(reader: ReaderState, content: ReaderContent, loaded: Boolean, error: String?, onBack: () -> Unit) {
     when {
-        loaded -> EmptyState(ShioriIcons.Book, "No chapters", "The source lists no chapters for this manga.")
-        error != null -> ErrorState("Couldn’t load the chapters", error, onAction = content::retryChapters)
+        loaded -> Message(reader) { EmptyState(ShioriIcons.Book, "No chapters", "The source lists no chapters for this manga.") }
+        error != null -> Message(reader) { ErrorState("Couldn’t load the chapters", error, onAction = content::retryChapters) }
         else -> Loading("Loading chapters")
     }
     ScreenHeader(content.mangaTitle, onBack = onBack)

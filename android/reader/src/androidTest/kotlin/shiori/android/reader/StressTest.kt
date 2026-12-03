@@ -55,9 +55,15 @@ class StressTest {
 
             val peak = Peak().apply { start() }
             val started = SystemClock.uptimeMillis()
+            // Unfolded each fling turns two pages. The last ones wait, so as not to open the next chapter.
             var flings = 0
-            // Not past the sheet after the last page: that would open the next chapter.
-            while (flings < 400 && (flings < 100 || !shows("Page 200 of 200") && !shows("Pages 200"))) {
+            val perFling = if (width > height) 2 else 1
+            while (flings < 400) {
+                val last = flings * perFling >= 190
+                if (last) {
+                    SystemClock.sleep(400)
+                    if (shows("Page 200 of 200") || shows("Pages 199 and 200") || shows("Pages 200")) break
+                }
                 fling(width * 0.3f, width * 0.7f, height * 0.6f)
                 flings++
                 SystemClock.sleep(60)

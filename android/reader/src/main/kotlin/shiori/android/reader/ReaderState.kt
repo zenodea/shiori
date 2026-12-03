@@ -121,6 +121,8 @@ internal class ReaderState(
         private set
     private var settling: Job? = null
 
+    fun canTurn(forward: Boolean): Boolean = sheetBeside(forward) != null || neighbour(forward) != null
+
     /** Shows the next or previous sheet. Past the ends it opens the neighbouring chapter. */
     fun turn(forward: Boolean, velocity: Float = 0f) {
         if (load !is ChapterLoad.Ready) return settle(velocity)

@@ -61,6 +61,7 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import shiori.android.design.layout.LocalWindowLayout
 import shiori.android.design.motion.LocalReducedMotion
 import shiori.android.design.motion.Motion
 import shiori.android.design.parts.EmptyState
@@ -171,9 +172,9 @@ private fun IntSize.center() = IntOffset(width / 2, height / 2)
 private fun SheetContent(reader: ReaderState, sheet: IntRange, current: Boolean, change: FrameChange?, onBack: () -> Unit) {
     when (val load = reader.load) {
         ChapterLoad.Loading -> Loading("Loading chapter")
-        is ChapterLoad.Failed -> ErrorState("Couldn’t open this chapter", load.message, onAction = reader::retry)
+        is ChapterLoad.Failed -> Message(reader) { ErrorState("Couldn’t open this chapter", load.message, onAction = reader::retry) }
         is ChapterLoad.Ready -> when {
-            load.count == 0 -> {
+            load.count == 0 -> Message(reader) {
                 val next = reader.neighbour(forward = true)
                 EmptyState(
                     ShioriIcons.Book, "No pages", "The source lists no pages for this chapter.",
@@ -181,11 +182,26 @@ private fun SheetContent(reader: ReaderState, sheet: IntRange, current: Boolean,
                     onAction = if (next != null) reader::openNext else reader::retry,
                 )
             }
-            sheet.first < 0 -> reader.neighbour(forward = false)?.let { ChapterEnd("Previous chapter", it, reader::openPrevious, onBack) }
-            sheet.first >= load.count -> ChapterEnd("Next chapter", reader.neighbour(forward = true), reader::openNext, onBack)
+            sheet.first < 0 -> Message(reader) { ChapterEnd("Previous chapter", reader.neighbour(forward = false), reader::openPrevious, onBack) }
+            sheet.first >= load.count -> Message(reader) { ChapterEnd("Next chapter", reader.neighbour(forward = true), reader::openNext, onBack) }
             else -> Pages(reader, load.images, sheet, current, change)
         }
     }
+}
+
+/** Something with a button, in one half of a bent screen: nothing to press is on the hinge. */
+@Composable
+internal fun Message(reader: ReaderState, content: @Composable () -> Unit) {
+    val bent = LocalWindowLayout.current.hinge?.let { it.isVertical && it.isSeparating } == true
+    val frame = reader.frame
+    val half = if (reader.rightToLeft) frame.right else frame.left
+    val area = if (bent && half != null) half else IntRect(IntOffset.Zero, frame.size)
+    Box(
+        Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(Constraints.fixed(area.width, area.height))
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(area.topLeft) }
+        },
+    ) { content() }
 }
 
 @Composable

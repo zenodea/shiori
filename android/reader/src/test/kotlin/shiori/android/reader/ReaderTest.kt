@@ -392,6 +392,18 @@ class ReaderTest {
         }
     }
 
+    @Test @Config(qualifiers = Screens.INNER) fun `messages with a button stay off the hinge`() {
+        layout = Screens.halfOpened
+        show(FakeReaderContent(listOf(1, 0)))
+        awaitPage("Page 1 of 1")
+        pages().performCustomAccessibilityActionWithLabel("Next pages")
+        val next = compose.onNode(hasText("Next chapter") and hasClickAction())
+        assertTrue(next.getUnclippedBoundsInRoot().left > 480.dp)
+        next.performClick()
+        compose.waitUntilAtLeastOneExists(hasText("No pages"), 5_000)
+        assertTrue(compose.onNodeWithText("Try again").getUnclippedBoundsInRoot().left > 480.dp)
+    }
+
     @Test fun `screenshots cover dark`() = screenshot("cover-dark", Screens.cover, true, 1f)
     @Test fun `screenshots cover light large text`() = screenshot("cover-light-200", Screens.cover, false, 2f)
     @Test @Config(qualifiers = Screens.PHONE) fun `screenshots phone light`() = screenshot("phone-light", Screens.phone, false, 1f)

@@ -184,9 +184,9 @@ private fun ChapterPill(chapter: ReaderChapter, onClick: () -> Unit, modifier: M
     }
 }
 
-/** Next, slider, counter and previous, in the direction pages are read. */
+/** Next, slider, counter and previous, in the direction pages are read, whatever the language. */
 @Composable
-private fun Toolbar(reader: ReaderState) {
+private fun Toolbar(reader: ReaderState) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     var preview by remember(reader.loadKey) { mutableStateOf<Int?>(null) }
     val pages = preview?.let { it..it } ?: reader.visiblePages
     Row(
@@ -199,7 +199,6 @@ private fun Toolbar(reader: ReaderState) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The button at the left shows what is to the left.
         TurnButton(reader, forward = reader.rightToLeft, atLeft = true)
         PageSlider(reader, pages, Modifier.weight(1f)) { preview = it }
         Counter(pages, reader.count)
@@ -217,6 +216,7 @@ private fun TurnButton(reader: ReaderState, forward: Boolean, atLeft: Boolean) {
         tint = Shiori.colors.text,
         background = Shiori.colors.sunken,
         iconSize = 20.dp,
+        enabled = reader.canTurn(forward),
     )
 }
 
