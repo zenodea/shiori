@@ -32,7 +32,7 @@ accounts, analytics, folder picker for downloads. `CLAUDE.md` rules still apply 
 ## Settings
 
 Appearance (System/Light/Dark), Page order (right to left default), Two pages when unfolded or sideways, Volume keys
-turn pages, Trim page margins (off), Keep screen on, Download on Wi-Fi only (default on), downloads summary, Repositories and extensions, licences.
+turn pages, Trim page margins (off), Cover on the back (off; only where the device offers it), Keep screen on, Download on Wi-Fi only (default on), downloads summary, Repositories and extensions, licences.
 
 ## Modules
 

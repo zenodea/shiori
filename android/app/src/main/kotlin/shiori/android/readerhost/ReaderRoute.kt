@@ -1,5 +1,11 @@
 package shiori.android.readerhost
 
+import shiori.android.backcover.privateKey
+import shiori.android.backcover.BackCover
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,13 +42,21 @@ fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, 
     if (start == null) chapters?.firstOrNull()?.let { start = it.id }
     val settings by container.settings.settings.collectAsStateWithLifecycle()
     val savedLabel = "On ${thisDevice()}"
-    key(start) {
-        Reader(
-            content = content,
-            initialChapterId = start,
-            settings = remember(settings, savedLabel) { (settings ?: ShioriSettings()).forReader(savedLabel) },
-            onBack = navigator::back,
-            onOpenSettings = { navigator.open(Route.Settings) },
+    Box(Modifier.fillMaxSize()) {
+        key(start) {
+            Reader(
+                content = content,
+                initialChapterId = start,
+                settings = remember(settings, savedLabel) { (settings ?: ShioriSettings()).forReader(savedLabel) },
+                onBack = navigator::back,
+                onOpenSettings = { navigator.open(Route.Settings) },
+            )
+        }
+        BackCover(
+            manga, container.covers,
+            on = settings?.coverOnBack == true,
+            private = settings?.privateCovers?.contains(manga.privateKey()) == true,
+            Modifier.align(Alignment.TopCenter),
         )
     }
 }

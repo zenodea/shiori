@@ -1,5 +1,8 @@
 package shiori.android.ui.manga
 
+import shiori.android.backcover.privateKey
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -98,6 +101,22 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
         )
     }
     BackHandler(selection.active) { selection.stop() }
+    val settings by container.settings.settings.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    // Only with covers on the back is there anything to hide.
+    val privacy = @Composable {
+        if (settings?.coverOnBack == true) {
+            val key = remember(manga) { manga.privateKey() }
+            val hidden = settings?.privateCovers?.contains(key) == true
+            ShioriIconButton(
+                if (hidden) ShioriIcons.EyeOff else ShioriIcons.Eye,
+                if (hidden) "Show this cover on the back" else "Keep this cover off the back",
+                { scope.launch { container.settings.update { it.copy(privateCovers = if (hidden) it.privateCovers - key else it.privateCovers + key) } } },
+                tint = if (hidden) Shiori.colors.accentText else Shiori.colors.textMuted,
+                iconSize = 20.dp,
+            )
+        }
+    }
 
     val bulk = @Composable {
         BulkBar(
@@ -126,7 +145,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
             TwoPane(
                 first = {
                     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).padding(start = 12.dp, end = 32.dp, bottom = 16.dp)) {
-                        TopBar(null, ui.saved != null, navigator::back) { asking = Asking.REMOVE_ALL }
+                        TopBar(null, ui.saved != null, navigator::back, privacy) { asking = Asking.REMOVE_ALL }
                         Details(manga, ui, description, Modifier.weight(1f).padding(start = 20.dp))
                         read(Modifier.padding(start = 20.dp, top = 12.dp))
                     }
@@ -147,7 +166,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
         } else {
             val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
             Column(Modifier.fillMaxSize()) {
-                TopBar(ui.manga.title.takeIf { scrolled }, ui.saved != null, navigator::back) { asking = Asking.REMOVE_ALL }
+                TopBar(ui.manga.title.takeIf { scrolled }, ui.saved != null, navigator::back, privacy) { asking = Asking.REMOVE_ALL }
                 ChapterList(
                     ui, list, place, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f),
                     hero = {
@@ -196,7 +215,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
 }
 
 @Composable
-private fun TopBar(title: String?, canRemove: Boolean, onBack: () -> Unit, onRemove: () -> Unit) {
+private fun TopBar(title: String?, canRemove: Boolean, onBack: () -> Unit, privacy: @Composable () -> Unit, onRemove: () -> Unit) {
     val colors = Shiori.colors
     val alpha by animateFloatAsState(if (title == null) 0f else 1f, Motion.spec(Motion.FADE_MS), label = "title")
     val last = remember { mutableStateOf("") }.apply { if (title != null) value = title }
@@ -217,6 +236,7 @@ private fun TopBar(title: String?, canRemove: Boolean, onBack: () -> Unit, onRem
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        privacy()
         AnimatedVisibility(canRemove, enter = fadeIn(Motion.spec(Motion.FADE_MS)), exit = fadeOut(Motion.spec(Motion.FADE_MS))) {
             ShioriIconButton(ShioriIcons.Trash, "Remove from ${thisDevice()}", onRemove, tint = colors.textMuted, iconSize = 20.dp)
         }

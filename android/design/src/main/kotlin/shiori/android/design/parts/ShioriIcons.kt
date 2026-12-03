@@ -28,6 +28,9 @@ object ShioriIcons {
     val Retry = icon("Retry", 2f, "M20 12a8 8 0 1 1-2.5-5.8M20 4v4h-4")
     val Warning = icon("Warning", 2f, "M12 4L2.5 20h19zM12 10v4M12 17v.1")
 
+    val Eye = icon("Eye", 1.9f, "M2.5 12c2.2-4.2 5.4-6.5 9.5-6.5s7.3 2.3 9.500 6.5c-2.2 4.2-5.4 6.5-9.500 6.5s-7.3-2.3-9.500-6.5z", circle(12f, 12f, 2.8f))
+    val EyeOff = icon("EyeOff", 1.9f, "M2.5 12c2.2-4.2 5.4-6.5 9.5-6.5s7.3 2.3 9.500 6.5c-2.2 4.2-5.4 6.5-9.500 6.5s-7.3-2.3-9.500-6.5z", circle(12f, 12f, 2.8f), "M4 20L20 4")
+
     private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
 
     private fun icon(name: String, stroke: Float, vararg paths: String): ImageVector =

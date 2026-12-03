@@ -1,5 +1,6 @@
 package shiori.android.settings
 
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -26,6 +27,9 @@ data class ShioriSettings(
     val volumeKeysTurnPages: Boolean = true,
     val keepScreenOn: Boolean = true,
     val trimMargins: Boolean = false,
+    val coverOnBack: Boolean = false,
+    /** Manga whose cover is never shown on the back, as `privateKey`. */
+    val privateCovers: Set<String> = emptySet(),
     val downloadOnWifiOnly: Boolean = true,
 )
 
@@ -52,6 +56,8 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
             preferences[volumeKeys] = next.volumeKeysTurnPages
             preferences[keepScreenOn] = next.keepScreenOn
             preferences[trimMargins] = next.trimMargins
+            preferences[coverOnBack] = next.coverOnBack
+            preferences[privateCovers] = next.privateCovers
             preferences[wifiOnly] = next.downloadOnWifiOnly
         }
     }
@@ -65,6 +71,8 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
             volumeKeysTurnPages = this[volumeKeys] ?: defaults.volumeKeysTurnPages,
             keepScreenOn = this[keepScreenOn] ?: defaults.keepScreenOn,
             trimMargins = this[trimMargins] ?: defaults.trimMargins,
+            coverOnBack = this[coverOnBack] ?: defaults.coverOnBack,
+            privateCovers = this[privateCovers] ?: defaults.privateCovers,
             downloadOnWifiOnly = this[wifiOnly] ?: defaults.downloadOnWifiOnly,
         )
     }
@@ -76,6 +84,8 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
         val volumeKeys = booleanPreferencesKey("volume_keys_turn_pages")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
         val trimMargins = booleanPreferencesKey("trim_margins")
+        val coverOnBack = booleanPreferencesKey("cover_on_back")
+        val privateCovers = stringSetPreferencesKey("private_covers")
         val wifiOnly = booleanPreferencesKey("download_on_wifi_only")
     }
 }

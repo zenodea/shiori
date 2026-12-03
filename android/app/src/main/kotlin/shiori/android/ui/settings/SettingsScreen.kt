@@ -1,5 +1,7 @@
 package shiori.android.ui.settings
 
+import shiori.android.backcover.rememberBackScreen
+import shiori.android.backcover.BackScreen
 import android.text.format.Formatter
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +68,7 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
     fun change(block: (ShioriSettings) -> ShioriSettings) {
         scope.launch { container.settings.update(block) }
     }
+    val backScreen = rememberBackScreen()
     val reading = @Composable {
         Group("Appearance") {
             SegmentedControl(
@@ -94,6 +97,10 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
                 Divider()
                 SwitchRow("Volume keys turn pages", settings.volumeKeysTurnPages, { on -> change { it.copy(volumeKeysTurnPages = on) } })
                 Divider()
+                if (backScreen != BackScreen.NOT_OFFERED) {
+                    SwitchRow("Cover on the back", settings.coverOnBack, { on -> change { it.copy(coverOnBack = on) } })
+                    Divider()
+                }
                 SwitchRow("Keep screen on", settings.keepScreenOn, { on -> change { it.copy(keepScreenOn = on) } })
             }
         }
@@ -113,6 +120,17 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
         Group("About") {
             Column(Modifier.surface(Radius.group)) {
                 TextPair("Shiori", "Version ${BuildConfig.VERSION_NAME}", Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+                Divider()
+                TextPair(
+                    "Cover on the back",
+                    when (backScreen) {
+                        BackScreen.NOT_OFFERED -> "Not offered by this device"
+                        BackScreen.FOLDED -> "Offered, while unfolded"
+                        BackScreen.READY -> "Ready"
+                        BackScreen.ACTIVE -> "Showing now"
+                    },
+                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                )
                 Divider()
                 LinkRow("Open source licences") { navigator.open(Route.Licences) }
             }
