@@ -81,6 +81,7 @@ internal fun BoxScope.ChapterPanel(
     chapters: List<ReaderChapter>?,
     error: String?,
     currentId: String?,
+    savedLabel: String,
     onClose: () -> Unit,
     onOpenChapter: (String) -> Unit,
     onDownload: (List<String>) -> Unit,
@@ -129,7 +130,7 @@ internal fun BoxScope.ChapterPanel(
     val list = rememberLazyListState(remember { ((rows?.indexOfFirst { it.id == currentId } ?: 0) - 2).coerceAtLeast(0) })
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         Header(drawer, chapters, onClose, onDownload, dragToClose)
-        Chapters(rows, list, error, currentId, padding, onOpenChapter, onDownload, onRetry)
+        Chapters(rows, list, error, currentId, savedLabel, padding, onOpenChapter, onDownload, onRetry)
     }
     val insets = readerInsets
     if (drawer) {
@@ -202,6 +203,7 @@ private fun Chapters(
     list: LazyListState,
     error: String?,
     currentId: String?,
+    savedLabel: String,
     padding: PaddingValues,
     onOpenChapter: (String) -> Unit,
     onDownload: (List<String>) -> Unit,
@@ -212,12 +214,12 @@ private fun Chapters(
         return
     }
     LazyColumn(Modifier.fillMaxSize().fadingEdges(list), list, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(rows, key = { it.id }) { chapter -> ChapterRow(chapter, chapter.id == currentId, onOpenChapter, onDownload) }
+        items(rows, key = { it.id }) { chapter -> ChapterRow(chapter, chapter.id == currentId, savedLabel, onOpenChapter, onDownload) }
     }
 }
 
 @Composable
-private fun ChapterRow(chapter: ReaderChapter, current: Boolean, onOpen: (String) -> Unit, onDownload: (List<String>) -> Unit) {
+private fun ChapterRow(chapter: ReaderChapter, current: Boolean, savedLabel: String, onOpen: (String) -> Unit, onDownload: (List<String>) -> Unit) {
     val colors = Shiori.colors
     ListRow(
         title = chapter.title.ifBlank { "Chapter ${chapter.number}" },
@@ -226,17 +228,17 @@ private fun ChapterRow(chapter: ReaderChapter, current: Boolean, onOpen: (String
         onClick = { onOpen(chapter.id) },
         titleLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
         leading = { RowNumber(chapter.number, color = if (current) colors.onAccent else colors.textFaint) },
-        trailing = { ChapterMark(chapter, current) { onDownload(listOf(chapter.id)) } },
+        trailing = { ChapterMark(chapter, current, savedLabel) { onDownload(listOf(chapter.id)) } },
     )
 }
 
 @Composable
-private fun RowScope.ChapterMark(chapter: ReaderChapter, current: Boolean, onDownload: () -> Unit) {
+private fun RowScope.ChapterMark(chapter: ReaderChapter, current: Boolean, savedLabel: String, onDownload: () -> Unit) {
     val colors = Shiori.colors
     val tint = if (current) colors.onAccent else colors.accentText
     when (val state = chapter.state) {
         ChapterState.Saved -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Icon(ShioriIcons.Check, "On this phone", Modifier.size(17.dp), tint = tint)
+            Icon(ShioriIcons.Check, savedLabel, Modifier.size(17.dp), tint = tint)
         }
         ChapterState.Queued -> Text("Queued", Modifier.padding(horizontal = 14.dp), color = if (current) colors.onAccent else colors.textMuted, style = ShioriType.small)
         is ChapterState.Downloading -> Text(

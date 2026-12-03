@@ -147,6 +147,7 @@ fun Reader(
                 chapters = chapters,
                 error = error,
                 currentId = reader.chapter?.id,
+                savedLabel = settings.savedLabel,
                 onClose = { listOpen = false },
                 onOpenChapter = {
                     if (it != reader.chapter?.id) reader.openChapter(it)

@@ -66,6 +66,12 @@ class FakeReaderContent(private val pagesPerChapter: List<Int> = listOf(5, 5, 5)
     val downloaded = mutableListOf<String>()
     var offline = false
     var damaged = emptySet<Int>()
+
+    /** When set, what [neighbour] answers going forward and back. */
+    var neighbours: Pair<String, String>? = null
+    override fun neighbour(chapterId: String, forward: Boolean): String? =
+        neighbours?.let { if (forward) it.first else it.second } ?: super.neighbour(chapterId, forward)
+
     override fun retryChapters() {
         chaptersError.value = null
         chapters.value = loaded
@@ -270,6 +276,23 @@ class ReaderTest {
         awaitPage("Page 5 of 5")
         showControls()
         compose.onNodeWithContentDescription("Chapter 001 Lanterns Out").assertExists()
+    }
+
+    @Test fun `the content decides which chapter is next and previous`() {
+        val content = FakeReaderContent(listOf(2, 2, 2, 2)).apply { neighbours = "c4" to "c1" }
+        show(content, chapter = "c2")
+        awaitPage("Page 1 of 2")
+        repeat(2) { pages().performCustomAccessibilityActionWithLabel("Next page") }
+        compose.onNodeWithText("004 Stones for Luck").assertExists()
+        repeat(3) { pages().performCustomAccessibilityActionWithLabel("Previous page") }
+        compose.onNodeWithText("001 Lanterns Out").assertExists()
+    }
+
+    @Test fun `a saved chapter is named after the device`() {
+        show(settings = ReaderSettings(savedLabel = "On this tablet"))
+        awaitPage("Page 1 of 5")
+        compose.onNodeWithContentDescription("Chapter 001 Lanterns Out").performClick()
+        compose.waitUntilAtLeastOneExists(hasContentDescription("On this tablet"), 5_000)
     }
 
     @Test fun `the last chapter ends`() {

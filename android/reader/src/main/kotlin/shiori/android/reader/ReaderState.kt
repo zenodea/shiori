@@ -72,7 +72,8 @@ internal class ReaderState(
 
     fun neighbour(forward: Boolean): ReaderChapter? {
         val list = chapters ?: return null
-        return list.getOrNull(list.indexOfFirst { it.id == chapter?.id } + if (forward) 1 else -1)
+        val id = chapter?.let { content.neighbour(it.id, forward) } ?: return null
+        return list.firstOrNull { it.id == id }
     }
 
     // Sheets
