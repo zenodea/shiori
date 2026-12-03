@@ -22,7 +22,13 @@ data class MangaRef(
     fun toManga(): Manga = Manga(id = id, sourceId = sourceId, title = title, author = author, coverUrl = coverUrl, url = url)
 }
 
-fun Manga.toRef(): MangaRef = MangaRef(id, sourceId, title, url, author, coverUrl)
+fun Manga.toRef(): MangaRef = MangaRef(
+    id, sourceId, title.start(500), url, author?.start(200),
+    coverUrl?.takeIf { it.length <= 2_000 && (it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)) },
+)
+
+private fun String.start(length: Int): String =
+    if (this.length <= length) this else take(length).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
 
 /** For [shiori.android.design.parts.Cover]: the saved cover when there is one. */
 fun Manga.coverSource(saved: SavedManga? = null): CoverSource =

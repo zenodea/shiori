@@ -2,6 +2,7 @@ package shiori.android
 
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Parcel
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -46,6 +47,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Ids and addresses come from sources and have any length; Android ends an app whose state is too large. Starting
+    // on the first screen next time is better.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (outState.parcelSize() > MAX_STATE_BYTES) outState.clear()
+    }
+
+    private fun Bundle.parcelSize(): Int {
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeBundle(this)
+            return parcel.dataSize()
+        } finally {
+            parcel.recycle()
+        }
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val up = keyCode == KeyEvent.KEYCODE_VOLUME_UP
         val volume = up || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
@@ -56,5 +74,10 @@ class MainActivity : ComponentActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         val volume = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
         return (volume && volumeKeys.handler != null) || super.onKeyUp(keyCode, event)
+    }
+
+    private companion object {
+        /** All apps' calls to the system share about 1 MB per app. */
+        const val MAX_STATE_BYTES = 300_000
     }
 }
