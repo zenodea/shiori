@@ -5,8 +5,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,7 +39,13 @@ class SmokeTest {
         tab("Activity").assertIsSelected()
         pressBack()
         tab("Downloaded").assertIsSelected()
-        compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
+        compose.onNode(hasText("Harbor of Paper Lanterns") and hasAnyAncestor(hasTestTag("shelf"))).performClick()
+        // Unfolded, the shelf shows the manga beside the covers; its second button opens the screen.
+        if (compose.onAllNodesWithTag("detail").fetchSemanticsNodes().isNotEmpty()) {
+            compose.waitUntilAtLeastOneExists(hasText("Get the other", substring = true), 10_000)
+            compose.onNodeWithText("Get the other", substring = true).performClick()
+        }
+        compose.waitUntilAtLeastOneExists(hasText("30 of 42", substring = true), 10_000)
         compose.onNodeWithText("Read").performClick()
         compose.onNodeWithContentDescription("Reading settings").performClick()
         compose.onNodeWithText("Repositories and extensions").performScrollTo().performClick()

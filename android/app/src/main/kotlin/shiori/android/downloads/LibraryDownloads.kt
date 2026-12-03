@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import shiori.android.catalog.isSame
 import shiori.app.library.DownloadJob
 import shiori.app.library.DownloadLibrary
 import shiori.app.library.DownloadManager
@@ -40,6 +41,14 @@ class LibraryDownloads(
     }
 
     override fun cancel(itemId: String) = manager.cancel(itemId)
+
+    // STUB, must not be released: stops the whole job. Replaced by the downloads branch.
+    override fun cancelChapters(manga: Manga, chapterIds: Collection<String>) {
+        val ids = chapterIds.toSet()
+        manager.jobs.value
+            .filter { job -> job.isActive && job.manga.isSame(manga) && (job.currentChapterId in ids || job.queuedChapterIds.any { it in ids }) }
+            .forEach { manager.cancel(it.id) }
+    }
 
     override fun retry(itemId: String) {
         val job = manager.jobs.value.firstOrNull { it.id == itemId && !it.isActive } ?: return

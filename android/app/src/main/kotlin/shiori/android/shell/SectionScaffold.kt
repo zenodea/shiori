@@ -29,6 +29,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,15 +69,18 @@ private val items = listOf(
 /** A section's screen with the bar at the bottom (narrow) or the rail at the side (wide). */
 @Composable
 fun SectionScaffold(navigator: Navigator, selected: Route.Section, running: Int, content: @Composable () -> Unit) {
+    // The same content moves between the two layouts, so folding keeps what it remembers.
+    val current by rememberUpdatedState(content)
+    val moving = remember { movableContentOf { current() } }
     if (LocalWindowLayout.current.useRail) {
         val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
         Row(Modifier.fillMaxSize()) {
             Rail(navigator, selected, running, Modifier.windowInsetsPadding(sides))
-            Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(sides)) { content() }
+            Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(sides)) { moving() }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+            Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) { moving() }
             BottomBar(navigator, selected, running)
         }
     }
