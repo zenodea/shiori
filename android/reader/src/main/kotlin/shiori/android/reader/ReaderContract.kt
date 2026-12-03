@@ -1,6 +1,7 @@
 package shiori.android.reader
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Whether a chapter is on the device. */
@@ -17,7 +18,15 @@ data class ReaderChapter(
     val number: String,
     val title: String,
     val state: ChapterState,
+    /** Who translated it. Shown when the same number is listed more than once. */
+    val scanlator: String? = null,
 )
+
+/**
+ * What helps after a failure, in place of trying again. [run] is called on the main thread in a
+ * scope that outlives the screen; when it returns true, the reader tries again.
+ */
+class ReaderAction(val label: String, val run: suspend () -> Boolean)
 
 /** One page. [key] is opaque to the reader; give it back to [ReaderContent.loadImage]. */
 data class ReaderPage(val key: String)
@@ -26,11 +35,17 @@ data class ReaderPage(val key: String)
 interface ReaderContent {
     val mangaTitle: String
 
-    /** In reading order, first chapter first. Null until loaded. */
+    /**
+     * In reading order, first chapter first. Null until loaded. Can be only the saved chapters when
+     * the rest failed to load: then the chapter asked for may be missing, and [chaptersError] says why.
+     */
     val chapters: StateFlow<List<ReaderChapter>?>
 
     /** Set when [chapters] could not be loaded; a sentence for the user. */
     val chaptersError: StateFlow<String?>
+
+    /** Set together with [chaptersError] when something other than trying again helps. */
+    val chaptersAction: StateFlow<ReaderAction?> get() = NoAction
 
     /** Loads [chapters] again after an error. */
     fun retryChapters()
@@ -56,7 +71,12 @@ interface ReaderContent {
 
     /** A sentence for the user about a failure of one of the calls above. */
     fun describe(error: Throwable): String
+
+    /** What helps after a failure of [loadPages] or [loadImage]; null to offer another try. */
+    fun actionFor(error: Throwable): ReaderAction? = null
 }
+
+private val NoAction = MutableStateFlow<ReaderAction?>(null)
 
 data class ReaderSettings(
     val rightToLeft: Boolean = true,
