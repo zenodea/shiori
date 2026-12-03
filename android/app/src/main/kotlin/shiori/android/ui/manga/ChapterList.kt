@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -296,17 +297,26 @@ private fun ChaptersHeading(ui: MangaUi, state: LazyListState, selection: Chapte
 @Composable
 private fun Notice(failure: String, onlySaved: Boolean, help: String, onHelp: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
-    Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val text = @Composable { width: Modifier ->
         Text(
             (if (onlySaved) "Showing only the chapters on ${thisDevice()}. " else "Not refreshed. ") + failure,
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            width.semantics { liveRegion = LiveRegionMode.Polite },
             color = colors.textMuted,
             style = ShioriType.meta,
         )
-        TextAction(help, onHelp)
+    }
+    val around = modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp)
+    if (largeText()) {
+        Column(around) {
+            text(Modifier.padding(end = 12.dp))
+            // Its text lines up with the one above.
+            TextAction(help, onHelp, Modifier.offset(x = (-12).dp))
+        }
+    } else {
+        Row(around, verticalAlignment = Alignment.CenterVertically) {
+            text(Modifier.weight(1f))
+            TextAction(help, onHelp)
+        }
     }
 }
 

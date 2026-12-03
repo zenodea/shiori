@@ -250,6 +250,15 @@ class MangaScreenTest {
         gone("browser check")
     }
 
+    @Test @Config(qualifiers = Screens.COVER) fun `the browser check with large text`() {
+        val sources = FakeSources().apply { failure = EngineException(EngineError.CloudflareChallenge("https://example.org", "agent")) }
+        start(Screens.cover, container(sources), fontScale = 2f)
+        wait(hasTestTag("chapters"))
+        compose.onNodeWithTag("chapters").performScrollToNode(hasText("Open browser check"))
+        text("Open browser check").assertIsDisplayed()
+        compose.saveScreenshot("manga-check-large-text")
+    }
+
     @Test @Config(qualifiers = Screens.COVER) fun `a browser check is offered when nothing is saved too`() {
         nothingSaved()
         val sources = FakeSources().apply { failure = EngineException(EngineError.CloudflareChallenge("https://example.org", "agent")) }
