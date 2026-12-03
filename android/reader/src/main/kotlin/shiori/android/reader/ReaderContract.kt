@@ -35,6 +35,16 @@ interface ReaderContent {
     /** Loads [chapters] again after an error. */
     fun retryChapters()
 
+    /**
+     * The chapter to open after this one, or before it; null at the ends. Not always the one beside
+     * it in [chapters]: other scanlators' versions of the same number are skipped.
+     */
+    fun neighbour(chapterId: String, forward: Boolean): String? {
+        val list = chapters.value ?: return null
+        val index = list.indexOfFirst { it.id == chapterId }
+        return if (index < 0) null else list.getOrNull(index + if (forward) 1 else -1)?.id
+    }
+
     /** The pages of a chapter in reading order. Throws when they cannot be loaded. */
     suspend fun loadPages(chapterId: String): List<ReaderPage>
 
@@ -54,6 +64,8 @@ data class ReaderSettings(
     val twoPagesWhenWide: Boolean = true,
     val volumeKeys: Boolean = true,
     val keepScreenOn: Boolean = true,
+    /** What the mark of a saved chapter means, for TalkBack. */
+    val savedLabel: String = "On this phone",
 )
 
 /**
