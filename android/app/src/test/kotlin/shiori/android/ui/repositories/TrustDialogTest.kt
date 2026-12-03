@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import shiori.android.testing.Screens
 import shiori.android.ui.ScreenTestBase
@@ -34,8 +35,14 @@ class TrustDialogTest : ScreenTestBase() {
     private fun changed(signer: ExtensionSigner) =
         TrustPrompt.Refused("a.b", ExtensionAction.UPDATE, signer.extensionName, TrustCheck.SignatureChanged("cd34".repeat(16), signer))
 
-    private fun open(prompt: TrustPrompt, fontScale: Float) =
-        show(Screens.cover, dark = false, fontScale = fontScale) { TrustDialog(prompt, {}, {}) }
+    private fun open(fontScale: Float, prompt: () -> TrustPrompt) {
+        // A dialog is a window of its own and takes the size of text from the system.
+        RuntimeEnvironment.setFontScale(fontScale)
+        compose.activityRule.scenario.recreate()
+        show(Screens.cover, dark = false) { TrustDialog(prompt(), {}, {}) }
+        val label = compose.onNodeWithText("Repository address").fetchSemanticsNode().size.height
+        assertTrue(label >= 13 * fontScale, "the text is not at $fontScale: $label")
+    }
 
     /** All of it, with room for a status and a navigation bar. */
     private fun onFirstScreen(text: String) {
@@ -51,7 +58,7 @@ class TrustDialogTest : ScreenTestBase() {
     private fun isTrueWithAnyName(fontScale: Float, prompt: (ExtensionSigner) -> TrustPrompt) {
         var current = prompt(signer("MangaDex", "Keiyoushi"))
         val shown = androidx.compose.runtime.mutableStateOf(current)
-        show(Screens.cover, dark = false, fontScale = fontScale) { TrustDialog(shown.value, {}, {}) }
+        open(fontScale) { shown.value }
         for (name in listOf("MangaDex", fakeFacts, fakeWarning, endless, turned, stacked)) {
             current = prompt(signer(name, name))
             shown.value = current
@@ -76,10 +83,11 @@ class TrustDialogTest : ScreenTestBase() {
 
     @Test fun `a long address keeps its site and can be read in full`() {
         val url = "https://raw.githubusercontent.com." + "a".repeat(60) + "." + "b".repeat(60) + ".evil.example/" + "keiyoushi/".repeat(60) + "index.json"
-        open(confirm(signer("MangaDex", "Keiyoushi", url)), 2f)
+        open(2f) { confirm(signer("MangaDex", "Keiyoushi", url)) }
         val host = compose.onNode(hasText("evil.example", substring = true) and !hasText("https", substring = true)).fetchSemanticsNode()
         assertTrue(host.config[SemanticsProperties.Text].single().text.run { length <= 48 && endsWith(".evil.example") })
         onFirstScreen(fingerprint.grouped())
+        screenshot("trust-long-address-200")
         compose.onNodeWithText(url).performScrollTo().assertIsDisplayed()
     }
 
