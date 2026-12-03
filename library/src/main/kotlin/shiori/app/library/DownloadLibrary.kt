@@ -82,6 +82,8 @@ class DownloadLibrary(
      * empty pages, and folders a crash left unlisted are deleted by [rescan].
      */
     private val ownsRoot: Boolean = false,
+    /** Covers come from the source: what this refuses is not stored. */
+    private val acceptsCover: (ByteArray) -> Boolean = { true },
 ) {
     private val lock = Any()
     private val activeTempDirs = ConcurrentHashMap.newKeySet<Path>()
@@ -424,7 +426,7 @@ class DownloadLibrary(
     }
 
     private fun saveCoverLocked(saved: SavedManga, bytes: ByteArray) {
-        if (bytes.isEmpty()) return
+        if (bytes.isEmpty() || !acceptsCover(bytes)) return
         val key = saved.manga.key()
         val cover = saved.folder.resolve(COVER_FILE)
         val written = runCatching {
@@ -687,14 +689,12 @@ fun sanitiseFileName(raw: String, maxLength: Int = 80): String {
         .map { if (it in "/\\:*?\"<>|" || it.isISOControl()) ' ' else it }
         .joinToString("")
         .replace(Regex("\\s+"), " ")
-        .trim()
-        .trimStart('.')
+        // Together: "./.hidden" must not become a hidden folder, which the library would never list.
+        .trimStart { it == '.' || it.isWhitespace() }
         .take(maxLength)
         // Cutting can split a surrogate pair; half a character is not a valid file name.
         .let { if (it.isNotEmpty() && it.last().isHighSurrogate()) it.dropLast(1) else it }
-        .trim()
-        .trimEnd('.')
-        .trim()
+        .trimEnd { it == '.' || it.isWhitespace() }
     return cleaned.ifEmpty { "Untitled" }
 }
 

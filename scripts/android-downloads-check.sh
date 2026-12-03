@@ -56,11 +56,15 @@ no_requests() { # seconds, what
 }
 
 refuse() {
-  sh_ pm clear $app >/dev/null; point_at_server; launch; queue 2; sleep 3
-  sh_ uiautomator dump /sdcard/u.xml >/dev/null
-  local bounds; bounds="$(sh_ cat /sdcard/u.xml | tr '>' '\n' | grep permission_deny_button | grep -oE '\[[0-9,]+\]\[[0-9,]+\]' | tr -c '0-9\n' ' ')"
+  sh_ pm clear $app >/dev/null; point_at_server; launch; queue 2
+  local bounds=""
+  for _ in 1 2 3 4 5; do
+    sleep 2; sh_ uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    bounds="$(sh_ cat /sdcard/u.xml 2>/dev/null | tr '>' '\n' | grep permission_deny_button | grep -oE '\[[0-9,]+\]\[[0-9,]+\]' | tr -c '0-9\n' ' ')"
+    [ -z "$bounds" ] || break
+  done
   read -r x1 y1 x2 y2 <<<"$bounds"
-  [ -n "${x1:-}" ] && sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)) || fail "nobody asked for notifications"
+  if [ -n "${x1:-}" ]; then sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); pass "asked for notifications, refused"; else fail "nobody asked for notifications"; fi
   home; until_status "COMPLETE 2/2" 60; whole
 }
 kill_() { fresh; queue 4; sleep 2; home; sleep 6; kill9; whole; requests_go_on 200 "after kill -9"; until_status "1, 2, 3, 4\]" 90; whole; }

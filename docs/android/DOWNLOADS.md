@@ -79,6 +79,7 @@ One chapter at a time per source with three pages at once; at most three sources
   listed in `manga.json`, which is also replaced in one step. Only listed chapters count as saved.
 - Each page is decoded (small) before it is written, so error pages and cut-off files are refused. Formats the Android
   version cannot decode (AVIF before 12, JPEG XL) are taken by their header.
+- A cover is stored only when it is a whole picture of at most 10 MB and 8000 pixels a side.
 - Pages and `manga.json` are forced to disk before they count, so losing power cannot leave empty files behind.
 - At start, temp folders and folders a crash left unlisted are deleted (`ownsRoot`; desktop never deletes what it
   did not create). A folder whose `manga.json` cannot be read is left alone.

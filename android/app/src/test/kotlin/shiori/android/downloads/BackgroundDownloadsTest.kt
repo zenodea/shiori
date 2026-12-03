@@ -33,6 +33,7 @@ import shiori.engine.SourcesFacade
 import java.io.ByteArrayOutputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -200,6 +201,23 @@ class BackgroundDownloadsTest {
         }
         assertFailsWith<BadImageException> { checkPageImage("<html>Busy</html>".encodeToByteArray()) }
         assertFailsWith<BadImageException> { checkPageImage(byteArrayOf()) }
+    }
+
+    @Test fun `a cover is kept only when it is a picture of a sensible size`() {
+        fun sized(width: Int, height: Int): ByteArray {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+            val out = ByteArrayOutputStream()
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 1, out))
+            bitmap.recycle()
+            return out.toByteArray()
+        }
+        assertTrue(isUsableCover(picture(Bitmap.CompressFormat.JPEG)))
+        assertTrue(isUsableCover(sized(400, 8000)))
+        assertFalse(isUsableCover(sized(400, 150_000)))
+        assertFalse(isUsableCover(sized(8001, 400)))
+        assertFalse(isUsableCover("<html>Busy</html>".encodeToByteArray()))
+        assertFalse(isUsableCover(byteArrayOf()))
+        assertFalse(isUsableCover(picture(Bitmap.CompressFormat.JPEG).copyOf(10 * 1024 * 1024 + 1)))
     }
 
     private fun picture(format: Bitmap.CompressFormat): ByteArray {

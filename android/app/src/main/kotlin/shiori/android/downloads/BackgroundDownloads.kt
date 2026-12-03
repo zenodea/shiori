@@ -134,7 +134,7 @@ internal class BackgroundDownloads(
 
 /** App-private storage only, so no storage permission is needed. */
 fun createDownloads(context: Context, sources: SourcesFacade, settings: SettingsStore, scope: CoroutineScope): DownloadsFacade {
-    val library = DownloadLibrary(File(context.filesDir, "downloads").toPath(), ownsRoot = true)
+    val library = DownloadLibrary(File(context.filesDir, "downloads").toPath(), ownsRoot = true, acceptsCover = ::isUsableCover)
     return BackgroundDownloads(context, sources, library, settings, scope, QueueFile(File(context.noBackupFilesDir, "download-queue.json")))
 }
 
