@@ -1,0 +1,47 @@
+package shiori.android.downloads
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+internal enum class NetworkState { NONE, METERED, UNMETERED }
+
+/** The network this app may use right now; none while the system blocks it (Data Saver, Doze). */
+internal class NetworkMonitor(context: Context) {
+    private val _state = MutableStateFlow(NetworkState.NONE)
+    val state: StateFlow<NetworkState> = _state
+
+    init {
+        context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            private var capabilities: NetworkCapabilities? = null
+            private var blocked = false
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                capabilities = networkCapabilities
+                update()
+            }
+
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                this.blocked = blocked
+                update()
+            }
+
+            override fun onLost(network: Network) {
+                capabilities = null
+                update()
+            }
+
+            private fun update() {
+                val now = capabilities
+                _state.value = when {
+                    blocked || now?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true -> NetworkState.NONE
+                    now.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> NetworkState.UNMETERED
+                    else -> NetworkState.METERED
+                }
+            }
+        })
+    }
+}

@@ -43,6 +43,20 @@ class FakeDownloads(manga: List<SavedManga> = emptyList(), items: List<DownloadI
     }
 
     override fun cancel(itemId: String) = change(itemId) { it.copy(status = DownloadStatus.CANCELLED, queuedChapterIds = emptySet()) }
+    override fun cancelChapters(manga: Manga, chapterIds: Collection<String>) {
+        val active = items.value.firstOrNull { it.isActive && it.manga.isSame(manga) } ?: return
+        val ids = chapterIds.toSet()
+        change(active.id) { item ->
+            val removed = (item.queuedChapterIds + setOfNotNull(item.currentChapterId)).count { it in ids }
+            val left = item.copy(
+                chapterTotal = item.chapterTotal - removed,
+                queuedChapterIds = item.queuedChapterIds - ids,
+                currentChapterId = item.currentChapterId?.takeIf { it !in ids },
+            )
+            if (left.chapterTotal == 0) left.copy(status = DownloadStatus.CANCELLED) else left
+        }
+    }
+
     override fun retry(itemId: String) = change(itemId) { it.copy(status = DownloadStatus.QUEUED, error = null) }
     override fun dismiss(itemId: String) = items.update { list -> list.filterNot { it.id == itemId && !it.isActive } }
     override fun dismissFinished() = items.update { list -> list.filter { it.isActive } }

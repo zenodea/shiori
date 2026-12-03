@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Downloads (docs/android/DOWNLOADS.md). The service and its wake lock are used up to Android 13 only. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" android:maxSdkVersion="33" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" android:maxSdkVersion="33" />
+
     <!-- Cleartext: some sources still serve images over http. Repositories are https only, enforced in :android:sources. -->
     <!-- Nothing is backed up: extensions are executable code, and downloads show what the user reads. -->
     <application
@@ -31,5 +38,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".downloads.DownloadJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".downloads.DownloadService"
+            android:exported="false" />
+        <receiver
+            android:name=".downloads.DownloadActions"
+            android:exported="false" />
     </application>
 </manifest>

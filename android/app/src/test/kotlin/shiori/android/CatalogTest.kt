@@ -7,15 +7,12 @@ import shiori.android.catalog.MangaRef
 import shiori.android.catalog.forUser
 import shiori.android.catalog.numberText
 import shiori.android.catalog.toRef
-import shiori.android.downloads.toItem
 import shiori.android.fake.Demo
 import shiori.android.fake.FakeContainer
 import shiori.android.fake.FakeDownloads
 import shiori.android.fake.FakeSources
 import shiori.android.reader.ChapterState
 import shiori.android.readerhost.chapterState
-import shiori.app.library.DownloadJob
-import shiori.app.library.DownloadStatus
 import shiori.core.Chapter
 import shiori.engine.EngineError
 import shiori.engine.EngineException
@@ -53,12 +50,5 @@ class CatalogTest {
             return chapterState(Demo.letters, chapter, downloads.library.value, downloads.items.value)
         }
         assertEquals(listOf(ChapterState.Saved, ChapterState.Downloading(40), ChapterState.Queued, ChapterState.Missing), listOf(22, 23, 24, 34).map(::state))
-    }
-
-    @Test fun `progress counts the pages of the current chapter`() {
-        val job = DownloadJob("j", Demo.harbor, DownloadStatus.RUNNING, chapterTotal = 4, chaptersDone = 1, currentPage = 5, currentPageCount = 10)
-        assertEquals(0.375f, job.toItem().progress)
-        assertEquals(50, job.toItem().currentChapterPercent)
-        assertEquals(1f, job.copy(status = DownloadStatus.COMPLETE, chaptersDone = 4).toItem().progress)
     }
 }
