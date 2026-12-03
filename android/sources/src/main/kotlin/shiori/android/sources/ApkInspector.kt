@@ -48,6 +48,8 @@ internal object ApkInspector {
 
     private fun signer(file: File): String {
         val result = try {
+            // Below the app's minSdk on purpose: from 28 on, apksig checks only the v3 signature when there is one, so a
+            // v2 signature by another key would go unnoticed.
             ApkVerifier.Builder(file).setMinCheckedPlatformVersion(26).build().verify()
         } catch (e: Exception) {
             throw RejectedApkException("The extension's signature cannot be read.", e)

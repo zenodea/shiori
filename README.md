@@ -46,7 +46,7 @@ This repository is private: downloads require repository access. Builds are uplo
 
 ## Android (in development)
 
-An Android app was added to the project on 2026-12-03. It browses the same Mihon-compatible sources, downloads chapters to the device and reads them, on phones and foldables with Android 8 or newer. It does not export to Kindle and does not track reading progress. No build has been released yet.
+An Android app was added to the project on 2026-12-03. It browses the same Mihon-compatible sources, downloads chapters to the device and reads them, on phones and foldables with Android 10 or newer. It does not export to Kindle and does not track reading progress. No build has been released yet.
 
 - [docs/android/DEVELOPING.md](docs/android/DEVELOPING.md) — modules, building and testing.
 - [docs/android/RELEASING.md](docs/android/RELEASING.md) — signing, versions and the release checklist.

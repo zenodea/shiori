@@ -19,7 +19,7 @@ UI rules that matter most:
 
 Android rules (2026-12-03):
 - Desktop must build and pass its tests without an Android SDK: check with `ANDROID_HOME= ANDROID_SDK_ROOT= ./gradlew build`.
-- `:core` and `:library` are shared: no Android APIs, and no JDK APIs newer than Android 8.
+- `:core` and `:library` are shared: no Android APIs, and no JDK APIs newer than Android 10.
 - No Google Play Services, no analytics. Never commit a key, a password or `local.properties`.
 - Choose layouts by window size and reported fold, never by device name.
 - A new dependency or adapted code goes into `THIRD_PARTY_NOTICES.md` (`./gradlew :android:app:checkNotices`).

@@ -68,6 +68,13 @@ Before moving to 37: ask for the permission when a source needs it, run real ext
 a network security configuration (Android plans to deprecate the attribute), and raise `sdk` in
 `android/testing/resources/robolectric.properties`. Lint's `OldTargetApi` warning stays until then.
 
+## minSdk: 29
+
+Raised from 26 on 2026-12-03. MangaDex's servers refuse everything below TLS 1.3 (`openssl s_client -tls1_2` is turned
+away, and the app could not reach it on API 26), which Android has built in since 10 (API 29). Bringing a TLS library for
+older versions (Conscrypt) was tried and worked, but is not worth a native library. Tested on API 30, 36 and 37; API 29
+itself only runs in CI.
+
 ## Checklist
 
 1. CI is green on the commit, and `docs/android/PLAN.md` "Release bar" holds.

@@ -7,7 +7,7 @@ What to build is in [PLAN.md](PLAN.md). This page says where things are, what to
 | Module | Package | What |
 | --- | --- | --- |
 | `:core` | `shiori.core`, `shiori.engine` | Models and the source contracts. Shared with desktop; JVM 17 bytecode, no desktop-only APIs. |
-| `:library` | `shiori.app.library` | `DownloadLibrary`, `DownloadManager`, `LibraryBackedEngine`. Shared with desktop, same rules. Avoid JDK APIs newer than Android 8 (`Files.readString`, `Path.of`). |
+| `:library` | `shiori.app.library` | `DownloadLibrary`, `DownloadManager`, `LibraryBackedEngine`. Shared with desktop, same rules. Avoid JDK APIs newer than Android 10 (`Files.readString`, `Path.of`). |
 | `:android:design` | `shiori.android.design` | Theme, motion, fold-aware layout, shared parts. Not in PLAN.md: the reader needs it and cannot depend on the app. |
 | `:android:sourceapi` | `eu.kanade.tachiyomi.*`, `shiori.sourceapi` | Mihon extension ABI. |
 | `:android:sources` | `shiori.android.sources` | Implements `SourcesFacade`. |

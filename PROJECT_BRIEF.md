@@ -289,4 +289,4 @@ Added by the owner 2026-12-03. The plan is [`docs/android/PLAN.md`](docs/android
 - Downloads are stored in the app's own storage, not in `~/Documents/Shiori`, and no broad storage permission is asked for. The reader is inside the app, not in its own window.
 - The screen and page survive folding and the system ending the app. Closing the reader forgets the page.
 - It shares the models, source contracts and download code with desktop (`:core`, `:library`). Desktop must keep building, and passing its tests, without an Android SDK.
-- It targets API 36 and needs Android 8 (API 26). Reasons are in [`docs/android/RELEASING.md`](docs/android/RELEASING.md). Whether it is published on Google Play is not decided.
+- It targets API 36 and needs Android 10 (API 29). Reasons are in [`docs/android/RELEASING.md`](docs/android/RELEASING.md). Whether it is published on Google Play is not decided.

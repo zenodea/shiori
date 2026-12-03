@@ -115,7 +115,8 @@ Requests end after 90 seconds, images after 120, starting an extension after 15.
   keep those too. Reflection on private members of libraries is not covered.
 - The titles of opened manga (at most 500) are kept in `filesDir/sources/manga`, because some extensions need them back
   after a restart; no chapter, page or time is. Responses are cached in `cacheDir/network_cache` (5 MB).
-- Tested on API 36 and 37 (arm64 emulators). Not tested below API 36, on a real device, or against the real Cloudflare:
+- Tested on API 30, 36 and 37 (arm64 emulators; MangaDex inside a minified release of the app on all three). Not tested
+  on API 29, on a real device, or against the real Cloudflare:
   the challenge is tested with a local server that answers like it.
 
 ## Tests

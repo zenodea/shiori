@@ -45,7 +45,8 @@ turn pages, Keep screen on, Download on Wi-Fi only (default on), downloads summa
 | `:android:reader` | reader UI and state | no knowledge of sources |
 | `:android:app` | app, theme, navigation, screens, downloads service, settings | |
 
-Application id `app.shiori.android`. Min SDK 26. Desktop must keep building and passing its tests on every commit, and
+Application id `app.shiori.android`. Min SDK 29 (raised from 26 on 2026-12-03: sites such as MangaDex accept
+TLS 1.3 only). Desktop must keep building and passing its tests on every commit, and
 desktop builds must not need an Android SDK (include the Android modules only when an SDK is present).
 
 ## Security

@@ -44,7 +44,7 @@ internal class PackageManagerManifestReader(private val context: Context) : Mani
         }
         return ExtensionManifest(
             packageName = info.packageName,
-            versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong(),
+            versionCode = info.longVersionCode,
             versionName = versionName,
             libVersion = lib,
             sourceClasses = meta.getString("tachiyomi.extension.class").orEmpty().split(';')
