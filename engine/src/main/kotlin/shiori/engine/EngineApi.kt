@@ -1,110 +1,8 @@
 package shiori.engine
 
 import kotlinx.coroutines.flow.StateFlow
-import shiori.core.MangaSourceEngine
 import java.nio.file.Path
 import java.time.Duration
-
-/** Current lifecycle status of the local Suwayomi child process. */
-sealed interface EngineState {
-    /** No Suwayomi process is running. */
-    data object Stopped : EngineState
-
-    /** The pinned server JAR is being downloaded; progress is a fraction in [0.0, 1.0], or null if unknown. */
-    data class Downloading(val progress: Double?) : EngineState
-
-    /** The server process has started and GraphQL readiness is being checked. */
-    data object Starting : EngineState
-
-    /** The server is ready at this loopback URL. */
-    data class Ready(val baseUrl: String) : EngineState
-
-    /** Startup failed and exposes a UI-safe classified error. */
-    data class Failed(val reason: EngineError) : EngineState
-}
-
-/** Stable error categories for displaying source-engine failures in the UI. */
-sealed interface EngineError {
-    /** The local server or a remote source could not be reached. */
-    data object NetworkUnavailable : EngineError
-
-    /** The server or source rejected a request because of rate limiting. */
-    data object RateLimited : EngineError
-
-    /** A Mihon-compatible extension failed while handling its source request. */
-    data class ExtensionFailed(val message: String) : EngineError
-
-    /** Suwayomi has not reached GraphQL readiness, or is no longer running. */
-    data object ServerNotReady : EngineError
-
-    /** An unexpected server, protocol, or configuration error. */
-    data class Other(val message: String) : EngineError
-}
-
-/** Exception wrapper used by the suspending API; inspect [error] for a UI-safe category. */
-class EngineException(
-    val error: EngineError,
-    cause: Throwable? = null,
-    val retryAfter: Duration? = null,
-) : Exception(error.toString(), cause)
-
-/** A single page from a source operation, retaining the server's pagination signal. */
-data class SourcePage<T>(
-    val results: List<T>,
-    val hasNextPage: Boolean,
-)
-
-/** A repository returned by Suwayomi. Use its canonical [indexUrl] when removing it. */
-data class ExtensionRepository(
-    val indexUrl: String,
-    val name: String,
-    val isLegacy: Boolean,
-)
-
-/** An available extension entry from a repository. */
-data class SourceExtension(
-    val packageName: String,
-    val name: String,
-    val language: String,
-    val versionName: String,
-    val isInstalled: Boolean,
-    val hasUpdate: Boolean,
-    val isObsolete: Boolean,
-    val repositoryIndexUrl: String? = null,
-)
-
-/**
- * Repository and extension controls exposed to the Sources UI.
- * All catalog and installation state is owned and persisted by Suwayomi.
- */
-interface RepositoryManager {
-    /** Return repositories currently registered in Suwayomi. */
-    suspend fun listRepositories(): List<ExtensionRepository>
-
-    /** Add a repository URL and return Suwayomi's canonicalized repository record. */
-    suspend fun addRepository(indexUrl: String): ExtensionRepository
-
-    /** Remove a repository by its canonical URL, such as the value returned by [addRepository]. */
-    suspend fun removeRepository(indexUrl: String)
-
-    /**
-     * List extensions, optionally filtering by a language code such as `en`.
-     * `all`-language entries remain visible for any requested language.
-     */
-    suspend fun listExtensions(language: String? = null): List<SourceExtension>
-
-    /** Force a repository catalog refresh, then return its extensions with the optional language filter. */
-    suspend fun refreshExtensions(language: String? = null): List<SourceExtension>
-
-    /** Install an extension identified by its package name. */
-    suspend fun installExtension(packageName: String)
-
-    /** Update an installed extension identified by its package name. */
-    suspend fun updateExtension(packageName: String)
-
-    /** Uninstall an extension identified by its package name. */
-    suspend fun uninstallExtension(packageName: String)
-}
 
 /**
  * Runtime settings for [SuwayomiEngine]. The server database and settings are written only below
@@ -150,7 +48,7 @@ private fun defaultJavaExecutable(): Path {
  */
 class SuwayomiEngine(
     config: SuwayomiEngineConfig = SuwayomiEngineConfig(),
-) : MangaSourceEngine, RepositoryManager, AutoCloseable {
+) : PagedSourceEngine, RepositoryManager, AutoCloseable {
     internal val process = SuwayomiProcess(config)
     private val graphQlClient: SuwayomiGraphQlClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         val endpoint = process.endpoint
@@ -174,24 +72,17 @@ class SuwayomiEngine(
 
     override suspend fun listSources() = graphQlClient.listSources()
 
-    override suspend fun search(sourceId: String, query: String, page: Int) =
-        searchPage(sourceId, query, page).results
-
     /** Search a source and retain Suwayomi's `hasNextPage` value. Pages are 1-based. */
-    suspend fun searchPage(sourceId: String, query: String, page: Int): SourcePage<shiori.core.Manga> =
+    override suspend fun searchPage(sourceId: String, query: String, page: Int): SourcePage<shiori.core.Manga> =
         graphQlClient.fetchSourceManga(sourceId, FetchSourceMangaType.SEARCH, page, query)
 
-    override suspend fun popular(sourceId: String, page: Int) = popularPage(sourceId, page).results
-
     /** Fetch popular manga and retain Suwayomi's `hasNextPage` value. Pages are 1-based. */
-    suspend fun popularPage(sourceId: String, page: Int): SourcePage<shiori.core.Manga> =
+    override suspend fun popularPage(sourceId: String, page: Int): SourcePage<shiori.core.Manga> =
         graphQlClient.fetchSourceManga(sourceId, FetchSourceMangaType.POPULAR, page, null)
 
     /** Fetch latest manga and retain Suwayomi's `hasNextPage` value. Pages are 1-based. */
-    suspend fun latestPage(sourceId: String, page: Int): SourcePage<shiori.core.Manga> =
+    override suspend fun latestPage(sourceId: String, page: Int): SourcePage<shiori.core.Manga> =
         graphQlClient.fetchSourceManga(sourceId, FetchSourceMangaType.LATEST, page, null)
-
-    suspend fun latest(sourceId: String, page: Int): List<shiori.core.Manga> = latestPage(sourceId, page).results
 
     /** Apply a source's lowest cover-quality option on first use, preserving any customized value. */
     suspend fun initializeLowQualityCoverPreference(sourceId: String) =

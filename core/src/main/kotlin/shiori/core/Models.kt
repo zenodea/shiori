@@ -8,6 +8,7 @@ data class Source(
     val lang: String,
     val iconUrl: String? = null,
     val extensionPackageName: String? = null,
+    val supportsLatest: Boolean = true,
 )
 
 data class Manga(
