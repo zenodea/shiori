@@ -2,15 +2,24 @@ package shiori.android.sources.live
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import shiori.android.sources.createSourcesFacade
 import shiori.core.Source
+import shiori.engine.EngineException
 import shiori.engine.ExtensionNotTrustedException
+import shiori.engine.ExtensionSigner
 import shiori.engine.SourcesFacade
 import shiori.engine.TrustCheck
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 /** The whole way from an empty app to a page image. Lives in the app so that the minified build is what runs. */
 object LiveFlow {
@@ -101,7 +110,9 @@ object LiveFlow {
         log("preferences: ${preferences.size}")
         browse(sources, source, query, ids, log)
 
-        sources.revoke(check.signer)
+        check(!sources.restartNeeded.value) { "a restart is asked for although nothing was stopped" }
+        revokeWhileBusy(sources, source, check.signer, log)
+        check(sources.restartNeeded.value) { "the code ran, so only a restart ends it" }
         check(sources.listSources().isEmpty()) { "sources stayed after trust was revoked" }
         sources.trust(check.signer)
         check(sources.listSources().size == installed.size) { "sources did not come back with trust" }
@@ -128,6 +139,21 @@ object LiveFlow {
         check(sources.listSources().size == installed.size)
         log("altered file refused, uninstall and install ok")
     }
+
+    /** Requests that are waiting for the site end as soon as trust is revoked. */
+    private suspend fun revokeWhileBusy(sources: SourcesFacade, source: Source, signer: ExtensionSigner, log: (String) -> Unit) =
+        coroutineScope {
+            val requests = List(12) { page -> async { runCatching { sources.popularPage(source.id, page + 2) }.exceptionOrNull() } }
+            delay(50.milliseconds)
+            val took = measureTime {
+                sources.revoke(signer)
+                requests.awaitAll()
+            }
+            val errors = requests.awaitAll().filterNotNull()
+            check(took < 3.seconds) { "stopping took $took" }
+            check(errors.isNotEmpty() && errors.all { it is EngineException }) { "ended with $errors" }
+            log("revoked while busy: ${errors.size} requests ended within $took")
+        }
 
     private suspend fun browse(sources: SourcesFacade, source: Source, query: String, ids: File, log: (String) -> Unit) {
         val found = sources.searchPage(source.id, query, 1)

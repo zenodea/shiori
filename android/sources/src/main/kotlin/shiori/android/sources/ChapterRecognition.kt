@@ -2,9 +2,8 @@
 package shiori.android.sources
 
 import shiori.core.Chapter
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
-import java.util.Locale
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.floor
 import kotlin.math.round
 
@@ -15,9 +14,14 @@ import kotlin.math.round
  * and the chapter number is the number after "ch." or else the first one left. Reading the whole chapter list then
  * fills in what single names don't tell, see [parseChapterNumbers].
  *
+ * Names come from the site: only their start is read, and numbers no chapter has are no numbers.
+ *
  * -R> = regex conversion.
  */
 internal object ChapterRecognition {
+
+    private const val MAX_NAME = 500
+    private const val MAX_NUMBER = 1e9
 
     /**
      * A number with optional decimals and a trailing word or letter, e.g. 12, 12.5, 12a, 12.extra
@@ -81,7 +85,8 @@ internal object ChapterRecognition {
     /**
      * Formats numbers without trailing zeros, with ASCII digits and a dot whatever the locale, e.g. 10.5, 3, 24.005
      */
-    private val formatter = DecimalFormat("#.###", DecimalFormatSymbols(Locale.ROOT))
+    private fun format(value: Double): String =
+        BigDecimal.valueOf(value).setScale(3, RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString()
 
     /**
      * The volume and chapter number recognized for a chapter, e.g. "10.5" or "19a", `null` when there is none.
@@ -93,7 +98,7 @@ internal object ChapterRecognition {
      * chapters can still be compared and numbered after each other.
      */
     private data class RecognizedNumber(val value: Double, val letter: Char? = null) {
-        override fun toString(): String = formatter.format(value) + (letter?.toString() ?: "")
+        override fun toString(): String = format(value) + (letter?.toString() ?: "")
     }
 
     /**
@@ -122,11 +127,11 @@ internal object ChapterRecognition {
                 ?: parseName(names[index].removeRanges(sharedNumbers[index]))
         }
         // Only from the name: newer chapters may not be in a volume yet, so neighbours don't tell
-        val volumes = Array(chapters.size) { volume.find(names[it])?.groupValues?.get(1)?.toDouble() }
+        val volumes = Array(chapters.size) { volume.find(names[it])?.groupValues?.get(1)?.toDouble()?.takeIf { v -> v < MAX_NUMBER } }
 
         fillChapterNumbers(names, chapterNumbers, volumes)
         return chapters.indices.map {
-            ChapterNumbering(volumes[it]?.let(formatter::format), chapterNumbers[it]?.toString())
+            ChapterNumbering(volumes[it]?.let(::format), chapterNumbers[it]?.toString())
         }
     }
 
@@ -144,17 +149,26 @@ internal object ChapterRecognition {
     /**
      * Whether the source gave a number: -1 and below mean it didn't, except -2 which some sources use on purpose.
      */
-    private fun Double.isKnown(): Boolean = this == -2.0 || this > -1.0
+    private fun Double.isKnown(): Boolean = this == -2.0 || (this > -1.0 && this < MAX_NUMBER)
 
     private fun cleanName(mangaTitle: String, chapterName: String): String {
-        return chapterName.lowercase().replace(mangaTitle.lowercase(), "")
+        return chapterName.cut(MAX_NAME).lowercase().replace(mangaTitle.lowercase(), "")
     }
 
     /**
-     * Replaces [ranges] with spaces, from the last so the earlier ones stay where they are.
+     * Replaces [ranges], which are in order, with spaces.
      */
     private fun String.removeRanges(ranges: List<IntRange>): String {
-        return ranges.sortedByDescending { it.first }.fold(this) { name, range -> name.replaceRange(range, " ") }
+        if (ranges.isEmpty()) return this
+        val name = this
+        return buildString {
+            var end = 0
+            ranges.forEach {
+                append(name, end, it.first).append(' ')
+                end = it.last + 1
+            }
+            append(name, end, name.length)
+        }
     }
 
     /**
@@ -167,7 +181,8 @@ internal object ChapterRecognition {
         names.indices
             .filterNot { chapters[it].number.isKnown() }
             // Grouped by all but their numbers, so that the nth number of each name means the same thing
-            .groupBy { names[it].replace(anyNumber, "#") }
+            // and by a digit, which nothing else in the result can be
+            .groupBy { names[it].replace(anyNumber, "0") }
             .values
             // Fewer names could share a number by chance
             .filter { it.size >= 3 }
@@ -321,9 +336,10 @@ internal object ChapterRecognition {
     /**
      * Example: 12.5 -R> 12.5, 12.extra -R> 12.99, 12.a -R> 12a
      */
-    private fun MatchResult.toRecognizedNumber(): RecognizedNumber {
+    private fun MatchResult.toRecognizedNumber(): RecognizedNumber? {
         val (whole, decimal, alpha) = destructured
         val value = whole.toDouble() + (decimal.toDoubleOrNull() ?: 0.0)
+        if (value >= MAX_NUMBER) return null
         return when {
             decimal.isEmpty() && "extra" in alpha -> RecognizedNumber(value + 0.99)
             decimal.isEmpty() && "omake" in alpha -> RecognizedNumber(value + 0.98)

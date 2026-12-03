@@ -9,10 +9,12 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Installed extension files: private, read-only, each pinned to its content and signer. Nothing in here runs extension
- * code. Not thread-safe; [AndroidSources] calls it under its lock.
+ * code. Not thread-safe but for [download]; [AndroidSources] calls the rest under its lock, and nothing of that uses
+ * the network.
  */
 internal class ExtensionFiles(
     private val directory: File,
@@ -22,6 +24,8 @@ internal class ExtensionFiles(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val staging = File(directory, "staging")
+    /** Finished downloads by offer. Every download has a file of its own that nobody ever writes again. */
+    private val downloads = ConcurrentHashMap<String, File>()
 
     class Staged(val file: File, val apk: InspectedApk, val manifest: ExtensionManifest)
 
@@ -47,10 +51,10 @@ internal class ExtensionFiles(
             val manifest = manifests.read(file) ?: return@mapNotNull null
             InstallRecord(
                 packageName = manifest.packageName,
-                name = manifest.label ?: manifest.packageName,
+                name = cleanName(manifest.label.orEmpty()).ifEmpty { manifest.packageName },
                 language = "all",
                 versionCode = manifest.versionCode,
-                versionName = manifest.versionName,
+                versionName = cleanName(manifest.versionName, RepositoryIndex.MAX_WORD),
                 isNsfw = manifest.contentWarning != ContentWarning.SAFE,
                 sha256 = apk.sha256,
                 fingerprint = apk.fingerprint,
@@ -73,10 +77,10 @@ internal class ExtensionFiles(
             .forEach { it.delete() }
     }
 
-    /** Downloads and verifies [offer], and says whether its signer is trusted. */
-    suspend fun check(offer: Catalog.Offer): TrustCheck {
+    /** Verifies the [download] of [offer], and says whether its signer is trusted. */
+    fun check(offer: Catalog.Offer, download: File): TrustCheck {
         val staged = try {
-            stage(offer)
+            stage(offer, download)
         } catch (e: RejectedApkException) {
             return TrustCheck.Rejected(e.reason)
         }
@@ -84,9 +88,9 @@ internal class ExtensionFiles(
     }
 
     /** @throws ExtensionNotTrustedException unless the signer is trusted and the file is what it claims to be. */
-    suspend fun install(offer: Catalog.Offer): InstallRecord {
+    fun install(offer: Catalog.Offer, download: File): InstallRecord {
         val staged = try {
-            stage(offer)
+            stage(offer, download)
         } catch (e: RejectedApkException) {
             throw ExtensionNotTrustedException(TrustCheck.Rejected(e.reason))
         }
@@ -101,7 +105,7 @@ internal class ExtensionFiles(
             name = offer.entry.name,
             language = offer.entry.language,
             versionCode = staged.manifest.versionCode,
-            versionName = staged.manifest.versionName,
+            versionName = cleanName(staged.manifest.versionName, RepositoryIndex.MAX_WORD),
             isNsfw = staged.manifest.contentWarning != ContentWarning.SAFE ||
                 offer.entry.contentWarning != ContentWarning.SAFE,
             sha256 = staged.apk.sha256,
@@ -162,29 +166,30 @@ internal class ExtensionFiles(
         removeUnknown()
     }
 
-    /** Downloads without judging the result; [check] and [install] do that, and need the download anyway. */
+    /** Downloads without judging the result; [check] and [install] do that, and take the file. */
     suspend fun download(offer: Catalog.Offer): File {
         val entry = offer.entry
         if (!isSupportedLib(entry.libVersion)) fail(EngineError.IncompatibleExtension(entry.libVersion))
-        if (!RepositoryIndex.isPackageName(entry.packageName)) throw RejectedApkException("The package name is not valid.")
-        if (!staging.isDirectory && !staging.mkdirs()) throw IOException("Cannot create the extension directory")
         // Two repositories may offer the same version of one package, so the address is part of the name.
-        val file = File(staging, "${entry.packageName}-${entry.versionCode}-${entry.apkUrl.hashCode()}.apk")
-        if (file.isFile) return file
-        val partial = File(staging, "${file.name}.part")
+        val key = "${entry.packageName} ${entry.versionCode} ${entry.apkUrl}"
+        downloads[key]?.let { if (it.isFile) return it }
+        if (!staging.isDirectory && !staging.mkdirs()) throw IOException("Cannot create the extension directory")
+        val file = File.createTempFile("download-", ".apk", staging)
         try {
-            fetcher.file(entry.apkUrl, partial, ApkInspector.MAX_APK_BYTES)
-            Files.move(partial.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-        } finally {
-            partial.delete()
+            fetcher.file(entry.apkUrl, file, ApkInspector.MAX_APK_BYTES)
+        } catch (e: Throwable) {
+            file.delete()
+            throw e
         }
+        downloads[key] = file
         return file
     }
 
-    private suspend fun stage(offer: Catalog.Offer): Staged {
+    private fun stage(offer: Catalog.Offer, file: File): Staged {
         val entry = offer.entry
-        val file = download(offer)
+        if (!file.isFile) fail(EngineError.Other("The download is gone, it may have been installed already. Try again."))
         try {
+            if (!RepositoryIndex.isPackageName(entry.packageName)) throw RejectedApkException("The package name is not valid.")
             val apk = ApkInspector.inspect(file)
             val key = offer.repository.signingKey
             if (key != null && key != apk.fingerprint) {

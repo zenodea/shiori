@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -59,12 +60,10 @@ internal class AndroidSources private constructor(private val context: Context) 
     private val attempts = LoadAttempts(File(stateDirectory, "loading"))
     private val records = MangaRecords(File(stateDirectory, "manga"))
     private val calls = SourceCalls(records)
-    private val isolation = Isolation(scope)
+    private val running = RunningExtensions()
 
-    /** Guards install, uninstall, trust and load; never held while a source answers a request. */
+    /** Guards install, uninstall, trust and load; never held while a source or a repository answers a request. */
     private val lock = Mutex()
-    /** Downloads take turns, but do not keep anything else waiting. */
-    private val downloadLock = Mutex()
     private val loaded = ConcurrentHashMap<String, LoadedExtension>()
     private val coverQualityChecked: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val loadErrors = ConcurrentHashMap<String, Throwable>()
@@ -171,8 +170,8 @@ internal class AndroidSources private constructor(private val context: Context) 
 
     override suspend fun check(packageName: String): TrustCheck = manage {
         val offer = offer(packageName)
-        download(offer)
-        lock.withLock { files.check(offer) }
+        val file = files.download(offer)
+        lock.withLock { files.check(offer, file) }
     }
 
     override suspend fun trust(signer: ExtensionSigner): Unit = manage {
@@ -188,16 +187,26 @@ internal class AndroidSources private constructor(private val context: Context) 
         }
     }
 
-    override suspend fun revoke(signer: ExtensionSigner): Unit = manage {
-        lock.withLock {
-            // Stop them first: that must happen even when the change cannot be saved.
-            loaded.values.filter { it.record.fingerprint.equals(signer.fingerprint, ignoreCase = true) }.forEach {
-                loaded.remove(it.record.packageName)
-                loadErrors[it.record.packageName] =
-                    ExtensionNotTrustedException(TrustCheck.NeedsConfirmation(signer))
+    override val restartNeeded: StateFlow<Boolean> get() = running.restartNeeded
+
+    override suspend fun revoke(signer: ExtensionSigner) {
+        val isSigned = { work: RunningExtensions.Work -> work.fingerprint.equals(signer.fingerprint, ignoreCase = true) }
+        running.stop(isSigned) // At once: what follows waits for other work.
+        withContext(NonCancellable) {
+            manage {
+                lock.withLock {
+                    // Stop them first: that must happen even when the change cannot be saved.
+                    running.stop(isSigned)
+                    loaded.values.filter { it.record.fingerprint.equals(signer.fingerprint, ignoreCase = true) }.forEach {
+                        loaded.remove(it.record.packageName)
+                        loadErrors[it.record.packageName] =
+                            ExtensionNotTrustedException(TrustCheck.NeedsConfirmation(signer))
+                    }
+                    publish()
+                    store.update { it.revoke(signer.fingerprint) }
+                    running.forget(isSigned)
+                }
             }
-            publish()
-            store.update { it.revoke(signer.fingerprint) }
         }
     }
 
@@ -212,9 +221,9 @@ internal class AndroidSources private constructor(private val context: Context) 
 
     private suspend fun place(packageName: String): Unit = manage {
         val offer = offer(packageName)
-        download(offer)
+        val file = files.download(offer)
         lock.withLock {
-            val record = files.install(offer)
+            val record = files.install(offer, file)
             attempts.clear(packageName)
             loaded.remove(packageName)
             load(record)
@@ -226,6 +235,8 @@ internal class AndroidSources private constructor(private val context: Context) 
     override suspend fun uninstallExtension(packageName: String): Unit = manage {
         lock.withLock {
             files.uninstall(packageName)
+            running.stop { it.packageName == packageName }
+            running.forget { it.packageName == packageName }
             val sources = loaded.remove(packageName)?.sources.orEmpty()
             attempts.clear(packageName)
             loadErrors.remove(packageName)
@@ -245,14 +256,6 @@ internal class AndroidSources private constructor(private val context: Context) 
             publish()
         }
         loadErrors[packageName]?.let { throw it }
-    }
-
-    private suspend fun download(offer: Catalog.Offer) {
-        try {
-            downloadLock.withLock { files.download(offer) }
-        } catch (_: RejectedApkException) {
-            // The check that follows says why.
-        }
     }
 
     /** Repository and extension work: off the main thread, after the first load, with typed errors only. */
@@ -282,9 +285,9 @@ internal class AndroidSources private constructor(private val context: Context) 
         }
         try {
             val staged = files.verified(record)
-            val extension = ExtensionLoader.prepare(context, staged, record)
+            val extension = ExtensionLoader.prepare(context, staged, record, running.start(name, record.fingerprint))
             attempts.begin(name)
-            isolation.call(extension.dispatcher, LOAD_TIMEOUT) { ExtensionLoader.start(extension, staged.manifest) }
+            Isolation.call(extension.scope, LOAD_TIMEOUT) { ExtensionLoader.start(extension, staged.manifest) }
             attempts.clear(name)
             val taken = loaded.values.flatMap { it.sources }.mapTo(HashSet()) { it.id }
             extension.sources = extension.sources.distinctBy { it.id }.filterNot { it.id in taken }
@@ -310,8 +313,8 @@ internal class AndroidSources private constructor(private val context: Context) 
             extension.sources.map { source ->
                 shiori.core.Source(
                     id = source.id.toString(),
-                    name = source.name,
-                    lang = source.lang,
+                    name = cleanName(source.name).ifEmpty { extension.record.packageName },
+                    lang = cleanName(source.lang, RepositoryIndex.MAX_WORD),
                     iconUrl = extension.record.iconUrl?.takeIf { it.startsWith("https://") },
                     extensionPackageName = extension.record.packageName,
                     supportsLatest = source.supportsLatest,
@@ -397,7 +400,7 @@ internal class AndroidSources private constructor(private val context: Context) 
 
     private suspend fun <T> ask(sourceId: String, timeout: Duration = REQUEST_TIMEOUT, block: suspend (Source) -> T): T {
         val (extension, source) = find(sourceId)
-        return isolation.call(extension.dispatcher, timeout) { block(source) }
+        return Isolation.call(extension.scope, timeout) { block(source) }
     }
 
     /** Extensions build their settings from Android views' preference classes, which belong on the main thread. */

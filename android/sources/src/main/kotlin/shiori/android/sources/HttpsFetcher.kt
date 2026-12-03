@@ -76,8 +76,10 @@ internal class HttpsFetcher(client: OkHttpClient = OkHttpClient()) {
     }
 
     companion object {
+        const val MAX_URL = 2_000
+
         fun httpsUrl(text: String): HttpUrl {
-            val url = text.trim().toHttpUrlOrNull()
+            val url = text.trim().takeIf { it.length <= MAX_URL }?.toHttpUrlOrNull()
             if (url == null || !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) {
                 fail(EngineError.Other("Only HTTPS addresses are allowed."))
             }

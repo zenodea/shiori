@@ -34,7 +34,8 @@ Names and packages are kept because extensions refer to them. Shiori is not affi
 `shiori/sourceapi/SourceApi.kt` and `ChallengeActivity.kt` are Shiori's own.
 
 In `android/sources`, under `shiori/android/sources`: `ChapterRecognition.kt` (Mihon `domain`), `ChapterSanitizer.kt`
-(Mihon `data`) and the index formats in `RepositoryIndex.kt` (Mihon `data`) come from the same commit.
+(Mihon `data`) and the index formats in `RepositoryIndex.kt` (Mihon `data`) come from the same commit. Shiori changes
+to `ChapterRecognition.kt`: names are cut, absurd numbers ignored, and ranges removed in one pass.
 
 ## Libraries
 

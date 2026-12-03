@@ -54,6 +54,16 @@ class CatalogTest {
     }
 
     @Test
+    fun `an address is kept as it is asked for, not as somebody wrote it`() = runBlocking {
+        web.files["https://a.example/repo.json"] =
+            "{\"index_v2\":\"https://b.example/in\\ndex.json#\\u202eSignature\",\"meta\":{\"name\":\"A\"}}".encodeToByteArray()
+        web.files["https://b.example/index.json"] = store("B")
+        assertEquals("https://b.example/index.json", catalog.add("https://a.example/repo.json#x").indexUrl)
+        assertThrows(EngineException::class.java) { runBlocking { catalog.add("https://a.example/" + "x".repeat(5_000)) } }
+        Unit
+    }
+
+    @Test
     fun `only HTTPS, also after a redirecting document`() {
         listOf("http://a.example/index.json", "ftp://a.example", "file:///etc/passwd", "https://u:p@a.example/", "nonsense", "")
             .forEach { assertThrows(EngineException::class.java) { runBlocking { catalog.add(it) } } }

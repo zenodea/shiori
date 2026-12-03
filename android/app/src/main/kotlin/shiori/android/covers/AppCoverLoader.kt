@@ -28,7 +28,7 @@ class AppCoverLoader(private val fetch: suspend (Manga) -> ByteArray) : CoverLoa
         return permits.withPermit {
             cached(source) ?: try {
                 withContext(Dispatchers.IO) {
-                    val bytes = source.file?.let(::File)?.takeIf { it.isFile }?.readBytes()
+                    val bytes = source.file?.let(::File)?.takeIf { it.isFile && it.length() <= MAX_IMAGE_BYTES }?.readBytes()
                         ?: (source.remote as? Manga)?.let { fetch(it) }
                     // Covers are shown at several sizes; never below 320px so one copy serves them all.
                     bytes?.let { decodeSmall(it, maxOf(widthPx, 320)) }

@@ -10,17 +10,18 @@ through one object: `createSourcesFacade(context)`, a `shiori.engine.SourcesFaca
    format, gzipped or not), `repo.json`, and `index.min.json`, which leads to the `repo.json` next to it. A `repo.json`
    that names an `index_v2` leads there; without one the repository is *legacy* and its old list is used, as on desktop.
    The signing key a repository names is remembered when it is added. Lists are kept on disk and show offline. No
-   repository is built in. Redirects may not leave HTTPS, and no cookies are sent.
+   repository is built in. Redirects may not leave HTTPS, and no cookies are sent. An address is kept as it is asked
+   for, without a fragment, and has at most 2,000 characters.
 2. **Choice.** When two repositories offer the same package, an installed extension stays with its own repository (or
    one that names its key). Otherwise the one that names the key the package had before wins, then one whose key is
    trusted, then the one added first.
 3. **Check.** `check(package)` downloads the APK to a private staging directory and verifies it without running it:
    size and path limits of the zip, a valid signature by exactly one key (with Google's apksig), the key the repository
-   names, package name and version as listed, and a supported extension-lib version.
+   names, package name and version as listed, and a supported extension-lib version. Every download has a file of its
+   own that nobody writes again; the check and the install work on finished files, never on the network.
 4. **Trust.** `trust(signer)` stores that the user confirmed this fingerprint. Nothing installs or loads without it. A
-   confirmed key is good for other packages too, but each package keeps its own: see below. `revoke` stops everything
-   signed with that key at once, even when the change cannot be saved. Removing a repository does not revoke trust or
-   uninstall anything.
+   confirmed key is good for other packages too, but each package keeps its own: see below. Removing a repository does
+   not revoke trust or uninstall anything. For `revoke`, see "Stopping an extension".
 5. **Install.** The verified file is made read-only and moved to `filesDir/extensions`, never to the system's package
    installer. Its SHA-256 and signer are recorded in `filesDir/sources/sources.json`. Older versions are refused.
 6. **Load**, at each start and after each change: every check above again, plus the recorded SHA-256. Then a child-first
@@ -29,6 +30,41 @@ through one object: `createSourcesFacade(context)`, a `shiori.engine.SourcesFaca
 
 Supported extension-lib versions: **1.4 and 1.6**, as in Mihon. All 1,727 extensions of the Keiyoushi repository used
 1.6 on 2026-12-03.
+
+## Stopping an extension
+
+`revoke` and `uninstallExtension` take the extension's sources away and cancel every request Shiori made to it: the
+callers get `ExtensionFailed("The extension was stopped.")` at once. `revoke` does not wait for anything first, and
+stops the extension even when the change cannot be saved.
+
+**That does not end its code.** A request it makes in a blocking way runs until it ends or times out, and threads,
+timers, WebViews or handlers it made itself go on as long as the process does: Android cannot unload classes. So
+`restartNeeded` turns true, and stays true, once code of an extension that ran in this process has been revoked or
+uninstalled and that is saved. The app then offers a restart; only that stops the extension for good. An update keeps the
+old version's code in memory too, but does not ask for a restart.
+
+## What others may write
+
+Names, versions and languages from a repository or a manifest are cleaned where they enter (`cleanName`): no control or
+format characters (which include the ones that turn text around), blanks as one space, at most three marks on a letter,
+100 characters, or 30 for versions and languages. A name that shows nothing becomes the package name or the host.
+
+| What | Limit | Beyond it |
+| --- | --- | --- |
+| Index, also unzipped | 8 MiB | typed error, the old list stays |
+| Extensions in it | 10,000 | typed error |
+| Extensions and sources, or JSON objects | 50,000, counted before they are read | typed error |
+| Manga id / chapter id (addresses in base64) | 8,192 / 16,384 characters | this entry is left out |
+| Title, author, chapter name, team | 500 characters | cut |
+| Description | 20,000 characters | cut |
+| Cover address | `http(s)`, 4,096 characters | no cover |
+| Page image / cover | 24 MiB / 8 MiB | `ExtensionFailed`, also when memory runs out |
+| Chapter number | finite, below 1,000,000,000 | no number |
+
+Keiyoushi's index on 2026-12-03: 0.87 MB as protobuf, 1.79 MB as JSON, 1,727 extensions, 2,835 sources. An entry or
+chapter that lacks an address is left out; it does not fail the list. The image limit counts what Shiori reads: an
+extension that reads a whole answer itself can still run out of memory, which is `ExtensionFailed` for that call, but
+memory is shared and another part of the app may fail at that moment.
 
 ## When the key changes
 
@@ -79,7 +115,8 @@ Everything is an `EngineException` or, for signatures, an `ExtensionNotTrustedEx
 `CloudflareChallenge` and some messages contain an address. Show them; never log them.
 
 **Cloudflare.** A hidden WebView tries for up to 30 seconds. If that fails, start `ChallengeActivity.intent(context, url,
-userAgent)`; on `RESULT_OK` repeat the request. Cookies and user agent are the same in both.
+userAgent)`; on `RESULT_OK` repeat the request. Cookies and user agent are the same in both. The bar of that screen names
+the host of the page it shows, which a site may change.
 
 Requests end after 90 seconds, images after 120, starting an extension after 15. Cancelling returns at once.
 
