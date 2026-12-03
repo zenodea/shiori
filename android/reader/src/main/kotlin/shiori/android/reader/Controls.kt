@@ -117,7 +117,7 @@ internal fun BoxScope.Controls(
             RoundButton(ShioriIcons.Back, "Back to ${reader.mangaTitle}", onBack, primary = true)
             val pill = if (split) Modifier.widthIn(max = (leftEnd - left - 58.dp - gap).coerceAtLeast(96.dp)) else Modifier
             Box(Modifier.weight(1f), contentAlignment = if (split) Alignment.CenterStart else Alignment.Center) {
-                reader.chapter?.let { ChapterPill(it, onOpenChapters, pill) }
+                ChapterPill(reader.chapter, reader.spokenChapter.ifEmpty { "Chapters" }, onOpenChapters, pill)
             }
             RoundButton(ShioriIcons.Sliders, "Reading settings", onOpenSettings)
         }
@@ -161,23 +161,23 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, p
 }
 
 @Composable
-private fun ChapterPill(chapter: ReaderChapter, onClick: () -> Unit, modifier: Modifier) {
+private fun ChapterPill(chapter: ReaderChapter?, spoken: String, onClick: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
     Row(
         modifier
             .floating(RoundedCornerShape(24.dp))
             .clickable(role = Role.Button, onClickLabel = "Show chapters", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "Chapter ${chapter.heading()}" }
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
             .heightIn(min = 48.dp)
             .padding(start = 16.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (chapter.number.isNotBlank()) {
+        if (!chapter?.number.isNullOrBlank()) {
             Text(chapter.number, Modifier.clearAndSetSemantics {}, colors.textFaint, style = ShioriType.control.tabular(), maxLines = 1)
         }
         Text(
-            chapter.title.ifBlank { "Chapter" }, Modifier.weight(1f, fill = false).clearAndSetSemantics {}, colors.text,
+            if (chapter == null) "Chapters" else chapter.title.ifBlank { "Chapter" }, Modifier.weight(1f, fill = false).clearAndSetSemantics {}, colors.text,
             style = ShioriType.control, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Icon(ShioriIcons.Down, null, Modifier.size(14.dp), tint = colors.accentText)

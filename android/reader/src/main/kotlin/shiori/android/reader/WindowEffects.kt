@@ -1,7 +1,5 @@
 package shiori.android.reader
 
-import android.content.ComponentCallbacks2
-import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,19 +48,3 @@ internal fun TurnWithVolumeKeys(enabled: Boolean, onTurn: (forward: Boolean) -> 
     }
 }
 
-@Composable
-internal fun OnLowMemory(action: () -> Unit) {
-    val context = LocalContext.current.applicationContext
-    val current by rememberUpdatedState(action)
-    DisposableEffect(context) {
-        val callbacks = object : ComponentCallbacks2 {
-            override fun onTrimMemory(level: Int) = current()
-
-            @Deprecated("Deprecated in Java")
-            override fun onLowMemory() = current()
-            override fun onConfigurationChanged(newConfig: Configuration) = Unit
-        }
-        context.registerComponentCallbacks(callbacks)
-        onDispose { context.unregisterComponentCallbacks(callbacks) }
-    }
-}

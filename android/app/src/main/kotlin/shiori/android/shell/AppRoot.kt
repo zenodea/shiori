@@ -56,14 +56,14 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(),
     val running = items.count { it.status == DownloadStatus.RUNNING }
 
     val entries = entryProvider<NavKey> {
-        entry<Route.Shelf> { SectionScaffold(navigator, Route.Shelf, running) { ShelfScreen(container, navigator) } }
-        entry<Route.Browse> { SectionScaffold(navigator, Route.Browse, running) { BrowseScreen(container, navigator) } }
-        entry<Route.Activity> { SectionScaffold(navigator, Route.Activity, running) { ActivityScreen(container, navigator) } }
-        entry<Route.Manga> { MangaScreen(container, navigator, it.manga) }
-        entry<Route.Reader> { ReaderRoute(container, navigator, it.manga, it.chapterId) }
-        entry<Route.Settings> { SettingsScreen(container, navigator) }
-        entry<Route.Repositories> { RepositoriesScreen(container, navigator) }
-        entry<Route.Licences> { LicencesScreen(container, navigator) }
+        entry<Route.Shelf> { screen -> navigator.from(screen).let { SectionScaffold(it, screen, running) { ShelfScreen(container, it) } } }
+        entry<Route.Browse> { screen -> navigator.from(screen).let { SectionScaffold(it, screen, running) { BrowseScreen(container, it) } } }
+        entry<Route.Activity> { screen -> navigator.from(screen).let { SectionScaffold(it, screen, running) { ActivityScreen(container, it) } } }
+        entry<Route.Manga> { MangaScreen(container, navigator.from(it), it.manga) }
+        entry<Route.Reader> { ReaderRoute(container, navigator.from(it), it.manga, it.chapterId) }
+        entry<Route.Settings> { SettingsScreen(container, navigator.from(it)) }
+        entry<Route.Repositories> { RepositoriesScreen(container, navigator.from(it)) }
+        entry<Route.Licences> { LicencesScreen(container, navigator.from(it)) }
     }
     // Every stack stays decorated, so a section that is not showing keeps its state.
     val decorated: List<List<NavEntry<NavKey>>> = navigator.stacks.map { stack ->

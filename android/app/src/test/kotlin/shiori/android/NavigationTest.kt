@@ -3,11 +3,13 @@ package shiori.android
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -26,8 +28,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import shiori.android.catalog.toRef
 import shiori.android.design.layout.WindowLayout
+import shiori.android.fake.Demo
 import shiori.android.fake.FakeContainer
+import shiori.android.nav.Navigator
+import shiori.android.nav.Route
+import shiori.android.nav.rememberNavigator
 import shiori.android.shell.AppRoot
 import shiori.android.testing.Screens
 import shiori.android.testing.TestWindow
@@ -130,5 +137,60 @@ class NavigationTest {
         compose.onNodeWithText("Restart").performClick()
         compose.onNodeWithText("Restarting…").performClick()
         assertEquals(1, restarts)
+    }
+
+    /** What a tap on it does, without waiting for the screen to change in between. */
+    private fun tap(matcher: SemanticsMatcher): () -> Unit {
+        val action = compose.onNode(matcher).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        return { action() }
+    }
+
+    private lateinit var navigator: Navigator
+
+    private fun startNavigating(layout: WindowLayout = Screens.cover) {
+        compose.setContent {
+            navigator = rememberNavigator()
+            TestWindow(layout) { AppRoot(container, navigator) }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun quickly(vararg taps: () -> Unit) {
+        compose.runOnUiThread { taps.forEach { it() } }
+        compose.waitForIdle()
+    }
+
+    private fun inShelf(title: String) = hasText(title) and hasAnyAncestor(hasTestTag("shelf"))
+
+    @Test @Config(qualifiers = Screens.COVER) fun `two quick taps open one screen`() {
+        startNavigating()
+        quickly(tap(inShelf("Moonlit Market")), tap(inShelf("Harbor of Paper Lanterns")), tap(hasContentDescription("Settings")), tap(hasText("Browse")))
+        assertEquals(Route.Manga(Demo.market.toRef()), navigator.current)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Ren Sato", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        quickly(tap(hasText("Read")), tap(hasContentDescription("Back")))
+        assertEquals(Route.Reader(Demo.market.toRef(), "${Demo.market.id}:1"), navigator.current)
+        back()
+        back()
+        assertEquals(Route.Shelf, navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a double tap on back goes back once`() {
+        startNavigating()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Open source licences").performScrollTo().performClick()
+        val back = tap(hasContentDescription("Back"))
+        quickly(back, back)
+        assertEquals(Route.Settings, navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `sections still follow quick taps`() {
+        startNavigating()
+        quickly(tap(hasText("Browse")), tap(hasText("Activity")))
+        assertEquals(Route.Activity, navigator.current)
+    }
+
+    @Test fun `the layout is not mirrored without translations`() {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>().applicationInfo
+        assertEquals(0, app.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL)
     }
 }

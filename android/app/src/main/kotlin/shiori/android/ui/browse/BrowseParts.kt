@@ -59,6 +59,7 @@ import shiori.android.ui.manga.thisDevice
 import shiori.android.ui.repositories.SourceIcon
 import shiori.android.ui.repositories.languageCode
 import shiori.android.ui.repositories.languageName
+import shiori.android.ui.repositories.opensHere
 import shiori.app.library.SavedManga
 import shiori.core.Manga
 
@@ -140,7 +141,7 @@ internal fun LanguageChoice(
                         open = false
                         onSelect(source.lang)
                     },
-                    modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    modifier = Modifier.opensHere(on).heightIn(min = 48.dp).semantics {
                         role = Role.RadioButton
                         this.selected = on
                     },

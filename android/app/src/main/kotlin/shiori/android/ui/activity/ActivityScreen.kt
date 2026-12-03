@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import shiori.android.catalog.coverSource
 import shiori.android.catalog.isSame
+import shiori.android.catalog.readingOrder
 import shiori.android.catalog.toRef
 import shiori.android.design.layout.LocalWindowLayout
 import shiori.android.design.layout.TwoPane
@@ -61,7 +62,9 @@ import shiori.android.nav.Navigator
 import shiori.android.nav.Route
 import shiori.android.shell.HeaderIcon
 import shiori.android.shell.HeaderSettingsButton
+import shiori.android.ui.browse.OPEN_BROWSER_CHECK
 import shiori.android.ui.browse.besideRail
+import shiori.android.ui.browse.rememberBrowserCheck
 import shiori.android.ui.manga.thisDevice
 import shiori.app.library.DownloadStatus
 import shiori.app.library.LibraryState
@@ -74,7 +77,7 @@ fun ActivityScreen(container: AppContainer, navigator: Navigator) {
     val library by downloads.library.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     val secondScroll = rememberScrollState()
-    val read = { item: DownloadItem -> navigator.open(Route.Reader(item.manga.toRef())) }
+    val read = { item: DownloadItem -> navigator.open(Route.Reader(item.manga.toRef(), item.firstChapter(library))) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Activity", Modifier.besideRail(), leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
         when {
@@ -140,7 +143,13 @@ private fun EndedSections(
             Detail(item.error ?: "Something went wrong. Try again.")
             if (item.chaptersDone > 0) Detail("${item.chaptersDone} of ${chapters(item.chapterTotal)} on ${thisDevice()}")
             // Its text lines up with the lines above.
-            TextAction("Try again", { downloads.retry(item.id) }, Modifier.offset(x = (-12).dp))
+            val check = item.browserCheck
+            val openCheck = rememberBrowserCheck { passed -> if (passed) downloads.retry(item.id) }
+            TextAction(
+                if (check == null) "Try again" else OPEN_BROWSER_CHECK,
+                { if (check == null) downloads.retry(item.id) else openCheck(check) },
+                Modifier.offset(x = (-12).dp),
+            )
         }
     }
     val finished = items.filter { it.status == DownloadStatus.COMPLETE || it.status == DownloadStatus.CANCELLED }
@@ -223,6 +232,13 @@ private fun Detail(text: String, modifier: Modifier = Modifier) =
 @Composable
 private fun CancelButton(item: DownloadItem, downloads: DownloadsFacade) =
     ShioriIconButton(ShioriIcons.Close, "Cancel ${item.manga.title}", { downloads.cancel(item.id) }, tint = Shiori.colors.textMuted, iconSize = 20.dp)
+
+/** The first chapter it saved that is still there, in reading order; otherwise the first one on the device. */
+internal fun DownloadItem.firstChapter(library: LibraryState): String? {
+    val saved = library.manga.firstOrNull { it.manga.isSame(manga) }?.chapters.orEmpty().map { it.chapter }
+    val order = readingOrder(emptyList(), saved)
+    return (order.firstOrNull { it.id in savedChapterIds } ?: order.firstOrNull())?.id
+}
 
 internal fun DownloadItem.position(): String = "Chapter ${(chaptersDone + 1).coerceAtMost(chapterTotal)} of $chapterTotal"
 

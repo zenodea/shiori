@@ -145,6 +145,14 @@ class ShelfScreenTest {
         assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:1"), navigator.current)
     }
 
+    @Test @Config(qualifiers = Screens.INNER) fun `Read opens what is on the device, not what the source lists before it`() {
+        val downloads = FakeDownloads().apply { save(Demo.harbor, Demo.chapters(Demo.harbor).filter { it.number in 5.0..9.0 }) }
+        start(Screens.inner, FakeContainer(downloads = downloads))
+        compose.onNodeWithText("5 of 42 on this phone").assertIsDisplayed()
+        compose.onNodeWithText("Read").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:5"), navigator.current)
+    }
+
     @Test @Config(qualifiers = Screens.INNER) fun `the rest is one tap away`() {
         start(Screens.inner)
         compose.onNodeWithText("Get the other 12").performClick()

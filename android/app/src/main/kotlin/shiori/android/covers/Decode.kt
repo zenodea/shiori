@@ -28,7 +28,8 @@ internal fun decodeSmall(bytes: ByteArray, minWidth: Int): Bitmap? = try {
  */
 internal fun isSane(bytes: ByteArray): Boolean = saneSize(bytes) != null
 
-private fun saneSize(bytes: ByteArray): Pair<Int, Int>? {
+/** Its width and height. */
+internal fun saneSize(bytes: ByteArray): Pair<Int, Int>? {
     if (bytes.size > MAX_IMAGE_BYTES) return null
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

@@ -53,9 +53,11 @@ class BrowseViewModel(private val sources: SourcesFacade) : ViewModel() {
     val counts = mutableStateMapOf<String, Int?>()
     private val countPermits = Semaphore(2)
 
-    /** After a source asked for a break, until the next list loads. */
+    /** After a failure that is not the manga's: for a while that grows, or until the next list loads. */
     var countsPaused by mutableStateOf(false)
         private set
+    private var countsResume: Job? = null
+    private var countsBreak = FIRST_BREAK_MS
 
     fun show(request: BrowseRequest) {
         if (request != requested) load(request)
@@ -76,7 +78,9 @@ class BrowseViewModel(private val sources: SourcesFacade) : ViewModel() {
             if (request.query.isNotEmpty()) delay(SEARCH_DEBOUNCE_MS)
             mutableState.value = try {
                 val page = fetch(request, 1)
-                countsPaused = false
+                resumeCounts()
+                // What a source refused earlier it may answer now.
+                counts.entries.removeAll { it.value == null }
                 BrowseState(request, page.results.distinctBy { it.id }, nextPage = if (page.hasNextPage) 2 else null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -122,18 +126,44 @@ class BrowseViewModel(private val sources: SourcesFacade) : ViewModel() {
             if (manga.id in counts || countsPaused) return
             try {
                 counts[manga.id] = sources.chapters(manga.id).size
+                countsBreak = FIRST_BREAK_MS
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                when ((failure as? EngineException)?.error) {
-                    EngineError.RateLimited, EngineError.NetworkUnavailable, is EngineError.CloudflareChallenge -> countsPaused = true
+                val engine = failure as? EngineException
+                when (engine?.error) {
+                    EngineError.RateLimited -> pauseCounts(maxOf(countsBreak, engine.retryAfter?.toMillis() ?: RATE_LIMIT_MS))
+                    EngineError.NetworkUnavailable -> pauseCounts(countsBreak)
+                    // Only the user can end this one; then the list loads again.
+                    is EngineError.CloudflareChallenge -> pauseCounts(null)
                     else -> counts[manga.id] = null
                 }
             }
         }
     }
 
+    private fun pauseCounts(millis: Long?) {
+        countsPaused = true
+        countsResume?.cancel()
+        countsResume = millis?.let {
+            viewModelScope.launch {
+                delay(it)
+                countsPaused = false
+            }
+        }
+        countsBreak = minOf(countsBreak * 2, LAST_BREAK_MS)
+    }
+
+    private fun resumeCounts() {
+        countsResume?.cancel()
+        countsPaused = false
+        countsBreak = FIRST_BREAK_MS
+    }
+
     private companion object {
+        const val FIRST_BREAK_MS = 5_000L
+        const val LAST_BREAK_MS = 120_000L
+        const val RATE_LIMIT_MS = 30_000L
         const val SEARCH_DEBOUNCE_MS = 250L
     }
 }

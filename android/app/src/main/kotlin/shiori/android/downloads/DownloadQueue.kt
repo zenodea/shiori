@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import shiori.android.catalog.browserCheck
 import shiori.android.catalog.forUser
 import shiori.android.catalog.isSame
 import shiori.app.library.DownloadLibrary
@@ -57,6 +58,10 @@ internal data class QueueEntry(
     val pagesDone: Int = 0,
     val pageCount: Int = 0,
     val waitingForSpace: Boolean = false,
+    /** The chapters that count in [done]. */
+    val saved: Set<String> = emptySet(),
+    /** Set when the site's browser check ended it. */
+    val browserCheck: EngineError.CloudflareChallenge? = null,
 ) {
     val isActive: Boolean get() = status == DownloadStatus.QUEUED || status == DownloadStatus.RUNNING
 }
@@ -149,7 +154,7 @@ internal class DownloadQueue(
             change(id) {
                 it.copy(
                     pending = chapters, failed = emptyList(), total = it.done + chapters.size,
-                    status = DownloadStatus.QUEUED, error = null,
+                    status = DownloadStatus.QUEUED, error = null, browserCheck = null,
                 )
             }
             startLanes()
@@ -243,9 +248,9 @@ internal class DownloadQueue(
             change(task.entryId) { entry ->
                 val rest = entry.pending.filterNot { it.id == chapter.id }
                 val next = when {
-                    outcome == null -> entry.copy(pending = rest, done = entry.done + 1)
+                    outcome == null -> entry.copy(pending = rest, done = entry.done + 1, saved = entry.saved + chapter.id)
                     // What stopped this chapter would stop the next ones too.
-                    outcome is StopItemException -> return@change entry.ended(DownloadStatus.FAILED, outcome.sentence)
+                    outcome is StopItemException -> return@change entry.ended(DownloadStatus.FAILED, outcome.sentence).copy(browserCheck = outcome.browserCheck)
                     else -> entry.copy(pending = rest, failed = entry.failed + chapter, error = outcome.sentence())
                 }.withoutCurrent()
                 if (rest.isEmpty()) next.finished() else next
@@ -357,7 +362,7 @@ internal class DownloadQueue(
                     pausedUntil.merge(manga.sourceId, now() + wait, ::maxOf)
                 }
                 error is ExtensionNotTrustedException || engine?.error is EngineError.CloudflareChallenge ||
-                    engine?.error is EngineError.IncompatibleExtension -> throw StopItemException(error.forUser())
+                    engine?.error is EngineError.IncompatibleExtension -> throw StopItemException(error.forUser(), error.browserCheck())
                 else -> {
                     // The whole source is out of reach, or only this page is no good?
                     val unreachable = error is IOException || engine?.error is EngineError.NetworkUnavailable || engine?.error is EngineError.ServerNotReady
@@ -420,7 +425,7 @@ internal class DownloadQueue(
     }
 
     private open class ChapterException(val sentence: String) : Exception(sentence)
-    private class StopItemException(sentence: String) : ChapterException(sentence)
+    private class StopItemException(sentence: String, val browserCheck: EngineError.CloudflareChallenge? = null) : ChapterException(sentence)
     private class NoSpaceException : Exception()
     private class DiskException(cause: Throwable) : Exception(cause)
 

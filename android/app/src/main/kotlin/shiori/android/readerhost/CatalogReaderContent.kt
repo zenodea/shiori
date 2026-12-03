@@ -3,7 +3,10 @@ package shiori.android.readerhost
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -11,20 +14,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import shiori.android.catalog.MangaCatalog
+import shiori.android.catalog.browserCheck
 import shiori.android.catalog.chaptersOf
 import shiori.android.catalog.forUser
 import shiori.android.catalog.neighbour
 import shiori.android.catalog.numberText
 import shiori.android.downloads.DownloadsFacade
+import shiori.android.reader.ReaderAction
 import shiori.android.reader.ReaderChapter
 import shiori.android.reader.ReaderContent
 import shiori.android.reader.ReaderPage
+import shiori.android.ui.browse.OPEN_BROWSER_CHECK
 import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.core.Page
+import shiori.engine.EngineError
 
 internal class CatalogReaderContent(
     private val manga: Manga,
@@ -35,41 +43,77 @@ internal class CatalogReaderContent(
 ) : ViewModel(), ReaderContent {
     private val listed = MutableStateFlow<List<Chapter>?>(null)
     private val _opened = MutableStateFlow(start)
+    private val failure = MutableStateFlow<Throwable?>(null)
     private val error = MutableStateFlow<String?>(null)
+    private val action = MutableStateFlow<ReaderAction?>(null)
+    private val checks = Channel<EngineError.CloudflareChallenge>(Channel.CONFLATED)
+    private var checkAnswer: CompletableDeferred<Boolean>? = null
+
+    /** Browser checks to open now; say how each ended with [checked]. */
+    val browserChecks: Flow<EngineError.CloudflareChallenge> = checks.receiveAsFlow()
 
     /** The chapter whose pages were asked for last. */
     val opened: StateFlow<String?> = _opened.asStateFlow()
 
-    /** First chapter first. Saved chapters do not wait for the source; a [start] that is not saved does. */
+    /** First chapter first. Saved chapters do not wait for the source; a [start] that is not saved does, until that fails. */
     private val ordered: StateFlow<List<Chapter>?> =
-        combine(listed, downloads.library) { listed, library ->
-            library.chaptersOf(manga, listed)?.takeIf { chapters -> listed != null || start == null || chapters.any { it.id == start } }
+        combine(listed, downloads.library, failure) { listed, library, failure ->
+            library.chaptersOf(manga, listed)
+                ?.takeIf { chapters -> listed != null || start == null || failure != null || chapters.any { it.id == start } }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     override val mangaTitle: String = manga.title
     override val chaptersError: StateFlow<String?> = error.asStateFlow()
+    override val chaptersAction: StateFlow<ReaderAction?> = action.asStateFlow()
     override val chapters: StateFlow<List<ReaderChapter>?> =
         combine(ordered, downloads.library, downloads.items) { chapters, library, items ->
             val states = ChapterStates(manga, library, items)
-            chapters?.map { ReaderChapter(it.id, it.numberText(), it.name, states[it]) }
+            chapters?.map { ReaderChapter(it.id, it.numberText(), it.name, states[it], it.scanlator) }
         }.conflate().flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
-        retryChapters()
+        val known = catalog.knownChapters(manga)
+        listed.value = known?.listed
+        if (known?.isFresh != true) retryChapters()
     }
 
     override fun retryChapters() {
         viewModelScope.launch {
-            error.value = null
+            failed(null)
             try {
                 val answer = catalog.chapterList(manga)
-                if (answer.failure == null) listed.value = answer.listed else error.value = answer.failure.forUser()
+                if (answer.failure == null) listed.value = answer.listed else failed(answer.failure)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error.value = failure.forUser()
+                failed(failure)
             }
         }
+    }
+
+    /** The list known before is as good as no failure. */
+    private fun failed(cause: Throwable?) {
+        val shown = cause.takeIf { listed.value == null }
+        // Before [failure]: the saved chapters it lets through come with their reason.
+        error.value = shown?.forUser()
+        action.value = shown?.let(::actionFor)
+        failure.value = shown
+    }
+
+    override fun actionFor(error: Throwable): ReaderAction? =
+        error.browserCheck()?.let { check -> ReaderAction(OPEN_BROWSER_CHECK) { open(check) } }
+
+    private suspend fun open(check: EngineError.CloudflareChallenge): Boolean {
+        checkAnswer?.let { return it.await() }
+        val answer = CompletableDeferred<Boolean>()
+        checkAnswer = answer
+        checks.send(check)
+        return answer.await()
+    }
+
+    fun checked(passed: Boolean) {
+        checkAnswer?.complete(passed)
+        checkAnswer = null
     }
 
     override fun neighbour(chapterId: String, forward: Boolean): String? = ordered.value?.neighbour(chapterId, forward)?.id

@@ -10,12 +10,18 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -24,8 +30,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,7 +41,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import shiori.android.design.parts.Badge
 import shiori.android.design.parts.Cover
+import shiori.android.design.parts.CoverLoader
 import shiori.android.design.parts.CoverSource
+import shiori.android.design.parts.LocalCoverLoader
 import shiori.android.design.parts.ListRow
 import shiori.android.design.parts.LetterTile
 import shiori.android.design.parts.PrimaryButton
@@ -103,6 +113,42 @@ class PartsTest {
         for (text in listOf("Popular", "Clear finished", "Read", "Download on Wi-Fi only")) {
             compose.onNodeWithText(text).assertHeightIsAtLeast(48.dp)
         }
+    }
+
+    @Test fun `a cover already in memory is shown at once and asked for in its size`() {
+        val asked = ArrayList<Int>()
+        val loader = object : CoverLoader {
+            override fun cached(source: CoverSource) = ImageBitmap(10, 14)
+            override suspend fun load(source: CoverSource, widthPx: Int) = ImageBitmap(200, 280).also { asked += widthPx }
+        }
+        compose.setContent {
+            TestWindow(Screens.phone) {
+                CompositionLocalProvider(LocalCoverLoader provides loader) { Cover(CoverSource("Quiet Engine", remote = 1), Modifier.width(200.dp)) }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(200), asked)
+        compose.onNodeWithText("Q").assertDoesNotExist()
+    }
+
+    @Test fun `the search key leaves the focus where it is when a real keyboard is used`() {
+        var searches = 0
+        lateinit var modes: InputModeManager
+        compose.setContent {
+            modes = LocalInputModeManager.current
+            TestWindow(Screens.phone) {
+                Column {
+                    ShioriIconButton(ShioriIcons.Sliders, "Settings", {})
+                    SearchField(rememberTextFieldState("moon"), "Search manga") { searches++ }
+                }
+            }
+        }
+        val field = compose.onNodeWithContentDescription("Search manga")
+        field.performClick()
+        compose.runOnIdle { modes.requestInputMode(InputMode.Keyboard) }
+        field.performImeAction()
+        field.assertIsFocused()
+        assertEquals(1, searches)
     }
 
     @Test fun dark() = shot("parts-dark", dark = true)

@@ -61,7 +61,7 @@ import shiori.core.Chapter
 internal fun ShelfDetail(
     saved: SavedManga,
     meta: String,
-    /** The chapters the source lists; null when not known. */
+    /** The chapters the source lists; null when not known. Only for the counts: Read opens what is on the device. */
     listed: List<Chapter>?,
     onRead: (chapterId: String?) -> Unit,
     onOpen: () -> Unit,
@@ -98,7 +98,7 @@ internal fun ShelfDetail(
                 }
             }
             item("buttons") {
-                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(order.firstOrNull()?.id) }, modifier, ShioriIcons.Book) }
+                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(rows.lastOrNull()?.id) }, modifier, ShioriIcons.Book) }
                 val open = @Composable { modifier: Modifier -> SecondaryButton(more, onOpen, modifier) }
                 val modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
                 if (largeText()) {

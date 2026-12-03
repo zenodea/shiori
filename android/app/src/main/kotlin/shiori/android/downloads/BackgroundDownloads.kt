@@ -177,5 +177,7 @@ internal fun QueueEntry.toItem(gate: Gate): DownloadItem {
         queuedChapterIds = if (!isActive) emptySet() else pending.mapTo(LinkedHashSet()) { it.id }.apply { if (runs) remove(currentChapterId) },
         waitingFor = waitingFor,
         error = error.takeIf { status == DownloadStatus.FAILED },
+        savedChapterIds = saved,
+        browserCheck = browserCheck.takeIf { status == DownloadStatus.FAILED },
     )
 }
