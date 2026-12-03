@@ -48,14 +48,16 @@ class BackgroundDownloadsTest {
     private val network = MutableStateFlow(NetworkState.UNMETERED)
     private val settings = FakeSettings()
     private val jobs get() = app.getSystemService(JobScheduler::class.java)
-    private var stalled = true
+    @Volatile private var stalled = true
+    /** So many pages of a chapter come also while [stalled]. */
+    @Volatile private var arrives = 0
 
     @After fun stop() = scope.cancel()
 
     private inner class Sources(private val base: SourcesFacade = FakeSources()) : SourcesFacade by base {
         override suspend fun pages(chapterId: String) = List(2) { Page(it, "x") }
         override suspend fun fetchPageImage(page: Page): ByteArray {
-            while (stalled) kotlinx.coroutines.delay(10)
+            while (stalled && page.index >= arrives) kotlinx.coroutines.delay(10)
             return picture(Bitmap.CompressFormat.JPEG)
         }
 
@@ -169,6 +171,11 @@ class BackgroundDownloadsTest {
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         assertNull(shadowOf(activity).lastRequestedPermission)
         downloads.enqueue(Demo.letters, chapters)
+        eventually { assertEquals(DownloadStatus.RUNNING, downloads.items.value.single().status) }
+        repeat(10) { Thread.sleep(20); shadowOf(android.os.Looper.getMainLooper()).idle() }
+        assertNull(shadowOf(activity).lastRequestedPermission)
+        // One of its two pages.
+        arrives = 1
         eventually { assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList()) }
         assertTrue(app.getSharedPreferences("downloads", Context.MODE_PRIVATE).getBoolean("asked_for_notifications", false))
     }

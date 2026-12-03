@@ -81,11 +81,15 @@ internal class BackgroundDownloads(
         }
         scope.launch { notifications.showProgress(queue.entries, gate, hosts) }
         scope.launch { notifications.showResults(queue.entries, screen.visible) }
+        // Not on the tap: first its row shows what happened.
+        scope.launch {
+            items.map { list -> list.any { it.status == DownloadStatus.RUNNING && it.progress > 0 } }.distinctUntilChanged()
+                .collect { if (it) screen.askForNotifications() }
+        }
     }
 
     override fun enqueue(manga: Manga, chapters: List<Chapter>) {
         queue.enqueue(manga, chapters)
-        screen.askForNotifications()
     }
 
     override fun cancel(itemId: String) = queue.cancel(itemId)
