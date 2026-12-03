@@ -237,6 +237,7 @@ class MangaScreenTest {
     @Test @Config(qualifiers = Screens.COVER) fun `a failed refresh keeps the list`() {
         val sources = FakeSources()
         start(Screens.cover, container(sources))
+        text("30 of 42 on this phone")
         sources.failure = EngineException(EngineError.RateLimited)
         compose.onNodeWithTag("chapters").performTouchInput { swipeDown(startY = top + 20f, endY = bottom) }
         text("Not refreshed. The source wants a break. Try again in a moment.").assertIsDisplayed()
