@@ -7,13 +7,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import shiori.core.Chapter
 import shiori.core.Manga
@@ -21,10 +21,13 @@ import shiori.core.Page
 import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
@@ -291,15 +294,15 @@ class DownloadLibrary(
                     }
                     val key = manga.key()
                     val current = index.byKey[key]?.takeIf { it.folder == mangaFolder }
-                    val previous = current?.chapters?.firstOrNull { it.chapter.id == chapter.id }
-                    val usedNames = current?.chapters.orEmpty()
-                        .filter { it.chapter.id != chapter.id }
-                        .mapTo(HashSet()) { it.folderName.lowercase() }
-                    val folderName = previous?.folderName?.takeIf { it.isNotEmpty() }
-                        ?: uniqueName(chapterFolderName(chapter)) { it.lowercase() in usedNames }
+                    val others = current?.chapters.orEmpty().filter { it.chapter.id != chapter.id }
+                    val usedNames = others.mapTo(HashSet()) { it.folderName.lowercase() }
+                    // The copy being replaced, if there is one. Whatever else has the name is not ours to delete.
+                    val previous = listedFolder(mangaFolder, chapter.id)?.takeIf { it.lowercase() !in usedNames }
+                    val folderName = previous ?: uniqueName(chapterFolderName(chapter)) {
+                        it.lowercase() in usedNames || !Files.notExists(mangaFolder.resolve(it), LinkOption.NOFOLLOW_LINKS)
+                    }
                     val target = mangaFolder.resolve(folderName)
-                    // Anything already at the target is an unlisted leftover or the copy being replaced.
-                    if (Files.exists(target)) deleteRecursively(target)
+                    if (previous != null) deleteRecursively(target)
                     try {
                         Files.move(tempDir, target, StandardCopyOption.ATOMIC_MOVE)
                     } catch (_: AtomicMoveNotSupportedException) {
@@ -307,7 +310,7 @@ class DownloadLibrary(
                     }
                     if (ownsRoot) forceToDisk(mangaFolder)
                     val saved = SavedChapter(chapter, written.size, written.values.sum(), folderName)
-                    val chapters = current?.chapters.orEmpty().filter { it.chapter.id != chapter.id } + saved
+                    val chapters = others + saved
                     val cover = mangaFolder.resolve(COVER_FILE).takeIf { it.isRegularFile() }
                     val updated = withChapters(
                         SavedManga(manga, cover, emptyList(), 0, mangaFolder),
@@ -371,17 +374,27 @@ class DownloadLibrary(
         }
     }
 
-    /** Page files of a chapter when the folder still holds exactly the pages that were saved. No lock needed. */
+    /**
+     * Page files of a chapter when the folder still holds exactly the pages that were saved, else null. No lock needed.
+     * Throws [IOException] when that cannot be said, such as when the process has too many files open.
+     */
     private fun listValid(saved: SavedManga, chapter: SavedChapter): List<Path>? {
         val dir = chapterFolder(saved.folder, chapter.folderName) ?: return null
-        return runCatching { listPageFiles(dir) }.getOrNull()?.takeIf { it.isNotEmpty() && it.size == chapter.pageCount }
+        return listPageFiles(dir)?.takeIf { it.isNotEmpty() && it.size == chapter.pageCount }
     }
 
     /**
      * Page files of a saved chapter, or null after dropping the chapter from the index and [state]
-     * because its folder or some of its pages are gone. Takes the lock only on the failure path.
+     * because its folder or some of its pages are gone. Also null, and nothing is dropped, when the disk
+     * does not say. Takes the lock only on the failure path.
      */
-    private fun validPageFiles(saved: SavedManga, chapter: SavedChapter): List<Path>? {
+    private fun validPageFiles(saved: SavedManga, chapter: SavedChapter): List<Path>? = try {
+        existingPageFiles(saved, chapter)
+    } catch (_: IOException) {
+        null
+    }
+
+    private fun existingPageFiles(saved: SavedManga, chapter: SavedChapter): List<Path>? {
         listValid(saved, chapter)?.let { return it }
         synchronized(lock) {
             // Look again under the lock: a commit or a removal may have run meanwhile.
@@ -406,12 +419,15 @@ class DownloadLibrary(
         val (removed, kept) = saved.chapters.partition { it.chapter.id in ids }
         if (removed.isEmpty()) return
         removed.forEach { chapter -> chapterFolder(saved.folder, chapter.folderName)?.let(::deleteRecursively) }
+        val removedIds = removed.mapTo(HashSet()) { it.chapter.id }
         if (kept.isEmpty()) {
-            deleteMangaFiles(saved)
+            // Entries that could not be read keep their manga.json.
+            val rest = runCatching { otherEntries(saved, removedIds) }.getOrNull()
+            if (rest?.isEmpty() == true) deleteMangaFiles(saved) else runCatching { writeMetadata(saved.copy(chapters = kept), removedIds) }
             publish(index.all.filterNot { it.manga.key() == key })
         } else {
             val updated = withChapters(saved, kept)
-            runCatching { writeMetadata(updated) }
+            runCatching { writeMetadata(updated, removedIds) }
             publish(index.all.map { if (it.manga.key() == key) updated else it })
         }
     }
@@ -420,7 +436,8 @@ class DownloadLibrary(
         // Writers of this manga may no longer commit.
         openWriters.values.removeIf { it == key }
         val saved = index.byKey[key] ?: return
-        saved.chapters.forEach { chapter -> chapterFolder(saved.folder, chapter.folderName)?.let(::deleteRecursively) }
+        val listed = runCatching { readDocument(saved.folder)?.entries() }.getOrNull().orEmpty().mapNotNull { (it as? JsonObject)?.string("folder") }
+        (saved.chapters.map { it.folderName } + listed).distinct().forEach { name -> chapterFolder(saved.folder, name)?.let(::deleteRecursively) }
         deleteMangaFiles(saved)
         publish(index.all.filterNot { it.manga.key() == key })
     }
@@ -452,35 +469,71 @@ class DownloadLibrary(
         openWriters.entries.firstOrNull { it.value == key }?.let { return it.key.parent }
         val name = uniqueName(sanitiseFileName(manga.title)) { candidate ->
             val folder = root.resolve(candidate)
-            val metadata = folder.resolve(METADATA_FILE)
-            // A folder is taken when its manga.json, or a download in progress, belongs to a different manga.
-            openWriters.any { (temp, owner) -> owner != key && temp.parent == folder } ||
-                (metadata.isRegularFile() && runCatching {
-                    val obj = json.parseToJsonElement(metadata.readText()).jsonObject
-                    MangaKey(obj.string("id") ?: "", obj.string("sourceId") ?: "", obj.string("url") ?: "")
-                }.getOrNull() != key)
+            // A folder is taken when its manga.json, or a download in progress, belongs to a different manga, or
+            // when that cannot be said.
+            (ownsRoot && Files.isSymbolicLink(folder)) ||
+                openWriters.any { (temp, owner) -> owner != key && temp.parent == folder } ||
+                runCatching { readDocument(folder)?.let { it.key() != key } ?: false }.getOrDefault(true)
         }
-        return root.resolve(name)
+        val folder = root.resolve(name)
+        // Not read at the last scan, such as when the process had too many files open: its chapters are still there.
+        runCatching { scanMangaFolder(folder) }.getOrNull()?.takeIf { it.manga.key() == key }?.let { publish(index.all + it) }
+        return folder
+    }
+
+    /**
+     * manga.json of [folder], or null when there is none. Throws when there is one that cannot be read or that a newer
+     * Shiori wrote: then nothing in the folder is understood, and nothing may be changed or deleted.
+     */
+    private fun readDocument(folder: Path): JsonObject? {
+        val file = folder.resolve(METADATA_FILE)
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return null
+        val document = try {
+            json.parseToJsonElement(file.readText()).jsonObject
+        } catch (error: IllegalArgumentException) {
+            throw IOException("$file cannot be read", error)
+        }
+        if ((document.string("version") ?: "1") != "1") throw IOException("$file was written by a newer Shiori")
+        return document
+    }
+
+    private fun JsonObject.key() = MangaKey(string("id") ?: "", string("sourceId") ?: "", string("url") ?: "")
+
+    private fun JsonObject.entries(): List<JsonElement> = (this["chapters"] as? JsonArray).orEmpty()
+
+    private fun listedFolder(mangaFolder: Path, chapterId: String): String? =
+        readDocument(mangaFolder)?.entries().orEmpty().firstOrNull { (it as? JsonObject)?.string("id") == chapterId }
+            ?.let { (it as JsonObject).string("folder") }?.takeIf { chapterFolder(mangaFolder, it) != null }
+
+    /** Whether the chapter of this entry is certainly not there any more. */
+    private fun isGone(mangaFolder: Path, entry: JsonElement): Boolean = try {
+        val fields = entry as? JsonObject
+        val dir = fields?.string("folder")?.let { chapterFolder(mangaFolder, it) }
+        val stored = fields?.string("pages")?.toIntOrNull()
+        if (dir == null || fields.string("id") == null) {
+            false
+        } else {
+            listPageFiles(dir).let { it == null || it.isEmpty() || (stored != null && it.size != stored) }
+        }
+    } catch (_: IOException) {
+        false
     }
 
     private fun scanMangaFolder(folder: Path): SavedManga? {
         if (!folder.isDirectory() || folder.name.startsWith(".")) return null
+        val isLink = Files.isSymbolicLink(folder)
+        if (isLink && ownsRoot) return null
         // Remove temp folders left behind by a crash; skip ones a download is writing right now.
-        runCatching {
-            Files.newDirectoryStream(folder, "$TEMP_PREFIX*").use { stream ->
-                stream.filter { it !in activeTempDirs }.forEach(::deleteRecursively)
+        if (!isLink) {
+            runCatching {
+                Files.newDirectoryStream(folder, "$TEMP_PREFIX*").use { stream ->
+                    stream.filter { it !in activeTempDirs && tempName.matches(it.name) }.forEach(::deleteRecursively)
+                }
             }
         }
-        val metadata = folder.resolve(METADATA_FILE)
-        if (!metadata.isRegularFile()) {
-            if (ownsRoot) deleteUnlisted(folder, listed = emptySet())
-            return null
-        }
-        val obj = json.parseToJsonElement(metadata.readText()).jsonObject
-        if (ownsRoot) {
-            val entries = (obj["chapters"] as? kotlinx.serialization.json.JsonArray).orEmpty()
-            deleteUnlisted(folder, entries.mapNotNullTo(HashSet()) { (it as? JsonObject)?.string("folder") })
-        }
+        val obj = readDocument(folder)
+        if (ownsRoot) cleanUp(folder, obj)
+        if (obj == null) return null
         val manga = Manga(
             id = obj.string("id") ?: return null,
             sourceId = obj.string("sourceId") ?: "",
@@ -490,16 +543,20 @@ class DownloadLibrary(
             coverUrl = obj.string("coverUrl"),
             url = obj.string("url") ?: "",
         )
-        val chapters = (obj["chapters"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { element ->
+        val chapters = obj.entries().mapNotNull { element ->
             runCatching {
                 val entry = element.jsonObject
                 val folderName = entry.string("folder") ?: return@runCatching null
-                val chapterDir = chapterFolder(folder, folderName)?.takeIf { it.isDirectory() } ?: return@runCatching null
-                val pages = listPageFiles(chapterDir).size
-                if (pages == 0) return@runCatching null
-                // Pages added or deleted outside the app: the chapter is not saved any more.
                 val storedPages = entry.string("pages")?.toIntOrNull()
-                if (storedPages != null && storedPages != pages) return@runCatching null
+                val chapterDir = chapterFolder(folder, folderName) ?: return@runCatching null
+                val pages = try {
+                    listPageFiles(chapterDir)?.size ?: 0
+                } catch (error: IOException) {
+                    // The disk does not say: what is listed counts until it does.
+                    storedPages ?: throw error
+                }
+                // Pages added or deleted outside the app: the chapter is not saved any more.
+                if (pages == 0 || (storedPages != null && storedPages != pages)) return@runCatching null
                 SavedChapter(
                     chapter = Chapter(
                         id = entry.string("id") ?: return@runCatching null,
@@ -521,8 +578,10 @@ class DownloadLibrary(
         return withChapters(SavedManga(manga, cover, emptyList(), 0, folder), chapters)
     }
 
-    private fun writeMetadata(saved: SavedManga) {
+    /** Keeps what manga.json lists besides, unless it was removed or is certainly gone: it may only have been unreadable. */
+    private fun writeMetadata(saved: SavedManga, removedIds: Set<String> = emptySet()) {
         val manga = saved.manga
+        val kept = otherEntries(saved, removedIds)
         val document = buildJsonObject {
             put("version", JsonPrimitive(1))
             put("id", JsonPrimitive(manga.id))
@@ -548,6 +607,7 @@ class DownloadLibrary(
                         put("sizeBytes", JsonPrimitive(entry.sizeBytes))
                     })
                 }
+                kept.forEach { add(it) }
             })
         }
         val temp = saved.folder.resolve(".$METADATA_FILE.tmp")
@@ -557,7 +617,32 @@ class DownloadLibrary(
         if (ownsRoot) forceToDisk(saved.folder)
     }
 
-    /** Deletes chapter folders whose commit a crash interrupted, then [folder] itself when it is empty. */
+    private fun otherEntries(saved: SavedManga, removedIds: Set<String>): List<JsonElement> {
+        val written = saved.chapters.mapTo(HashSet(removedIds)) { it.chapter.id }
+        return readDocument(saved.folder)?.entries().orEmpty()
+            .filterNot { (it as? JsonObject)?.string("id") in written || isGone(saved.folder, it) }
+    }
+
+    /** Deletes what a crash left unlisted, when manga.json ([document]) is understood to the last entry. */
+    private fun cleanUp(folder: Path, document: JsonObject?) {
+        if (document == null) return cleanUpUnlisted(folder)
+        if (document.string("version") != "1" || document.string("id") == null) return
+        val entries = document["chapters"] as? JsonArray ?: return
+        val listed = entries.map { element ->
+            val entry = element as? JsonObject ?: return
+            if (entry.string("id") == null) return
+            entry.string("folder")?.takeIf { chapterFolder(folder, it) != null } ?: return
+        }
+        if (listed.isNotEmpty()) deleteUnlisted(folder, listed.toSet())
+    }
+
+    /** Without a manga.json, a crash during a first chapter's commit leaves one folder. More is something else. */
+    private fun cleanUpUnlisted(folder: Path) {
+        val folders = runCatching { Files.newDirectoryStream(folder).use { it.count { file -> file.isDirectory() && file !in activeTempDirs } } }
+        if ((folders.getOrNull() ?: return) <= 1) deleteUnlisted(folder, emptySet())
+    }
+
+    /** Deletes the folders that are not [listed], then [folder] itself when it is empty. */
     private fun deleteUnlisted(folder: Path, listed: Set<String>) {
         runCatching {
             Files.newDirectoryStream(folder).use { stream ->
@@ -594,6 +679,7 @@ class DownloadLibrary(
         const val METADATA_FILE = "manga.json"
         const val COVER_FILE = "cover.jpg"
         const val TEMP_PREFIX = ".tmp-"
+        val tempName = Regex("""\.tmp-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}""")
         val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
     }
 }
@@ -644,14 +730,24 @@ private class Index(val all: List<SavedManga> = emptyList()) {
 
 private val pageFileName = Regex("""^(\d+)\.(jpg|jpeg|png|gif|webp|avif|heic|jxl)$""", RegexOption.IGNORE_CASE)
 
-/** Page images only (`<digits>.<image extension>`), ordered by their number. */
-private fun listPageFiles(chapterDir: Path): List<Path> =
-    Files.newDirectoryStream(chapterDir).use { stream ->
-        stream.mapNotNull { file ->
-            val match = pageFileName.matchEntire(file.name)?.takeIf { file.isRegularFile() } ?: return@mapNotNull null
-            match.groupValues[1].toBigInteger() to file
-        }.sortedWith(compareBy({ it.first }, { it.second.name })).map { it.second }
+/**
+ * Page images only (`<digits>.<image extension>`), ordered by their number; null when the folder does not exist.
+ * Throws [IOException] when it cannot be listed, which says nothing about what is in it.
+ */
+private fun listPageFiles(chapterDir: Path): List<Path>? {
+    if (Files.notExists(chapterDir, LinkOption.NOFOLLOW_LINKS) || Files.isRegularFile(chapterDir)) return null
+    return try {
+        Files.newDirectoryStream(chapterDir).use { stream ->
+            stream.mapNotNull { file ->
+                val match = pageFileName.matchEntire(file.name) ?: return@mapNotNull null
+                if (!Files.readAttributes(file, BasicFileAttributes::class.java).isRegularFile) return@mapNotNull null
+                match.groupValues[1].toBigInteger() to file
+            }.sortedWith(compareBy({ it.first }, { it.second.name })).map { it.second }
+        }
+    } catch (error: DirectoryIteratorException) {
+        throw error.cause ?: IOException(error)
     }
+}
 
 private fun moveReplacing(from: Path, to: Path) {
     try {
