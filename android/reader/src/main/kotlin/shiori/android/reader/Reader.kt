@@ -9,10 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -37,18 +37,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import shiori.android.design.layout.LocalWindowLayout
 import shiori.android.design.motion.LocalReducedMotion
 import shiori.android.design.parts.EmptyState
-import shiori.android.design.parts.ErrorState
 import shiori.android.design.parts.ScreenHeader
 import shiori.android.design.parts.ShioriIconButton
 import shiori.android.design.parts.ShioriIcons
 import shiori.android.design.theme.Shiori
 
 /**
- * The reader. [initialChapterId] null means the first chapter. The open chapter and page belong
- * to the reader and are saved across folding and process death with `rememberSaveable`.
+ * The reader. [initialChapterId] null means the first chapter. What it shows is held in the nearest
+ * ViewModelStore, so it survives other screens on top and folding; the open chapter and page also
+ * survive process death.
  */
 @Composable
 fun Reader(
@@ -59,26 +60,33 @@ fun Reader(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val chapterId = rememberSaveable { mutableStateOf(initialChapterId) }
-    val page = rememberSaveable { mutableIntStateOf(0) }
     var controls by rememberSaveable { mutableStateOf(true) }
     var listOpen by rememberSaveable { mutableStateOf(false) }
     val chapters by content.chapters.collectAsStateWithLifecycle()
     val error by content.chaptersError.collectAsStateWithLifecycle()
 
-    val reader = remember(content) { ReaderState(content, scope, chapterId, page) }
+    val appContext = LocalContext.current.applicationContext
+    val held = viewModel { HeldReader(appContext) }
+    val reader = rememberSaveable(
+        content, initialChapterId,
+        saver = listSaver(save = { listOf(it.wantedChapter, it.page) }, restore = { held.reader(content, initialChapterId, it[0] as String?, it[1] as Int) }),
+    ) { held.reader(content, initialChapterId, initialChapterId, 0) }
+    val animations = rememberCoroutineScope()
     reader.chapters = chapters
     reader.rightToLeft = settings.rightToLeft
     reader.reducedMotion = LocalReducedMotion.current
     val layout = LocalWindowLayout.current
     val density = LocalDensity.current
     reader.frame = remember(layout, settings, density) { readerFrame(layout, settings.twoPagesWhenWide, settings.rightToLeft, density) }
-    DisposableEffect(reader) { onDispose(reader::close) }
+    DisposableEffect(reader, animations) {
+        reader.animations = animations
+        onDispose(reader::leave)
+    }
     LaunchedEffect(reader, reader.loadKey) { reader.loadPages() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(reader, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            reader.showAgain()
             snapshotFlow { reader.loadWindow }.collect(reader::showWindow)
         }
     }
@@ -94,13 +102,15 @@ fun Reader(
         hideControls()
     }
 
-    SystemBars(hidden = !controls && !listOpen)
+    // Without pages to read the other chapters stay in reach.
+    val controlsVisible = controls || reader.chapter == null || reader.load is ChapterLoad.Failed
+    SystemBars(hidden = !controlsVisible && !listOpen)
     KeepScreenOn(settings.keepScreenOn)
     TurnWithVolumeKeys(settings.volumeKeys && !listOpen, ::turn)
-    OnLowMemory(reader::trimMemory)
 
     val focus = remember { FocusRequester() }
-    LaunchedEffect(controls, listOpen, chapters == null) { if (!listOpen && chapters != null) focus.requestFocus() }
+    val readable = reader.chapter != null
+    LaunchedEffect(controls, listOpen, readable) { if (!listOpen && readable) focus.requestFocus() }
     fun onKey(event: KeyEvent): Boolean {
         val forward = when (event.key) {
             Key.DirectionLeft -> settings.rightToLeft
@@ -125,22 +135,26 @@ fun Reader(
             }
             .onKeyEvent(::onKey),
     ) {
-        if (reader.chapter == null) {
+        if (chapters.isNullOrEmpty()) {
             NoChapter(reader, content, loaded = chapters != null, error, onBack, onOpenSettings)
         } else {
             Box(if (listOpen) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) {
-                // The half of a bent screen without pages.
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { controls = !controls } })
-                Pager(
-                    reader,
-                    controlsVisible = controls,
-                    onToggleControls = { controls = !controls },
-                    onTurn = ::turn,
-                    onDragTurn = ::hideControls,
-                    onBack = onBack,
-                    Modifier.focusRequester(focus),
-                )
-                Controls(reader, controls, onBack, { listOpen = true }, onOpenSettings)
+                if (readable) {
+                    // The half of a bent screen without pages.
+                    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { controls = !controls } })
+                    Pager(
+                        reader,
+                        controlsVisible = controlsVisible,
+                        onToggleControls = { controls = !controls },
+                        onTurn = ::turn,
+                        onDragTurn = ::hideControls,
+                        onBack = onBack,
+                        Modifier.focusRequester(focus),
+                    )
+                } else {
+                    MissingChapter(reader, content, error)
+                }
+                Controls(reader, controlsVisible, onBack, { listOpen = true }, onOpenSettings)
             }
             ChapterPanel(
                 open = listOpen,
@@ -160,11 +174,24 @@ fun Reader(
     }
 }
 
+/** The chapter asked for is not among the chapters, for example when only the saved ones are known. */
+@Composable
+private fun MissingChapter(reader: ReaderState, content: ReaderContent, error: String?) = Message(reader) {
+    if (error != null) ChaptersFailure(reader, content, "Couldn’t open this chapter", error)
+    else EmptyState(ShioriIcons.Book, "Chapter not found", "The source no longer lists this chapter.", actionLabel = "Try again", onAction = content::retryChapters)
+}
+
+@Composable
+private fun ChaptersFailure(reader: ReaderState, content: ReaderContent, title: String, error: String) {
+    val action by content.chaptersAction.collectAsStateWithLifecycle()
+    Failure(reader, title, error, action, content::retryChapters)
+}
+
 @Composable
 private fun NoChapter(reader: ReaderState, content: ReaderContent, loaded: Boolean, error: String?, onBack: () -> Unit, onOpenSettings: () -> Unit) {
     when {
         loaded -> Message(reader) { EmptyState(ShioriIcons.Book, "No chapters", "The source lists no chapters for this manga.") }
-        error != null -> Message(reader) { ErrorState("Couldn’t load the chapters", error, onAction = content::retryChapters) }
+        error != null -> Message(reader) { ChaptersFailure(reader, content, "Couldn’t load the chapters", error) }
         else -> Loading("Loading chapters")
     }
     ScreenHeader(content.mangaTitle, onBack = onBack, actions = {

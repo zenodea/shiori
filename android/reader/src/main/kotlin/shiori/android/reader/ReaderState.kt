@@ -3,8 +3,6 @@ package shiori.android.reader
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.runtime.MutableIntState
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -15,14 +13,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import shiori.android.design.motion.Motion
 import kotlin.math.abs
 
 internal sealed interface ChapterLoad {
     data object Loading : ChapterLoad
-    data class Failed(val message: String) : ChapterLoad
+    data class Failed(val message: String, val action: ReaderAction?) : ChapterLoad
     data class Ready(val images: PageImages, val count: Int) : ChapterLoad
 }
 
@@ -37,10 +38,13 @@ private const val LAST_PAGE = Int.MAX_VALUE
 @Stable
 internal class ReaderState(
     private val content: ReaderContent,
-    private val scope: CoroutineScope,
-    savedChapter: MutableState<String?>,
-    savedPage: MutableIntState,
+    startChapter: String?,
+    startPage: Int,
 ) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Of the composition that shows the reader; null while there is none. */
+    var animations: CoroutineScope? = null
     val mangaTitle: String get() = content.mangaTitle
     private var currentFrame by mutableStateOf(ReaderFrame(IntRect.Zero, null, null))
     var frame: ReaderFrame
@@ -56,13 +60,20 @@ internal class ReaderState(
     var reducedMotion = false
     var chapters by mutableStateOf<List<ReaderChapter>?>(null)
 
-    private var wantedChapter by savedChapter
-    private var page by savedPage
+    /** Null for the first chapter. */
+    var wantedChapter by mutableStateOf(startChapter)
+        private set
+    var page by mutableIntStateOf(startPage)
+        private set
     private var attempt by mutableIntStateOf(0)
     var load by mutableStateOf<ChapterLoad>(ChapterLoad.Loading)
         private set
 
-    val chapter: ReaderChapter? by derivedStateOf { chapters?.let { list -> list.firstOrNull { it.id == wantedChapter } ?: list.firstOrNull() } }
+    /** Null also when the wanted chapter is not among [chapters]. */
+    val chapter: ReaderChapter? by derivedStateOf { chapters?.let { list -> if (wantedChapter == null) list.firstOrNull() else list.firstOrNull { it.id == wantedChapter } } }
+
+    private val scanlators by derivedStateOf { chapters.orEmpty().scanlatorsOfRepeated() }
+    val spokenChapter: String get() = chapter?.let { it.spoken(scanlators[it.id]) }.orEmpty()
 
     /** Changes when the pages have to be loaded (again). */
     val loadKey: Any? get() = chapter?.let { it.id to attempt }
@@ -173,7 +184,7 @@ internal class ReaderState(
         if (id == chapter?.id && load is ChapterLoad.Ready) return jumpTo(startPage)
         stopSettling()
         offset = 0f
-        close()
+        drop()
         zooms.clear()
         wantedChapter = id
         page = startPage
@@ -208,18 +219,27 @@ internal class ReaderState(
 
     private fun settle(velocity: Float) {
         stopSettling()
-        if (reducedMotion) {
+        val animations = animations
+        if (reducedMotion || animations == null) {
             offset = 0f
             resetZooms()
             return
         }
-        settling = scope.launch {
+        settling = animations.launch {
             val start = offset
             val spec = if (velocity == 0f) Motion.spec(Motion.PAGE_MS, false) else spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, 0.5f)
             // Never beyond its place, however fast it was let go.
             animate(start, 0f, velocity, spec) { value, _ -> offset = if (start < 0) value.coerceAtMost(0f) else value.coerceAtLeast(0f) }
             resetZooms()
         }
+    }
+
+    /** The composition goes away: what moves comes to rest. */
+    fun leave() {
+        animations = null
+        stopSettling()
+        offset = 0f
+        resetZooms()
     }
 
     private fun stopSettling() {
@@ -234,19 +254,26 @@ internal class ReaderState(
 
     // Loading
 
-    suspend fun loadPages() {
+    private var loadedKey: Any? = null
+    private var loading: Job? = null
+
+    /** Loads the pages of [chapter], unless that has been done. Call again when [loadKey] changes. */
+    fun loadPages() {
         val id = chapter?.id ?: return
-        close()
-        load = ChapterLoad.Loading
-        try {
-            val pages = content.loadPages(id)
-            load = ChapterLoad.Ready(PageImages(pages, content, scope), pages.size)
-            page = page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
-            pin()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            load = ChapterLoad.Failed(content.describe(error))
+        if (loadKey == loadedKey) return
+        loadedKey = loadKey
+        drop()
+        loading = scope.launch {
+            try {
+                val pages = content.loadPages(id)
+                load = ChapterLoad.Ready(PageImages(pages, content, scope), pages.size)
+                page = page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                pin()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                load = ChapterLoad.Failed(content.describe(error), content.actionFor(error))
+            }
         }
     }
 
@@ -254,22 +281,39 @@ internal class ReaderState(
         attempt++
     }
 
-    /** Asks for the current sheet, the next two and the one before. Call again when [loadWindow] changes. */
-    fun showWindow(window: LoadWindow) = window.images?.show(window.wanted, window.keep, window.frame::box)
+    private var helping: Job? = null
 
-    data class LoadWindow(val images: PageImages?, val wanted: List<Int>, val keep: IntRange, val frame: ReaderFrame)
+    /** Does what helps after a failure, then [retry]. */
+    fun help(action: ReaderAction, retry: () -> Unit) {
+        if (helping?.isActive == true) return
+        helping = scope.launch { if (action.run()) retry() }
+    }
+
+    /** Asks for the current sheet, the next two and the one before. Call again when [loadWindow] changes. */
+    fun showWindow(window: LoadWindow) = window.images?.show(window.current, window.wanted, window.keep, window.frame::box)
+
+    data class LoadWindow(val images: PageImages?, val current: IntRange, val wanted: List<Int>, val keep: IntRange, val frame: ReaderFrame)
 
     val loadWindow: LoadWindow by derivedStateOf {
         val around = if (count == 0) emptyList() else listOf(0, 1, 2, -1).mapNotNull { sheets.getOrNull(index + it) }
         val near = if (count == 0) sheets else (-2..2).mapNotNull { sheets.getOrNull(index + it) }
-        LoadWindow(images, around.flatten().filter { it in 0 until count }, near.minOf { it.first }..near.maxOf { it.last }, frame)
+        LoadWindow(images, visiblePages, around.flatten().filter { it in 0 until count }, near.minOf { it.first }..near.maxOf { it.last }, frame)
     }
 
     /** Asked by the system to give back memory. Neighbours load again with the next page turn. */
     fun trimMemory() = images?.trim(visiblePages)
 
-    fun close() {
+    /** The reader comes (back) on screen: pages that failed get another try. */
+    fun showAgain() = images?.forgetCurrent()
+
+    private fun drop() {
+        loading?.cancel()
         images?.close()
         load = ChapterLoad.Loading
+    }
+
+    fun close() {
+        drop()
+        scope.cancel()
     }
 }
