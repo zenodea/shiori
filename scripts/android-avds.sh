@@ -97,7 +97,7 @@ start() {
   [ -f "$avds/$name.ini" ] || create
   if ! "$sdk/platform-tools/adb" -s "$serial" get-state >/dev/null 2>&1; then
     nohup "$sdk/emulator/emulator" -avd "$name" -port "$p" -no-window -no-audio -no-boot-anim -no-snapshot \
-      -gpu swiftshader_indirect >"${TMPDIR:-/tmp}/$name.log" 2>&1 &
+      -gpu "${GPU:-$([ "$(uname -s)" = Darwin ] && echo host || echo swiftshader_indirect)}" >"${TMPDIR:-/tmp}/$name.log" 2>&1 &
   fi
   for _ in $(seq 1 150); do
     if [ "$("$sdk/platform-tools/adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then

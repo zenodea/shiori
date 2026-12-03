@@ -44,6 +44,15 @@ This repository is private: downloads require repository access. Builds are uplo
 - Read manga in the app, in a separate reader window.
 - Download chapters to `~/Documents/Shiori/<manga title>/` and browse them on a Downloads shelf. Kindle exports reuse the saved pages.
 
+## Android (in development)
+
+An Android app was added to the project on 2026-12-03. It browses the same Mihon-compatible sources, downloads chapters to the device and reads them, on phones and foldables with Android 8 or newer. It does not export to Kindle and does not track reading progress. No build has been released yet.
+
+- [docs/android/DEVELOPING.md](docs/android/DEVELOPING.md) — modules, building and testing.
+- [docs/android/RELEASING.md](docs/android/RELEASING.md) — signing, versions and the release checklist.
+
+The Android modules join the build only when an Android SDK is found. The desktop app never needs one.
+
 ## Install notes
 
 ### macOS
@@ -116,7 +125,7 @@ The script downloads versioned appimagetool and Type 2 runtime assets and verifi
 
 Alternatively, `./gradlew :app:packageDeb` builds a Debian package with the required Debian packaging tools installed. Native distributions must be built on their target OS and architecture.
 
-The [CI workflow](.github/workflows/ci.yml) builds/tests on Ubuntu. The [release workflow](.github/workflows/release.yml) builds macOS Apple Silicon DMGs and Linux x86_64 AppImages for `vX.Y.Z` tags, then uploads both to a **draft** GitHub Release. Publishing remains a manual maintainer action.
+The [CI workflow](.github/workflows/ci.yml) builds/tests the desktop app on Ubuntu, and the Android app in a separate job. The [release workflow](.github/workflows/release.yml) builds macOS Apple Silicon DMGs and Linux x86_64 AppImages for `vX.Y.Z` tags, then uploads both to a **draft** GitHub Release. Publishing remains a manual maintainer action.
 
 ## Credits
 
@@ -133,7 +142,7 @@ Full component details and bundled-license locations are in [THIRD_PARTY_NOTICES
 
 Shiori is not affiliated with the sources or content providers accessible through extensions and hosts no manga content. Use only sources and content you are authorized to access. It is not affiliated with Amazon or Kindle.
 
-**Extensions execute third-party code with your user privileges and are not sandboxed.** Add only repositories you trust.
+**Extensions execute third-party code with your user privileges and are not sandboxed.** On Android they run inside Shiori's own process and permissions. Add only repositories you trust.
 
 ## License
 

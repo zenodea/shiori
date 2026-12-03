@@ -15,6 +15,10 @@ jobs:
   macos:
     runs-on: macos-14
     timeout-minutes: 35
+    # The runner has an Android SDK; without these two the build is the desktop app only.
+    env:
+      ANDROID_HOME: ''
+      ANDROID_SDK_ROOT: ''
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -55,6 +59,10 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     timeout-minutes: 35
+    # The runner has an Android SDK; without these two the build is the desktop app only.
+    env:
+      ANDROID_HOME: ''
+      ANDROID_SDK_ROOT: ''
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -107,6 +115,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          # Desktop only: the Android artifact must not be able to break this job.
+          pattern: '{macos,linux}-*'
           path: dist
           merge-multiple: true
       - name: Create or update draft only
@@ -125,3 +135,102 @@ jobs:
               --notes 'Ad-hoc signed, unnotarized macOS Apple Silicon DMG and Linux x86_64 AppImage. Review artifacts before publishing; see README installation notes and third-party licenses.'
           fi
           gh release upload "$TAG" "dist/Shiori-$VERSION-macOS-arm64.dmg" "dist/Shiori-$VERSION-linux-x86_64.AppImage" --clobber
+
+  # Only runs when the signing secrets exist (docs/android/RELEASING.md), and never fails the desktop release:
+  # nothing above needs it, and a failure is shown without failing the workflow.
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    continue-on-error: true
+    outputs:
+      signed: ${{ steps.verify.outputs.signed }}
+    steps:
+      - name: Look for signing secrets
+        id: secrets
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo 'found=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::No Android signing secrets: the Android app is not built.'
+          fi
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: steps.secrets.outputs.found == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        if: steps.secrets.outputs.found == 'true'
+        with:
+          distribution: corretto
+          java-version: '21'
+      - name: Validate release tag
+        if: steps.secrets.outputs.found == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo 'Use a vX.Y.Z tag without leading zeros'; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Test before any secret is on this machine
+        if: steps.secrets.outputs.found == 'true'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+          ./gradlew --no-daemon testDebugUnitTest lintDebug :android:app:checkNotices "-PshioriVersion=$VERSION"
+      - name: Build signed APK and AAB
+        if: steps.secrets.outputs.found == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SHIORI_KEYSTORE: ${{ runner.temp }}/shiori-release.p12
+          SHIORI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SHIORI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SHIORI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$SHIORI_KEYSTORE"' EXIT
+          (umask 077; base64 --decode <<< "$KEYSTORE" > "$SHIORI_KEYSTORE")
+          ./gradlew --no-daemon :android:app:assembleRelease :android:app:bundleRelease "-PshioriVersion=$VERSION"
+      - name: Verify
+        id: verify
+        if: steps.secrets.outputs.found == 'true'
+        run: |
+          apk="dist/Shiori-$VERSION-android.apk"
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "dist/Shiori-$VERSION-android.aab"
+          cp android/app/build/outputs/mapping/release/mapping.txt "dist/Shiori-$VERSION-android-mapping.txt"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | grep -F "versionName='$VERSION'"
+          echo 'signed=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.verify.outputs.signed == 'true'
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The AAB and the mapping file stay workflow artifacts; only the installable APK joins the draft.
+  attach-android:
+    needs: [android, publish-draft]
+    if: needs.android.outputs.signed == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android
+          path: dist
+      - name: Add the APK to the draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == true ]] || { echo 'Refusing to modify an already-published release'; exit 1; }
+          gh release upload "$TAG" "dist/Shiori-${TAG#v}-android.apk" --clobber

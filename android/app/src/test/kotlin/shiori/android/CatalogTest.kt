@@ -19,8 +19,14 @@ import shiori.app.library.DownloadStatus
 import shiori.core.Chapter
 import shiori.engine.EngineError
 import shiori.engine.EngineException
+import shiori.engine.ExtensionNotTrustedException
+import shiori.engine.ExtensionSigner
+import shiori.engine.TrustCheck
+import java.io.FileNotFoundException
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class CatalogTest {
     private fun chapter(number: Double) = Chapter("c", "m", number, "Name")
@@ -44,6 +50,22 @@ class CatalogTest {
         assertEquals(listOf(30.0, 1.0), listOf(offline.first().number, offline.last().number))
         val error = assertFailsWith<EngineException> { catalog.chapters(Demo.engine) }
         assertEquals("Check your connection and try again.", error.forUser())
+    }
+
+    @Test fun `every failure has a sentence`() {
+        val signer = ExtensionSigner("p", "Reef", "https://r", "Repo", "5f".repeat(32))
+        val errors = listOf(
+            EngineError.NetworkUnavailable, EngineError.RateLimited, EngineError.ServerNotReady, EngineError.ExtensionFailed(""),
+            EngineError.CloudflareChallenge("https://x", "ua"), EngineError.IncompatibleExtension("1.7"), EngineError.Other(""),
+        )
+        val checks = listOf(
+            TrustCheck.Trusted(signer), TrustCheck.NeedsConfirmation(signer), TrustCheck.Rejected(""), TrustCheck.SignatureChanged("a1".repeat(32), signer),
+        )
+        val all = errors.map { EngineException(it) } + checks.map(::ExtensionNotTrustedException) + FileNotFoundException("/secret") + IllegalStateException("secret")
+        all.forEach { assertTrue(it.forUser().isNotBlank() && "secret" !in it.forUser(), "$it") }
+        assertTrue("Stop trusting" in ExtensionNotTrustedException(checks.last()).forUser())
+        // Wrapped on the way: still the same sentence.
+        assertEquals("The source wants a break. Try again in a moment.", IOException(EngineException(EngineError.RateLimited)).forUser())
     }
 
     @Test fun `what a chapter row shows`() {

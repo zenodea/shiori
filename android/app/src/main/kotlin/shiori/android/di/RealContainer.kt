@@ -10,6 +10,7 @@ import shiori.android.catalog.MangaCatalog
 import shiori.android.covers.AppCoverLoader
 import shiori.android.downloads.LibraryDownloads
 import shiori.android.settings.DataStoreSettings
+import shiori.android.sources.createSourcesFacade
 import shiori.app.library.DownloadLibrary
 import shiori.engine.SourcesFacade
 import java.io.File
@@ -18,8 +19,7 @@ import java.io.File
 class RealContainer(context: Context) : AppContainer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // TODO(sources): shiori.android.sources.createSourcesFacade(context), once that branch is merged.
-    override val sources: SourcesFacade = NoSources
+    override val sources: SourcesFacade = createSourcesFacade(context)
     override val downloads = LibraryDownloads(sources, DownloadLibrary(File(context.filesDir, "downloads").toPath()), scope)
     override val settings = DataStoreSettings(
         PreferenceDataStoreFactory.create(scope = scope) { context.preferencesDataStoreFile("settings") },

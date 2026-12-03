@@ -21,7 +21,7 @@ share are in `android/build.gradle.kts`, so a module declares only its namespace
 Version limits, so nobody has to find them again:
 - AGP 9.3.1 is the newest one Kotlin 2.4.21 supports (8.5.2 to 9.3.1). Gradle 9.8.2 is newer than the 9.7.0 that Kotlin was tested with; it works.
 - Compose 1.13 needs compileSdk 37.1. With 37.0 installed, the BOM stays at 2026.09.00 (Compose 1.12).
-- `targetSdk` is 36, the newest Robolectric 4.18 runs. Lint's `OldTargetApi` warning is expected.
+- `targetSdk` is 36; the reasons and what 37 needs are in [RELEASING.md](RELEASING.md). Lint's `OldTargetApi` warning is expected.
 
 ## Who owns what
 
@@ -58,7 +58,7 @@ owner or the orchestrator first; adding to it is fine once agreed, changing it b
 | `VolumeKeys` | `:android:reader` | `LocalVolumeKeys.current.handler` while the reader shows; clear it on leave. |
 | `AppContainer` | `app/.../di` | Every screen receives it. No service locator, no DI library. |
 
-`RealContainer` still uses `NoSources`; replace it with `createSourcesFacade(context)` when `:android:sources` lands.
+`RealContainer` gets its sources from `createSourcesFacade(context)`; how they work is in [SOURCES.md](SOURCES.md).
 `LibraryDownloads` works while the process lives; the foreground service, Wi-Fi only and restart are still to come.
 
 ## Navigation and state
@@ -127,5 +127,6 @@ copy the script's table with other names and ports.
 If a resource is suddenly "not found" after renaming a folder, the Gradle build cache holds a bad merge: run
 `./gradlew :android:app:mergeDebugResources --rerun` (and `mergeReleaseResources`).
 
-GitHub's Linux runners set `ANDROID_HOME`, so CI's `./gradlew build` includes the Android modules until the workflows
-say otherwise.
+CI (`.github/workflows/ci.yml`) builds desktop with `ANDROID_HOME` empty, and runs the Android checks in their own job.
+A new library or code adapted from elsewhere must be named in `THIRD_PARTY_NOTICES.md`:
+`./gradlew :android:app:checkNotices` fails otherwise. Signing and releases are in [RELEASING.md](RELEASING.md).
