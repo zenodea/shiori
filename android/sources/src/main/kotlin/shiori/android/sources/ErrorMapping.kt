@@ -42,7 +42,9 @@ internal object ErrorMapping {
         }
         // The deepest cause says what went wrong; wrapped messages repeat it.
         val root = chain.last()
-        return failed(root.message?.takeIf { it.isNotBlank() } ?: root.javaClass.simpleName, error)
+        val words = root.message?.trim().orEmpty().ifEmpty { return failed("The extension stopped with ${root.javaClass.simpleName}.", error) }
+        // Marked as the extension's: it may ask for things, such as installing an app, that Shiori would not.
+        return failed("The extension says: “${words.take(400)}”", error)
     }
 
     private fun failed(message: String, cause: Throwable) =

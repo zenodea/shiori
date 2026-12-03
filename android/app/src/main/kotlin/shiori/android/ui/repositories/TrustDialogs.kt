@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import shiori.android.catalog.recoverySteps
 import shiori.android.design.parts.Radius
 import shiori.android.design.parts.SecondaryButton
 import shiori.android.design.theme.Shiori
@@ -74,6 +75,8 @@ private fun ChangedDialog(prompt: TrustPrompt.Refused, check: TrustCheck.Signatu
         Fact("Repository", listOf(check.signer.repositoryName, check.signer.repositoryIndexUrl).filter { it.isNotBlank() }.joinToString("\n"))
         Fact("Signature you trusted", check.trustedFingerprint.grouped(), monospace = true)
         Fact("Signature now", check.signer.fingerprint.grouped(), monospace = true)
+        Body("If you know that the author changed the signature, you can move to the new one. Otherwise leave it as it is.")
+        check.recoverySteps().forEach { Body(it) }
     }
 }
 

@@ -38,7 +38,9 @@ class FakeSources(
     private val repositories = MutableStateFlow(
         listOf(ExtensionRepository("https://repo.example/index.min.json", "Harbor repository", isLegacy = false)),
     )
-    private val signers = MutableStateFlow<List<ExtensionSigner>>(emptyList())
+    private val signers = MutableStateFlow(
+        listOf(ExtensionSigner("demo.reef", "Reef Reader", "https://old.example/index.min.json", "Old repository", OLD)),
+    )
     override val trustedSigners: Flow<List<ExtensionSigner>> = signers
     private val extensions = MutableStateFlow(
         Demo.sources.mapIndexed { i, it -> extension(it.extensionPackageName!!, it.name, installed = true, update = i == 1) } +
@@ -133,7 +135,12 @@ class FakeSources(
             fingerprint = "5f".repeat(32),
         )
         return when (packageName) {
-            in changed -> TrustCheck.SignatureChanged("a1".repeat(32), signer)
+            // Removing it and no longer trusting the old signature is the way back, as with the real sources.
+            in changed -> if (extensions.value.any { it.packageName == packageName && it.isInstalled } || signers.value.any { it.fingerprint == OLD }) {
+                TrustCheck.SignatureChanged(OLD, signer)
+            } else {
+                TrustCheck.NeedsConfirmation(signer)
+            }
             in untrusted -> TrustCheck.NeedsConfirmation(signer)
             else -> TrustCheck.Trusted(signer)
         }
@@ -141,6 +148,7 @@ class FakeSources(
 
     override suspend fun trust(signer: ExtensionSigner) {
         untrusted -= signer.packageName
+        changed -= signer.packageName
         signers.update { it + signer }
     }
 
@@ -161,3 +169,5 @@ class FakeSources(
     private fun extension(id: String, name: String, installed: Boolean = false, update: Boolean = false) =
         SourceExtension(id, name, "en", "1.4.2", installed, update, isObsolete = false, "https://repo.example/index.min.json")
 }
+
+private val OLD = "a1".repeat(32)

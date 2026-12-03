@@ -81,6 +81,30 @@ class RepositoriesTest : ScreenTestBase() {
         assertEquals(emptyList(), sources.calls)
     }
 
+    @Test fun `the three steps after a changed signature can all be done`() {
+        start()
+        compose.onNodeWithTag("extensions").performScrollToKey("demo.reef")
+        compose.onNodeWithContentDescription("Install Reef Reader").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("choose Remove", substring = true).assertExists()
+        compose.onNodeWithText("starts with a1a1 a1a1 and choose Stop trusting", substring = true).assertExists()
+        compose.onNodeWithText("choose Install", substring = true).assertExists()
+        compose.onNodeWithText("Close").performScrollTo().performClick()
+        // Removing an installed one is in "updates and uninstalls"; this one is not installed.
+        compose.onNodeWithText("Repositories").performClick()
+        compose.onNodeWithText("a1a1 a1a1", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Stop trusting").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Extensions").performClick()
+        settle()
+        compose.onNodeWithTag("extensions").performScrollToKey("demo.reef")
+        compose.onNodeWithContentDescription("Install Reef Reader").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Trust this signature?").assertExists()
+        compose.onNodeWithText(fingerprint).assertExists()
+        assertEquals(emptyList(), sources.calls)
+    }
+
     @Test fun `folding in the middle of the trust dialog keeps it open and unanswered`() {
         start()
         askToInstall()

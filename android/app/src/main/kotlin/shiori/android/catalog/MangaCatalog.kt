@@ -12,6 +12,7 @@ import shiori.engine.EngineException
 import shiori.engine.ExtensionNotTrustedException
 import shiori.engine.SourcesFacade
 import shiori.engine.TrustCheck
+import java.io.FileNotFoundException
 import java.io.IOException
 
 /** One manga, its chapters and pages: from the source, or from the device when the source fails. */
@@ -49,16 +50,36 @@ class MangaCatalog(private val sources: SourcesFacade, private val downloads: Do
 fun Manga.isSame(other: Manga): Boolean = id == other.id && sourceId == other.sourceId && url == other.url
 
 /** A sentence for the user. Never contains what they read. */
-fun Throwable.forUser(): String = when (this) {
-    is EngineException -> error.forUser()
-    is ExtensionNotTrustedException -> when (val result = check) {
-        is TrustCheck.NeedsConfirmation, is TrustCheck.Trusted -> "Confirm that you trust this extension first."
-        is TrustCheck.SignatureChanged -> "This extension is signed by someone else than before, so Shiori refused it."
-        is TrustCheck.Rejected -> result.reason
+fun Throwable.forUser(): String {
+    val known = generateSequence(this) { it.cause }.take(20).firstOrNull { it is EngineException || it is ExtensionNotTrustedException }
+    return when (val it = known ?: this) {
+        is EngineException -> it.error.forUser()
+        is ExtensionNotTrustedException -> it.check.forUser()
+        // The device's own files, not the network: a full or failing storage.
+        is FileSystemException, is java.nio.file.FileSystemException, is FileNotFoundException ->
+            "Shiori couldn’t read or write its files. Check the free space and try again."
+        is IOException -> EngineError.NetworkUnavailable.forUser()
+        else -> UNKNOWN
     }
-    is IOException -> EngineError.NetworkUnavailable.forUser()
-    else -> "Something went wrong. Try again."
 }
+
+private const val UNKNOWN = "Something went wrong. Try again."
+
+private fun TrustCheck.forUser(): String = when (this) {
+    is TrustCheck.NeedsConfirmation, is TrustCheck.Trusted -> "Confirm that you trust this extension first."
+    is TrustCheck.SignatureChanged ->
+        "This extension is now signed by someone else, so Shiori refused it. If its author really changed the signature: " +
+            recoverySteps().joinToString(" ")
+    is TrustCheck.Rejected -> reason.ifBlank { "Shiori couldn’t verify this extension, so it was refused." }
+}
+
+/** How a user who knows that the change is genuine moves to the new signature; each step is a control in Sources. */
+fun TrustCheck.SignatureChanged.recoverySteps(): List<String> = listOf(
+    "1. If the extension is installed, open it under Extensions and choose Remove.",
+    "2. Under Repositories, open the signature that starts with ${trustedFingerprint.take(8).chunked(4).joinToString(" ")} and choose " +
+        "Stop trusting. Other extensions with that signature stop too, until you trust it again.",
+    "3. Under Extensions, choose Install and check the new signature.",
+)
 
 fun EngineError.forUser(): String = when (this) {
     EngineError.NetworkUnavailable -> "Check your connection and try again."
@@ -66,8 +87,8 @@ fun EngineError.forUser(): String = when (this) {
     EngineError.ServerNotReady -> "Sources are still starting."
     is EngineError.CloudflareChallenge -> "The source asks for a browser check."
     is EngineError.IncompatibleExtension -> "This extension needs an update to work with Shiori."
-    is EngineError.ExtensionFailed -> message
-    is EngineError.Other -> message
+    is EngineError.ExtensionFailed -> message.ifBlank { "The extension stopped working on this." }
+    is EngineError.Other -> message.ifBlank { UNKNOWN }
 }
 
 /** "027", "10.5": the number column of chapter rows. Empty when the source gives none. */

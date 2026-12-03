@@ -90,8 +90,8 @@ class ErrorMappingTest {
             EngineError.ExtensionFailed("The site answered with HTTP error 404."),
             ErrorMapping.map(HttpException(404)).error,
         )
-        assertEquals(EngineError.ExtensionFailed("Log in first"), ErrorMapping.map(IOException("Log in first")).error)
-        assertEquals(EngineError.ExtensionFailed("NullPointerException"), ErrorMapping.map(NullPointerException()).error)
+        assertEquals(EngineError.ExtensionFailed("The extension says: “Log in first”"), ErrorMapping.map(IOException("Log in first")).error)
+        assertEquals(EngineError.ExtensionFailed("The extension stopped with NullPointerException."), ErrorMapping.map(NullPointerException()).error)
         assertEquals(
             EngineError.ExtensionFailed("The extension needs something this app does not provide."),
             ErrorMapping.map(NoSuchMethodError("foo")).error,
@@ -113,6 +113,6 @@ class ErrorMappingTest {
         class RuntimeUnavailableException(message: String) : IOException(message)
         val message = "Keiyoushi Runtime isn't installed or didn't load."
         val mapped = ErrorMapping.map(RuntimeUnavailableException(message))
-        assertEquals(EngineError.ExtensionFailed(message), mapped.error)
+        assertEquals(EngineError.ExtensionFailed("The extension says: “$message”"), mapped.error)
     }
 }
