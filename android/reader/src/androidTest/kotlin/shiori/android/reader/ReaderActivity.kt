@@ -55,12 +55,13 @@ class ReaderActivity : ComponentActivity() {
 /**
  * c1: 24 usual pages, number 6 and 11 landscape. c2: 200 pages of 2000x3000. c3: empty. c4: fails to
  * open. c5: page 2 damaged, page 3 cut off, page 4 fails. c6: very tall, huge and tiny pages.
+ * c7: 200 tiny pages, to tell what the emulator alone costs.
  */
 class GeneratedContent(private val dir: File) : ReaderContent {
     override val mangaTitle = "Generated pages"
     override val chaptersError = MutableStateFlow<String?>(null)
     override val chapters = MutableStateFlow<List<ReaderChapter>?>(
-        listOf("Usual pages", "Two hundred large pages", "Empty", "Does not open", "Broken pages", "Odd sizes and a rather long chapter title")
+        listOf("Usual pages", "Two hundred large pages", "Empty", "Does not open", "Broken pages", "Odd sizes and a rather long chapter title", "Two hundred tiny pages")
             .mapIndexed { i, title ->
                 val state = listOf(ChapterState.Saved, ChapterState.Saved, ChapterState.Downloading(64), ChapterState.Queued)
                 ReaderChapter("c${i + 1}", "%03d".format(i + 1), title, state.getOrElse(i) { ChapterState.Missing })
@@ -71,6 +72,7 @@ class GeneratedContent(private val dir: File) : ReaderContent {
     override suspend fun loadPages(chapterId: String): List<ReaderPage> = when (chapterId) {
         "c1" -> List(24) { if (it == 5 || it == 10) page(chapterId, it, 1800, 1200) else page(chapterId, it, 1000, 1500) }
         "c2" -> List(200) { page(chapterId, it, 2000, 3000) }
+        "c7" -> List(200) { page(chapterId, it, 200, 300) }
         "c4" -> throw IOException()
         "c5" -> List(6) { page(chapterId, it, 1000, 1500) }
         "c6" -> listOf(
@@ -96,10 +98,10 @@ class GeneratedContent(private val dir: File) : ReaderContent {
         }
     }
 
-    /** Draws all pages of the stress chapter ahead, so a test measures the reader and not the drawing. */
-    fun prepare() = repeat(200) {
-        val file = File(dir, "c2-$it-2000-3000.jpg")
-        if (!file.exists()) draw(file, it + 1, 2000, 3000)
+    /** Draws all pages of a stress chapter ahead, so a test measures the reader and not the drawing. */
+    fun prepare(chapter: String, width: Int, height: Int) = repeat(200) {
+        val file = File(dir, "$chapter-$it-$width-$height.jpg")
+        if (!file.exists()) draw(file, it + 1, width, height)
     }
 
     /** Panels, lines and a big number; about as heavy to decode as a scanned page. */

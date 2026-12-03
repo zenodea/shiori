@@ -1,5 +1,6 @@
 package shiori.android.reader
 
+import android.os.Process
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
@@ -10,12 +11,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 
 internal sealed interface PageImage {
     data object Loading : PageImage
@@ -117,10 +118,15 @@ internal class PageImages(private val pages: List<ReaderPage>, private val conte
         return bytes
     }
 
-    private suspend fun <T> decoding(block: () -> T): T = gate.withPermit { withContext(Dispatchers.Default) { block() } }
+    private suspend fun <T> decoding(block: () -> T): T = withContext(decoder) { block() }
 
     private companion object {
-        /** A large page needs a lot of memory while it is decoded, so only two at a time. */
-        val gate = Semaphore(2)
+        /** A large page needs a lot of memory while it is decoded, so only two at a time; drawing goes before decoding. */
+        val decoder = Executors.newFixedThreadPool(2) { work ->
+            Thread({
+                Process.setThreadPriority(5 * Process.THREAD_PRIORITY_LESS_FAVORABLE)
+                work.run()
+            }, "page-decoder").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
     }
 }

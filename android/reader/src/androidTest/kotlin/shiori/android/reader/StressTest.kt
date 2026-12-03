@@ -28,9 +28,14 @@ class StressTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    @Test fun flingsThroughTwoHundredLargePages() {
-        GeneratedContent(File(context.cacheDir, "pages")).prepare()
-        val intent = Intent(context, ReaderActivity::class.java).putExtra("chapter", "c2")
+    @Test fun flingsThroughTwoHundredLargePages() = flingThrough("c2", 2000, 3000)
+
+    /** What remains of the slow frames here is the emulator, not the pages. */
+    @Test fun flingsThroughTwoHundredTinyPages() = flingThrough("c7", 200, 300)
+
+    private fun flingThrough(chapter: String, pageWidth: Int, pageHeight: Int) {
+        GeneratedContent(File(context.cacheDir, "pages")).prepare(chapter, pageWidth, pageHeight)
+        val intent = Intent(context, ReaderActivity::class.java).putExtra("chapter", chapter)
         ActivityScenario.launch<ReaderActivity>(intent).use { scenario ->
             waitFor("Page 1 of 200")
             SystemClock.sleep(3000)
@@ -74,7 +79,7 @@ class StressTest {
             scenario.onActivity { it.window.removeOnFrameMetricsAvailableListener(listener) }
             metrics.quitSafely()
 
-            report("flings=$flings in ${seconds}s, window ${width}x$height, frames=${total.size}")
+            report("pages ${pageWidth}x$pageHeight, flings=$flings in ${seconds}s, window ${width}x$height, frames=${total.size}")
             report("frame total ms: ${percentiles(total)}; over 16.7ms: ${share(total, 16_700)}, over 33ms: ${share(total, 33_400)}")
             report("main thread ms: ${percentiles(main)}; over 16.7ms: ${share(main, 16_700)}")
             report("peak MB: java ${peak.java}, native ${peak.native}, graphics ${peak.graphics}, total pss ${peak.pss}; before ${peak.before}")
