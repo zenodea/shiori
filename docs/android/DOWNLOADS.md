@@ -24,7 +24,7 @@ fetched stay in its temp folder while the process lives. So "Wi-Fi only" applies
 | Android | Started while the app is on screen | Otherwise |
 | --- | --- | --- |
 | 14 and newer (API 34+) | User-initiated data transfer job | The same job: the system starts it again after the process dies, the network returns or the phone restarts |
-| 8 to 13 (API 26 to 33) | Foreground service | Persisted job; up to Android 11 it starts the service again, on 12 and 13 it runs as a plain job of about ten minutes at a time |
+| 10 to 13 (API 29 to 33) | Foreground service | Persisted job; up to Android 11 it starts the service again, on 12 and 13 it runs as a plain job of about ten minutes at a time |
 
 Why not the alternatives:
 
@@ -43,11 +43,15 @@ Why not the alternatives:
   schedules it again and the queue goes on from the last whole chapter.
 
 The plain *resume job* covers what is left: the app was not allowed to schedule a transfer job, or it waits for
-space (looked at again every 30 minutes, and every 30 seconds while the app is open). On API 26 to 33 it is
-also the safety net for a killed service. It is not scheduled beside a transfer job.
+space (looked at again every 30 minutes, and every 30 seconds while the app is open). Beside a running host it is
+the safety net, two minutes later: it brings back a killed service on API 29 to 33, and it wakes the job scheduler,
+which on API 36 and 37 sometimes left a transfer job unstarted after the process was killed. `dumpsys
+jobscheduler` then shows the job rescheduled without backoff, every constraint satisfied, within quota, "Ready: true"
+and not pending, until the scheduler's next event (a charger, another job) starts it. Nothing is lost, only late.
 
-Force-stop cancels every job; that is the user saying stop. The queue goes on when the app is opened next.
-Stopping the app in the Task Manager does the same on API 34+.
+Force-stop cancels every job; that is the user saying stop. Stop in the Task Manager drops the transfer job but not
+the resume job, so a process started after it looks at why the last one ended and schedules nothing. In both
+cases the queue goes on when the app is opened next. Swiping the app away stops nothing.
 
 ## Permissions and notifications
 

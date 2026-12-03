@@ -89,7 +89,8 @@ class BackgroundDownloadsTest {
             assertTrue(job.isUserInitiated && job.isPersisted)
             assertEquals(JobInfo.NETWORK_TYPE_UNMETERED, job.networkType)
         }
-        assertNull(jobs.getPendingJob(DownloadScheduler.RESUME_JOB))
+        // The safety net.
+        eventually { assertEquals(120_000, jobs.getPendingJob(DownloadScheduler.RESUME_JOB)?.minLatencyMillis) }
         kotlinx.coroutines.runBlocking { settings.update { it.copy(downloadOnWifiOnly = false) } }
         eventually { assertEquals(JobInfo.NETWORK_TYPE_ANY, jobs.getPendingJob(DownloadScheduler.TRANSFER_JOB)?.networkType) }
         stalled = false
@@ -110,6 +111,21 @@ class BackgroundDownloadsTest {
         eventually { assertEquals(DownloadStatus.COMPLETE, downloads.items.value.single().status) }
         val notifications = shadowOf(app.getSystemService(NotificationManager::class.java))
         eventually { assertEquals(listOf("1 chapter saved on this phone."), notifications.allNotifications.map { it.extras.getString(Notification.EXTRA_TEXT) }) }
+    }
+
+    @Test fun `a queue the user stopped in the Task Manager waits for the app to be opened`() {
+        QueueFile(folder.root.resolve("queue.json")).write(listOf(QueueEntry("e", Demo.letters, chapters, 1)).toStored())
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).addApplicationExitInfo(
+            org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder()
+                .setReason(android.app.ApplicationExitInfo.REASON_USER_REQUESTED)
+                .setDescription("fully stop ${app.packageName}/0 by user request").setTimestamp(System.currentTimeMillis()).build(),
+        )
+        downloads()
+        Thread.sleep(300)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(jobs.allPendingJobs.isEmpty())
+        Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        eventually { assertNotNull(jobs.getPendingJob(DownloadScheduler.TRANSFER_JOB)) }
     }
 
     @Test @Config(sdk = [33]) fun `up to Android 13 a foreground service runs, with the job as a safety net`() {

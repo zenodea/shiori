@@ -75,7 +75,7 @@ internal class BackgroundDownloads(
         }
         scope.launch(Dispatchers.Main) {
             combine(queue.entries.map { it.need() }, settings.settings, screen.visible, network, screen.resumes) { need, set, visible, net, resumes ->
-                set?.let { Plan(need, it.downloadOnWifiOnly, visible, net.allowed(it.downloadOnWifiOnly), resumes) }
+                set?.let { Plan(need, it.downloadOnWifiOnly, visible, net.allowed(it.downloadOnWifiOnly), resumes, resumes == 0 && screen.isStoppedByUser) }
             }.distinctUntilChanged().collect { plan -> plan?.let(scheduler::apply) }
         }
         scope.launch { notifications.showProgress(queue.entries, gate, hosts) }
@@ -124,6 +124,8 @@ internal class BackgroundDownloads(
     }
 
     fun detach(host: Host) = hosts.update { it - host }
+
+    fun isHosted(host: Host): Boolean = host in hosts.value
 
     private companion object {
         const val SPACE_CHECK_MS = 10_000L

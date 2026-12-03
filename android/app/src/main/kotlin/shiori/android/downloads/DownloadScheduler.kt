@@ -14,6 +14,8 @@ internal data class Plan(
     val networkAllowed: Boolean,
     /** Only here so a job the system refused while the app was still opening is asked for again. */
     val resumes: Int = 0,
+    /** The user stopped the app in the Task Manager and has not opened it since. */
+    val stoppedByUser: Boolean = false,
 )
 
 /**
@@ -25,24 +27,26 @@ internal class DownloadScheduler(private val context: Context) {
     private val jobs = context.getSystemService(JobScheduler::class.java)
 
     fun apply(plan: Plan) {
-        when (plan.need) {
-            Need.NONE -> {
+        when {
+            plan.need == Need.NONE || plan.stoppedByUser -> {
                 stopTransfer()
                 jobs.cancel(RESUME_JOB)
             }
-            Need.SPACE -> {
+            plan.need == Need.SPACE -> {
                 stopTransfer()
                 scheduleResume(plan.wifiOnly, SPACE_CHECK_MS)
             }
-            Need.NETWORK -> if (Build.VERSION.SDK_INT >= 34) planTransferJob(plan) else planService(plan)
+            Build.VERSION.SDK_INT >= 34 -> planTransferJob(plan)
+            else -> planService(plan)
         }
     }
 
     private fun planTransferJob(plan: Plan) {
         val planned = jobs.getPendingJob(TRANSFER_JOB)?.wifiOnly
         val running = if (plan.visible && planned != plan.wifiOnly) scheduleTransfer(plan.wifiOnly) else planned != null
-        // The transfer job comes back by itself, so a second one would only compete with it.
-        if (running) jobs.cancel(RESUME_JOB) else scheduleResume(plan.wifiOnly)
+        // The transfer job comes back by itself after the process dies, but Android 16 and 17 were seen
+        // leaving it ready and not started until something else happened. The resume job is that something.
+        scheduleResume(plan.wifiOnly, if (running) SAFETY_NET_MS else 0)
     }
 
     private fun planService(plan: Plan) {
@@ -101,7 +105,7 @@ internal class DownloadScheduler(private val context: Context) {
         const val RESUME_JOB = 4102
         private const val WIFI_ONLY = "wifi_only"
         private const val SPACE_CHECK_MS = 30 * 60_000L
-        private const val SAFETY_NET_MS = 10 * 60_000L
+        private const val SAFETY_NET_MS = 2 * 60_000L
         private const val RESUME_BACKOFF_MS = 30_000L
     }
 }

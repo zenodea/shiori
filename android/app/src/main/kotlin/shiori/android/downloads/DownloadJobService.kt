@@ -15,7 +15,7 @@ class DownloadJobService : JobService() {
         if (params.host == Host.TRANSFER_JOB && Build.VERSION.SDK_INT >= 34) {
             val notification = DownloadNotifications(this).progress(downloads.items.value)
             setNotification(params, DownloadNotifications.PROGRESS_ID, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
-        } else if (DownloadService.isRunning) {
+        } else if (DownloadService.isRunning || downloads.isHosted(Host.TRANSFER_JOB)) {
             // The safety net is not needed; look again later.
             jobFinished(params, true)
             return true
