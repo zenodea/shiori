@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,5 +116,19 @@ class NavigationTest {
         back()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.saveScreenshot("$name-settings")
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `an extension that ran is stopped by a restart, and nothing else can be done`() {
+        var restarts = 0
+        compose.setContent { TestWindow(Screens.cover) { AppRoot(container, onRestart = { restarts++ }) } }
+        compose.onNodeWithText("Shiori restarts").assertDoesNotExist()
+        runBlocking { container.sources.uninstallExtension("demo.harbor") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Shiori restarts").assertIsDisplayed()
+        back()
+        compose.onNodeWithText("Shiori restarts").assertIsDisplayed()
+        compose.onNodeWithText("Restart").performClick()
+        compose.onNodeWithText("Restarting…").performClick()
+        assertEquals(1, restarts)
     }
 }

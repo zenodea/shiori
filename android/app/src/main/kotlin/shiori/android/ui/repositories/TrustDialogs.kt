@@ -100,7 +100,7 @@ fun SignerDialog(signer: ExtensionSigner, onRevoke: () -> Unit, onDismiss: () ->
         Fact("Signature (SHA-256 fingerprint)", signer.fingerprint.grouped(), monospace = true)
         Name("First trusted for", signer.extensionName)
         Name("Repository, as it calls itself", signer.repositoryName)
-        Body("Extensions with this signature stop working until you trust it again.")
+        Body("Extensions with this signature stop working until you trust it again. If one is running, Shiori restarts to stop it.")
         WholeAddress(signer.repositoryIndexUrl)
     }
 }

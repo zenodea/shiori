@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
             }
             ShioriTheme(dark) {
                 CompositionLocalProvider(LocalVolumeKeys provides volumeKeys) {
-                    ProvideWindowLayout { AppRoot(container) }
+                    ProvideWindowLayout { AppRoot(container, onRestart = { RestartActivity.restart(this) }) }
                 }
             }
         }

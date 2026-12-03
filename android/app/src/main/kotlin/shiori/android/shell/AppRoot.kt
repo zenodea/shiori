@@ -13,7 +13,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -25,6 +27,7 @@ import androidx.navigation3.ui.NavDisplay
 import shiori.android.design.motion.LocalReducedMotion
 import shiori.android.design.motion.Motion
 import shiori.android.design.parts.LocalCoverLoader
+import shiori.android.design.parts.PrimaryButton
 import shiori.android.design.theme.ShioriWindow
 import shiori.android.di.AppContainer
 import shiori.android.nav.LocalSharedTransitionScope
@@ -35,6 +38,8 @@ import shiori.android.readerhost.ReaderRoute
 import shiori.android.ui.activity.ActivityScreen
 import shiori.android.ui.browse.BrowseScreen
 import shiori.android.ui.manga.MangaScreen
+import shiori.android.ui.repositories.Body
+import shiori.android.ui.repositories.PaneDialog
 import shiori.android.ui.repositories.RepositoriesScreen
 import shiori.android.ui.settings.LicencesScreen
 import shiori.android.ui.settings.SettingsScreen
@@ -44,9 +49,10 @@ import shiori.app.library.DownloadStatus
 /** Every screen of the app and how they follow each other. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator()) {
+fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator(), onRestart: () -> Unit = {}) {
     val reduced = LocalReducedMotion.current
     val items by container.downloads.items.collectAsStateWithLifecycle()
+    val restartNeeded by container.sources.restartNeeded.collectAsStateWithLifecycle()
     val running = items.count { it.status == DownloadStatus.RUNNING }
 
     val entries = entryProvider<NavKey> {
@@ -86,8 +92,26 @@ fun AppRoot(container: AppContainer, navigator: Navigator = rememberNavigator())
                     popTransitionSpec = { transition(reduced, forward = false) },
                     predictivePopTransitionSpec = { transition(reduced, forward = false) },
                 )
+                if (restartNeeded) RestartDialog(onRestart)
             }
         }
+    }
+}
+
+/** The only way on: until then the extension's code goes on running. */
+@Composable
+private fun RestartDialog(onRestart: () -> Unit) {
+    var restarting by remember { mutableStateOf(false) }
+    PaneDialog(
+        "Shiori restarts", onDismiss = {}, dismissOutside = false,
+        actions = {
+            PrimaryButton(if (restarting) "Restarting…" else "Restart", {
+                restarting = true
+                onRestart()
+            }, enabled = !restarting)
+        },
+    ) {
+        Body("The extension was running, and only a restart of Shiori stops all of it. You come back to this screen.")
     }
 }
 

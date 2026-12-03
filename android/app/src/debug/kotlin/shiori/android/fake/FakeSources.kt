@@ -35,6 +35,7 @@ class FakeSources(
     val changed = mutableSetOf("demo.reef")
 
     override val installedSources = MutableStateFlow<List<Source>?>(Demo.sources)
+    override val restartNeeded = MutableStateFlow(false)
     private val repositories = MutableStateFlow(
         listOf(ExtensionRepository("https://repo.example/index.min.json", "Harbor repository", isLegacy = false)),
     )
@@ -119,6 +120,7 @@ class FakeSources(
     }
 
     override suspend fun uninstallExtension(packageName: String) {
+        restartNeeded.value = true
         change(packageName) { it.copy(isInstalled = false, hasUpdate = false) }
         installedSources.update { list -> list.orEmpty().filterNot { it.extensionPackageName == packageName } }
     }
