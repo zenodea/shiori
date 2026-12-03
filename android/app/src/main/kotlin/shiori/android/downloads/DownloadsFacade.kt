@@ -44,6 +44,8 @@ interface DownloadsFacade {
 
     fun cancel(itemId: String)
 
+    fun cancelChapters(manga: Manga, chapterIds: Collection<String>)
+
     /** Queues a failed item's missing chapters again. */
     fun retry(itemId: String)
 

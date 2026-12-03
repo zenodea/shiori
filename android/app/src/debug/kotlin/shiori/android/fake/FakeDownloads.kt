@@ -42,7 +42,22 @@ class FakeDownloads(manga: List<SavedManga> = emptyList(), items: List<DownloadI
         state.copy(manga = (state.manga.filterNot { it.manga.isSame(manga) } + saved).sortedBy { it.manga.title })
     }
 
-    override fun cancel(itemId: String) = change(itemId) { it.copy(status = DownloadStatus.CANCELLED, queuedChapterIds = emptySet()) }
+    override fun cancel(itemId: String) = change(itemId) { it.copy(status = DownloadStatus.CANCELLED, currentChapterId = null, queuedChapterIds = emptySet()) }
+    override fun cancelChapters(manga: Manga, chapterIds: Collection<String>) {
+        val active = items.value.firstOrNull { it.isActive && it.manga.isSame(manga) } ?: return
+        val ids = chapterIds.toSet()
+        val left = active.queuedChapterIds - ids
+        if (left.isEmpty() && (active.currentChapterId == null || active.currentChapterId in ids)) return cancel(active.id)
+        val stopped = active.queuedChapterIds.size - left.size + if (active.currentChapterId in ids) 1 else 0
+        change(active.id) {
+            it.copy(
+                chapterTotal = it.chapterTotal - stopped,
+                queuedChapterIds = left,
+                currentChapterId = it.currentChapterId.takeUnless { id -> id in ids },
+            )
+        }
+    }
+
     override fun retry(itemId: String) = change(itemId) { it.copy(status = DownloadStatus.QUEUED, error = null) }
     override fun dismiss(itemId: String) = items.update { list -> list.filterNot { it.id == itemId && !it.isActive } }
     override fun dismissFinished() = items.update { list -> list.filter { it.isActive } }
