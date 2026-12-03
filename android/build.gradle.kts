@@ -19,12 +19,18 @@ subprojects {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         }
-        lint.warningsAsErrors = false
         lint.abortOnError = true
         packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
     plugins.withId("com.android.application") { extensions.configure<ApplicationExtension> { shared() } }
     plugins.withId("com.android.library") { extensions.configure<LibraryExtension> { shared() } }
+    // Modules with UI share the test helpers in android/testing.
+    plugins.withId("org.jetbrains.kotlin.plugin.compose") {
+        extensions.getByType<CommonExtension>().sourceSets.getByName("test") {
+            kotlin.directories.add(rootDir.resolve("android/testing/kotlin").path)
+            resources.directories.add(rootDir.resolve("android/testing/resources").path)
+        }
+    }
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
     }

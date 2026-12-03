@@ -1,0 +1,107 @@
+package shiori.android
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import shiori.android.design.layout.WindowLayout
+import shiori.android.fake.FakeContainer
+import shiori.android.shell.AppRoot
+import shiori.android.testing.Screens
+import shiori.android.testing.TestWindow
+import shiori.android.testing.saveScreenshot
+
+@RunWith(RobolectricTestRunner::class)
+class NavigationTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val container = FakeContainer.forApp(ApplicationProvider.getApplicationContext(), delayMillis = 0)
+
+    private fun start(layout: WindowLayout, dark: Boolean = true, fontScale: Float = 1f) {
+        compose.setContent { App(layout, dark, fontScale) }
+        compose.waitForIdle()
+    }
+
+    @Composable
+    private fun App(layout: WindowLayout, dark: Boolean = true, fontScale: Float = 1f) = TestWindow(layout, dark, fontScale) { AppRoot(container) }
+
+    private fun tab(name: String) = compose.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun walk() {
+        tab("Browse").performClick().assertIsSelected()
+        tab("Activity").performClick().assertIsSelected()
+        back()
+        tab("Downloaded").assertIsSelected()
+        compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
+        compose.onNodeWithText("Read").performClick()
+        compose.onNodeWithText("001 Low Water", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Reading settings").performClick()
+        compose.onNodeWithText("Licences").performScrollTo().performClick()
+        back()
+        compose.onNodeWithText("Repositories and extensions").performScrollTo().performClick()
+        back()
+        back()
+        compose.onNodeWithText("Right to left").assertExists()
+        back()
+        back()
+        tab("Downloaded").assertIsSelected()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `every screen can be reached on the cover screen`() {
+        start(Screens.cover)
+        walk()
+    }
+
+    @Test @Config(qualifiers = Screens.INNER) fun `every screen can be reached unfolded`() {
+        start(Screens.inner)
+        walk()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `the screen is restored after process death`() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent { App(Screens.cover) }
+        compose.onNodeWithText("Moonlit Market").performClick()
+        compose.onNodeWithText("Read").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Right to left").assertIsDisplayed()
+        back()
+        compose.onNodeWithText("Read").assertIsDisplayed()
+        back()
+        tab("Downloaded").assertIsSelected()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun coverDark() = shots("cover-dark", Screens.cover)
+    @Test @Config(qualifiers = Screens.COVER) fun coverLight() = shots("cover-light", Screens.cover, dark = false)
+    @Test @Config(qualifiers = Screens.COVER) fun coverLargeText() = shots("cover-large-text", Screens.cover, fontScale = 2f)
+    @Test @Config(qualifiers = Screens.PHONE) fun phone() = shots("phone", Screens.phone)
+    @Test @Config(qualifiers = Screens.INNER) fun innerDark() = shots("inner-dark", Screens.inner)
+    @Test @Config(qualifiers = Screens.INNER) fun innerLight() = shots("inner-light", Screens.inner, dark = false)
+    @Test @Config(qualifiers = Screens.INNER) fun halfOpened() = shots("half-opened", Screens.halfOpened)
+
+    private fun shots(name: String, layout: WindowLayout, dark: Boolean = true, fontScale: Float = 1f) {
+        start(layout, dark, fontScale)
+        compose.saveScreenshot("$name-shelf")
+        compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
+        compose.saveScreenshot("$name-manga")
+        back()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.saveScreenshot("$name-settings")
+    }
+}

@@ -118,7 +118,7 @@ fun LetterTile(name: String, modifier: Modifier = Modifier, size: Dp = 28.dp, on
     val colors = Shiori.colors
     val (background, letter) = if (onAccent) colors.onAccent.copy(alpha = 0.22f) to colors.onAccent else colors.avatar(name)
     Box(modifier.size(size).clip(Radius.tile).background(background), contentAlignment = Alignment.Center) {
-        Text(firstLetter(name), color = letter, style = ShioriType.label)
+        Text(firstLetter(name), color = letter, style = ShioriType.label.copy(fontSize = fixed(size * 0.46f)))
     }
 }
 

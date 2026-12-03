@@ -1,0 +1,58 @@
+package shiori.android
+
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import androidx.test.espresso.Espresso.pressBack
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The real activity on a device or emulator, with the debug build's made-up content. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class SmokeTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private fun tab(name: String) = compose.onNode(hasText(name) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+
+    @Test fun walksThroughTheApp() {
+        assumeTrue(BuildConfig.USE_FAKES)
+        compose.waitUntilAtLeastOneExists(hasText("Harbor of Paper Lanterns"), 10_000)
+        tab("Browse").performClick()
+        tab("Browse").assertIsSelected()
+        tab("Activity").performClick()
+        tab("Activity").assertIsSelected()
+        pressBack()
+        tab("Downloaded").assertIsSelected()
+        compose.onNodeWithText("Harbor of Paper Lanterns").performClick()
+        compose.onNodeWithText("Read").performClick()
+        compose.onNodeWithContentDescription("Reading settings").performClick()
+        compose.onNodeWithText("Repositories and extensions").performScrollTo().performClick()
+        pressBack()
+        pressBack()
+        pressBack()
+        pressBack()
+        tab("Downloaded").assertIsSelected()
+    }
+
+    @Test fun keepsTheScreenWhenRecreated() {
+        assumeTrue(BuildConfig.USE_FAKES)
+        compose.waitUntilAtLeastOneExists(hasText("Moonlit Market"), 10_000)
+        compose.onNodeWithText("Moonlit Market").performClick()
+        compose.onNodeWithText("Read").assertExists()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Read").assertExists()
+    }
+}

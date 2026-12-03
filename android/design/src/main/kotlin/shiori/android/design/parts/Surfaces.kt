@@ -23,9 +23,11 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import shiori.android.design.theme.Shiori
@@ -91,6 +93,10 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
     }
 }
 
+/** Text inside a shape of fixed size does not grow with the font scale; what it says is repeated elsewhere. */
+@Composable
+internal fun fixed(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
+
 /** Rose count, e.g. running downloads. */
 @Composable
 fun Badge(count: Int, modifier: Modifier = Modifier) {
@@ -98,5 +104,5 @@ fun Badge(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier.heightIn(min = 18.dp).background(colors.accent, Radius.pill).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(if (count > 99) "99+" else "$count", color = colors.onAccent, style = ShioriType.badge) }
+    ) { Text(if (count > 99) "99+" else "$count", color = colors.onAccent, style = ShioriType.badge.copy(fontSize = fixed(11.dp))) }
 }

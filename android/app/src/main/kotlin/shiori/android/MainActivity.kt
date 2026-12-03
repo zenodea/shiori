@@ -46,14 +46,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val up = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> true
-            KeyEvent.KEYCODE_VOLUME_DOWN -> false
-            else -> return super.dispatchKeyEvent(event)
-        }
-        val handler = volumeKeys.handler ?: return super.dispatchKeyEvent(event)
-        // The reader takes the press; the release is swallowed too so no volume panel shows.
-        return if (event.action == KeyEvent.ACTION_DOWN) handler(up) || super.dispatchKeyEvent(event) else true
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val up = keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        val volume = up || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        return (volume && volumeKeys.handler?.invoke(up) == true) || super.onKeyDown(keyCode, event)
+    }
+
+    // The release of a key the reader took is swallowed too, so no volume panel or sound follows.
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val volume = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        return (volume && volumeKeys.handler != null) || super.onKeyUp(keyCode, event)
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import shiori.android.R
 import shiori.android.design.layout.LocalWindowLayout
 import shiori.android.design.parts.Badge
@@ -142,7 +144,15 @@ private fun SectionButton(item: SectionItem, selected: Boolean, running: Int, mo
             // Selected, the pill is rose too: the badge would not show on it.
             if (badge > 0 && !selected) Badge(badge, Modifier.align(Alignment.TopEnd).clearAndSetSemantics {})
         }
-        Text(item.label, color = color, style = ShioriType.nav, textAlign = TextAlign.Center)
+        // One word never breaks: with very large text it shrinks to fit instead.
+        Text(
+            item.label,
+            color = color,
+            style = ShioriType.nav,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = ShioriType.nav.fontSize),
+        )
     }
 }
 
