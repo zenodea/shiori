@@ -18,8 +18,29 @@ import java.io.IOException
 /** What the source lists, as it lists it. [failure] is set when it could not say and something is on the device. */
 data class ChapterList(val listed: List<Chapter>, val failure: Throwable? = null)
 
+/** What the source listed a while ago. [isFresh]: so recently that asking again is not worth it. */
+class KnownChapters(val listed: List<Chapter>, val isFresh: Boolean)
+
 /** One manga, its chapters and pages: from the source, or from the device when the source fails. */
-class MangaCatalog(private val sources: SourcesFacade, private val downloads: DownloadsFacade) {
+class MangaCatalog(
+    private val sources: SourcesFacade,
+    private val downloads: DownloadsFacade,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private class Answer(val listed: List<Chapter>, val at: Long)
+
+    // For going from a manga to its reader and back, not for keeping: it is gone with the process.
+    private val answers = object : LinkedHashMap<Any, Answer>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<Any, Answer>) = size > MAX_ANSWERS
+    }
+
+    /** The source's last answer to [chapterList], when that is not long ago. */
+    fun knownChapters(manga: Manga): KnownChapters? {
+        val answer = synchronized(answers) { answers[manga.identity()] } ?: return null
+        val age = now() - answer.at
+        return if (age in 0 until KEPT_MS) KnownChapters(answer.listed, isFresh = age < FRESH_MS) else null
+    }
+
     /** The saved copy of exactly this manga, after the first scan of the library. */
     suspend fun saved(manga: Manga): SavedManga? = downloads.library.first { it.loaded }.manga.firstOrNull { it.manga.isSame(manga) }
 
@@ -35,7 +56,9 @@ class MangaCatalog(private val sources: SourcesFacade, private val downloads: Do
     /** The source's answer, which can take long or never come: show [chaptersOf] meanwhile. Throws when the source fails and nothing is saved. */
     suspend fun chapterList(manga: Manga): ChapterList =
         try {
-            ChapterList(sources.chapters(manga.id))
+            val listed = sources.chapters(manga.id)
+            synchronized(answers) { answers[manga.identity()] = Answer(listed, now()) }
+            ChapterList(listed)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -58,6 +81,14 @@ class MangaCatalog(private val sources: SourcesFacade, private val downloads: Do
         } catch (error: Exception) {
             saved() ?: throw error
         }
+
+    private fun Manga.identity(): Any = Triple(sourceId, id, url)
+
+    private companion object {
+        const val MAX_ANSWERS = 8
+        const val FRESH_MS = 2 * 60_000L
+        const val KEPT_MS = 30 * 60_000L
+    }
 }
 
 /** Source ids alone are not enough: the same id can belong to another source. */
@@ -76,6 +107,10 @@ fun Throwable.forUser(): String {
         else -> UNKNOWN
     }
 }
+
+/** The site's browser check, when that is what stands in the way. */
+fun Throwable.browserCheck(): EngineError.CloudflareChallenge? =
+    generateSequence(this) { it.cause }.take(20).firstNotNullOfOrNull { (it as? EngineException)?.error as? EngineError.CloudflareChallenge }
 
 private const val UNKNOWN = "Something went wrong. Try again."
 
