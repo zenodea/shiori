@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -18,10 +20,13 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,12 +46,26 @@ internal fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, sel
         Column(Modifier.selectableGroup()) {
             options.forEach { (value, label) ->
                 val on = value == selected
-                OptionRow(label, Modifier.selectable(on, role = Role.RadioButton) { onChoose(value) }) {
+                OptionRow(label, Modifier.opensHere(on).selectable(on, role = Role.RadioButton) { onChoose(value) }) {
                     if (on) Icon(ShioriIcons.Check, null, Modifier.size(18.dp), tint = Shiori.colors.accentText)
                 }
             }
         }
     }
+}
+
+/** A list that opens scrolls to this when it is the [current] choice. */
+@Composable
+internal fun Modifier.opensHere(current: Boolean): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    if (current) {
+        LaunchedEffect(view) {
+            // Once it is laid out.
+            withFrameNanos {}
+            view.bringIntoView()
+        }
+    }
+    return bringIntoViewRequester(view)
 }
 
 @Composable

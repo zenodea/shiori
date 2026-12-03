@@ -2,10 +2,12 @@ package shiori.android.ui.repositories
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -189,6 +191,19 @@ class RepositoriesTest : ScreenTestBase() {
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("Available (9)")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Installed (2)").assertExists()
         compose.onNodeWithText("Updates (1)").assertExists()
+    }
+
+    @Test fun `the language dialog opens at the current language`() {
+        val codes = listOf("ar", "bg", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "hu", "id", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "vi", "zh")
+        sources.catalog = codes.mapIndexed { i, code -> manyExtensions(40)[i + 3].copy(language = code, isInstalled = false, hasUpdate = false) }
+        start()
+        compose.onNodeWithText("All languages").performClick()
+        compose.onNodeWithText("Vietnamese").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Available (1)")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Vietnamese").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Vietnamese") and isSelected()).assertIsDisplayed()
+        compose.onNodeWithText("Arabic").assertIsNotDisplayed()
     }
 
     @Test fun `a source's settings are shown and set`() {
