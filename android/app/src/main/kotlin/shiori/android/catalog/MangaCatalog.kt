@@ -32,7 +32,7 @@ class MangaCatalog(private val sources: SourcesFacade, private val downloads: Do
         return readingOrder(listed, saved(manga)?.chapters.orEmpty().map { it.chapter }).asReversed()
     }
 
-    /** Join with what is saved by [readingOrder]. Throws when the source fails and nothing is saved. */
+    /** The source's answer, which can take long or never come: show [chaptersOf] meanwhile. Throws when the source fails and nothing is saved. */
     suspend fun chapterList(manga: Manga): ChapterList =
         try {
             ChapterList(sources.chapters(manga.id))

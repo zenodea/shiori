@@ -70,9 +70,8 @@ internal fun ShelfDetail(
     val list = rememberLazyListState()
     val rows = remember(saved.chapters) { chapterRows(readingOrder(emptyList(), saved.chapters.map { it.chapter }).asReversed()) }
     val numbers = numberWidth(remember(rows) { rows.map { it.number } })
-    val missing = remember(listed, saved.chapters) {
-        if (listed == null) 0 else readingOrder(listed, saved.chapters.map { it.chapter }).size - saved.chapters.size
-    }
+    val order = remember(listed, saved.chapters) { readingOrder(listed.orEmpty(), saved.chapters.map { it.chapter }) }
+    val missing = order.size - saved.chapters.size
     val more = if (missing > 0) "Get the other $missing" else "All chapters"
     Box(
         Modifier
@@ -99,7 +98,7 @@ internal fun ShelfDetail(
                 }
             }
             item("buttons") {
-                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(null) }, modifier, ShioriIcons.Book) }
+                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(order.firstOrNull()?.id) }, modifier, ShioriIcons.Book) }
                 val open = @Composable { modifier: Modifier -> SecondaryButton(more, onOpen, modifier) }
                 val modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
                 if (largeText()) {

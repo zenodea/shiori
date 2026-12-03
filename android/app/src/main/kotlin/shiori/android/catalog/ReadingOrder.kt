@@ -1,6 +1,8 @@
 package shiori.android.catalog
 
+import shiori.app.library.LibraryState
 import shiori.core.Chapter
+import shiori.core.Manga
 
 /**
  * Every chapter once, first chapter first: what the source lists ([listed], in its order; empty when
@@ -29,6 +31,16 @@ fun readingOrder(listed: List<Chapter>, saved: List<Chapter>): List<Chapter> {
     val placed = rows.mapTo(HashSet()) { it.id }
     val rest = unlisted.filterNot { it.id in placed }.distinctBy { it.id }.sortedBy { it.sortNumber }
     return merge(inOrder(rows), rest)
+}
+
+/**
+ * What can be shown of [manga] now, in [readingOrder]: the saved chapters at once, with the source's
+ * ones when it has answered ([listed] is null until then). Null while there is nothing to show yet.
+ */
+fun LibraryState.chaptersOf(manga: Manga, listed: List<Chapter>?): List<Chapter>? {
+    if (!loaded) return null
+    val saved = this.manga.firstOrNull { it.manga.isSame(manga) }
+    return if (listed == null && saved == null) null else readingOrder(listed.orEmpty(), saved?.chapters.orEmpty().map { it.chapter })
 }
 
 /**

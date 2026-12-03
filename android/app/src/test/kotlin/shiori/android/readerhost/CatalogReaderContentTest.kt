@@ -1,10 +1,12 @@
 package shiori.android.readerhost
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -67,7 +69,8 @@ class CatalogReaderContentTest {
         }
     }
 
-    private fun content(sources: SourcesFacade, downloads: DownloadsFacade) = CatalogReaderContent(manga, MangaCatalog(sources, downloads), downloads)
+    private fun content(sources: SourcesFacade, downloads: DownloadsFacade, start: String? = null) =
+        CatalogReaderContent(manga, MangaCatalog(sources, downloads), downloads, start)
 
     private fun CatalogReaderContent.list(): List<ReaderChapter> = runBlocking { withTimeout(10_000) { chapters.filterNotNull().first() } }
 
@@ -97,6 +100,42 @@ class CatalogReaderContentTest {
         assertEquals(listOf("c1", "c2", "old", "c4", "c6"), content.list().map { it.id })
         assertEquals(List(4) { ChapterState.Saved } + ChapterState.Missing, content.list().map { it.state })
         for (id in listOf("c1", "c2", "old", "c4")) assertTrue(content.opens(id), id)
+    }
+
+    private fun CatalogReaderContent.await(size: Int) = runBlocking { withTimeout(10_000) { chapters.filterNotNull().first { it.size == size } } }
+
+    @Test fun `a source that never answers keeps no saved chapter waiting`() {
+        val downloads = onDisk(chapter(5), chapter(6))
+        for (start in listOf(null, "c6")) {
+            val content = content(sources { awaitCancellation() }, downloads, start)
+            assertEquals(listOf("c5", "c6"), content.list().map { it.id })
+            assertTrue(content.opens("c5") && content.opens("c6"))
+            assertEquals("c6", content.opened.value)
+        }
+    }
+
+    @Test fun `the source's chapters join around the one being read`() {
+        val answer = CompletableDeferred<List<Chapter>>()
+        val content = content(sources { answer.await() }, onDisk(chapter(5), chapter(6)), "c5")
+        assertEquals(listOf("c5", "c6"), content.list().map { it.id })
+        assertTrue(content.opens("c5"))
+        answer.complete((8 downTo 4).map { chapter(it) })
+        assertEquals(listOf("c4", "c5", "c6", "c7", "c8"), content.await(5).map { it.id })
+        assertEquals(listOf("c4", "c6"), listOf(false, true).map { content.neighbour("c5", it) })
+        assertTrue(content.opens("c5"))
+    }
+
+    @Test fun `a chapter that is not saved waits, and never turns into another one`() {
+        val answer = CompletableDeferred<List<Chapter>>()
+        val content = content(sources { answer.await() }, onDisk(chapter(5)), "c7")
+        Thread.sleep(200)
+        assertEquals(null, content.chapters.value)
+        answer.complete(listOf(chapter(7), chapter(5)))
+        assertEquals(listOf("c5", "c7"), content.await(2).map { it.id })
+
+        val offline = content(sources { throw EngineException(EngineError.NetworkUnavailable) }, onDisk(chapter(5)), "c7")
+        assertEquals("Check your connection and try again.", runBlocking { withTimeout(10_000) { offline.chaptersError.filterNotNull().first() } })
+        assertEquals(null, offline.chapters.value)
     }
 
     @Test fun `another manga with the same id is not this one`() {

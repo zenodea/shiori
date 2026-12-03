@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -34,12 +35,15 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -90,7 +94,7 @@ class MangaScreenTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun Screen(layout: WindowLayout, container: AppContainer, manga: Manga = Demo.harbor, dark: Boolean = true, fontScale: Float = 1f) {
+    private fun Screen(layout: WindowLayout, container: AppContainer, manga: Manga = Demo.harbor, dark: Boolean = true, fontScale: Float = 1f, store: ViewModelStore = this.store) {
         navigator = rememberNavigator()
         val owner = object : ViewModelStoreOwner { override val viewModelStore = store }
         CompositionLocalProvider(
@@ -133,7 +137,7 @@ class MangaScreenTest {
         text("Aki Mori · Hoshi Scans").assertIsDisplayed()
         text("30 of 42 on this phone").assertIsDisplayed()
         text("Read").performClick()
-        assertEquals(Route.Reader(Demo.harbor.toRef(), null), navigator.current)
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:1"), navigator.current)
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `a row opens its chapter`() {
@@ -290,6 +294,136 @@ class MangaScreenTest {
     @Test fun `an unfolded phone is a phone`() = assertEquals("this phone", savedOn(Screens.inner))
 
     @Test fun `half of a foldable's screen is a phone`() = assertEquals("this phone", savedOn(large, hingeSensor = true))
+
+    /** Answers when told to, or never. */
+    private class Slow(private val base: SourcesFacade = FakeSources()) : SourcesFacade by base {
+        val answer = CompletableDeferred<List<Chapter>>()
+        override suspend fun details(mangaId: String): Manga = awaitCancellation()
+        override suspend fun chapters(mangaId: String): List<Chapter> = answer.await()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `saved chapters do not wait for a source that never answers`() {
+        start(Screens.cover, container(Slow()))
+        row("030").assertIsDisplayed()
+        text("30 on this phone").assertIsDisplayed()
+        text("Looking for more…").assertIsDisplayed()
+        gone("All chapters on this phone")
+        gone("Download")
+        compose.saveScreenshot("manga-waiting")
+        text("Read").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:1"), navigator.current)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `what the device knows of the manga does not wait either`() {
+        val described = Demo.harbor.copy(description = "From the device")
+        downloads.library.value = downloads.library.value.copy(
+            manga = downloads.library.value.manga.map { if (it.manga == Demo.harbor) it.copy(manga = described) else it },
+        )
+        start(Screens.cover, container(Slow()))
+        text("From the device").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `Read starts with the first chapter known`() {
+        downloads.library.value = downloads.library.value.copy(manga = emptyList())
+        downloads.save(Demo.harbor, Demo.chapters(Demo.harbor).filter { it.number in 5.0..10.0 })
+        val slow = Slow()
+        start(Screens.cover, container(slow))
+        row("010")
+        text("Read").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:5"), navigator.current)
+        compose.runOnUiThread { navigator.back() }
+        slow.answer.complete(Demo.chapters(Demo.harbor))
+        text("6 of 42 on this phone")
+        text("Read").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:1"), navigator.current)
+    }
+
+    /** Where the row is, from the top of the list. */
+    private fun top(text: String) = row(text).fetchSemanticsNode().positionInRoot.y
+
+    private fun arrives(slow: Slow) {
+        slow.answer.complete(Demo.chapters(Demo.harbor))
+        text("Download the other 11")
+        gone("Looking for more")
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `the source's chapters join without moving the list or the selection`() {
+        val slow = Slow()
+        start(Screens.cover, container(slow))
+        row("030")
+        scrollTo("012")
+        row("015").performTouchInput { longClick() }
+        box("015").assertIsOn()
+        val before = top("015")
+        slow.answer.complete(Demo.chapters(Demo.harbor))
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Looking", substring = true)).fetchSemanticsNodes().isEmpty() }
+        text("1 selected").assertIsDisplayed()
+        text("Delete 1 chapter").assertIsDisplayed()
+        // The selection bar is there in both cases, so the list has not changed size.
+        assertEquals(before, top("015"))
+        text("Cancel").performClick()
+        text("Download the other 11").assertIsDisplayed()
+        scrollTo("042")
+        row("042").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.INNER) fun `a list scrolled by a little stays too`() {
+        val slow = Slow()
+        start(Screens.inner, container(slow))
+        row("030")
+        compose.onNodeWithTag("chapters").performTouchInput { swipeUp(startY = centerY, endY = centerY - 60f, durationMillis = 1_000) }
+        compose.waitForIdle()
+        val before = top("028")
+        arrives(slow)
+        assertEquals(before, top("028"))
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `at the top the list stays at the top`() {
+        val slow = Slow()
+        start(Screens.cover, container(slow))
+        row("030")
+        arrives(slow)
+        text("30 of 42 on this phone").assertIsDisplayed()
+        row("042").assertIsDisplayed()
+    }
+
+    /** Nothing but the saved state survives a restore: the second process has its own view model and [slow]. */
+    private fun dying(slow: Slow): StateRestorationTester = StateRestorationTester(compose).apply {
+        val containers = ArrayDeque(listOf(container(), container(slow)))
+        setContent { Screen(Screens.cover, remember { containers.removeFirst() }, store = remember { ViewModelStore() }) }
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `after process death the list is where it was before the source answers`() {
+        val slow = Slow()
+        val restoration = dying(slow)
+        row("042")
+        text("Download the other 11")
+        scrollTo("012")
+        val before = top("015")
+        restoration.emulateSavedInstanceStateRestore()
+        row("015")
+        text("Looking for more…")
+        assertEquals(before, top("015"), 1f)
+        slow.answer.complete(Demo.chapters(Demo.harbor))
+        text("Download the other 11")
+        assertEquals(before, top("015"), 1f)
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `after process death a place the device lacks comes back with the source`() {
+        downloads.library.value = downloads.library.value.copy(manga = emptyList())
+        downloads.save(Demo.harbor, Demo.chapters(Demo.harbor).filter { it.number > 37 })
+        val slow = Slow()
+        val restoration = dying(slow)
+        row("042")
+        text("Download the other 36")
+        scrollTo("012")
+        val before = top("015")
+        restoration.emulateSavedInstanceStateRestore()
+        text("Looking for more…")
+        slow.answer.complete(Demo.chapters(Demo.harbor))
+        row("015")
+        assertEquals(before, top("015"), 1f)
+    }
 
     @Test @Config(qualifiers = Screens.COVER) fun `nothing saved and offline can be tried again`() {
         val sources = FakeSources().apply { failure = EngineException(EngineError.NetworkUnavailable) }

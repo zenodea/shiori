@@ -13,13 +13,11 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import shiori.android.catalog.ChapterList
 import shiori.android.catalog.MangaCatalog
+import shiori.android.catalog.chaptersOf
 import shiori.android.catalog.forUser
-import shiori.android.catalog.isSame
 import shiori.android.catalog.neighbour
 import shiori.android.catalog.numberText
-import shiori.android.catalog.readingOrder
 import shiori.android.downloads.DownloadsFacade
 import shiori.android.reader.ReaderChapter
 import shiori.android.reader.ReaderContent
@@ -32,15 +30,20 @@ internal class CatalogReaderContent(
     private val manga: Manga,
     private val catalog: MangaCatalog,
     private val downloads: DownloadsFacade,
+    /** The chapter the reader starts with; null for the first one. */
+    start: String? = null,
 ) : ViewModel(), ReaderContent {
-    private val list = MutableStateFlow<ChapterList?>(null)
+    private val listed = MutableStateFlow<List<Chapter>?>(null)
+    private val _opened = MutableStateFlow(start)
     private val error = MutableStateFlow<String?>(null)
 
-    /** First chapter first; null until the source has answered and the library is known. */
+    /** The chapter whose pages were asked for last. */
+    val opened: StateFlow<String?> = _opened.asStateFlow()
+
+    /** First chapter first. Saved chapters do not wait for the source; a [start] that is not saved does. */
     private val ordered: StateFlow<List<Chapter>?> =
-        combine(list, downloads.library) { list, library ->
-            if (list == null || !library.loaded) return@combine null
-            readingOrder(list.listed, library.manga.firstOrNull { it.manga.isSame(manga) }?.chapters.orEmpty().map { it.chapter })
+        combine(listed, downloads.library) { listed, library ->
+            library.chaptersOf(manga, listed)?.takeIf { chapters -> listed != null || start == null || chapters.any { it.id == start } }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     override val mangaTitle: String = manga.title
@@ -59,7 +62,8 @@ internal class CatalogReaderContent(
         viewModelScope.launch {
             error.value = null
             try {
-                list.value = catalog.chapterList(manga)
+                val answer = catalog.chapterList(manga)
+                if (answer.failure == null) listed.value = answer.listed else error.value = answer.failure.forUser()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -72,6 +76,7 @@ internal class CatalogReaderContent(
 
     override suspend fun loadPages(chapterId: String): List<ReaderPage> {
         val chapter = checkNotNull(ordered.value?.firstOrNull { it.id == chapterId }) { "Unknown chapter" }
+        _opened.value = chapterId
         return catalog.pages(manga, chapter).sortedBy { it.index }.map { ReaderPage(it.imageUrl) }
     }
 
