@@ -177,7 +177,9 @@ class HeldMtpSessionTest {
         try {
             waitUntil { native.opens.get() == 1 }
             native.heartbeatFails.set(true)
-            waitUntil { native.releases.get() == 1 }
+            // The session releases the device first and reports it after.
+            waitUntil { statuses.lastOrNull() is KindleDeviceStatus.Unavailable }
+            assertEquals(1, native.releases.get())
             assertEquals(HeldMtpSession.SESSION_LOST_MESSAGE, (statuses.last() as KindleDeviceStatus.Unavailable).helpText)
         } finally {
             held.close()
