@@ -3,6 +3,9 @@ package shiori.android.readerhost
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -50,30 +53,33 @@ class ReaderRouteTest {
         }
     }
 
-    private fun shows(number: String) =
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText(number, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    /** The chapter's name, as text or for TalkBack. */
+    private fun named(number: Int): SemanticsMatcher {
+        val name = all.first { it.number == number.toDouble() }.name
+        return hasText(name, substring = true) or hasContentDescription(name, substring = true)
+    }
 
-    private fun name(number: Int) = all.first { it.number == number.toDouble() }.name
+    private fun shows(number: Int) = compose.waitUntil(5_000) { compose.onAllNodes(named(number)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun `without a chapter it stays with the first one known when earlier ones arrive`() {
         val container = container()
         val restoration = StateRestorationTester(compose)
         restoration.setContent { Route(container, null) }
-        shows(name(5))
+        shows(5)
         answer.complete(all)
         // Let the longer list arrive.
         repeat(10) { Thread.sleep(50); compose.waitForIdle() }
-        shows(name(5))
+        shows(5)
         restoration.emulateSavedInstanceStateRestore()
-        shows(name(5))
+        shows(5)
     }
 
     @Test fun `a chapter that is not saved waits for the source`() {
         val container = container()
         compose.setContent { Route(container, "${Demo.harbor.id}:2") }
         repeat(6) { Thread.sleep(50); compose.waitForIdle() }
-        compose.onNode(hasText(name(5), substring = true)).assertDoesNotExist()
+        compose.onAllNodes(named(5)).assertCountEquals(0)
         answer.complete(all)
-        shows(name(2))
+        shows(2)
     }
 }
