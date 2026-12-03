@@ -147,7 +147,8 @@ Requests end after 90 seconds, images after 120, starting an extension after 15.
 - Some extensions ask for a newer WebView than the device has, and say so.
 - Search uses a source's default filters. Filters have no interface yet.
 - Buttons and headings in a source's settings are left out; switches, lists and text fields work. Uninstalling forgets
-  the settings. A cover-quality choice nobody touched is set to its lowest value before the first list, as on desktop.
+  the settings. A cover-quality choice nobody touched is set to the middle of three or more values before the first list
+  (MangaDex: 512 px), because the lowest is blurred on an unfolded screen. Desktop takes the lowest.
 - Extensions use reflection on private members of the interface (`HttpSource.headers$delegate`), so the shrinker rules
   keep those too. Reflection on private members of libraries is not covered.
 - The titles of opened manga (at most 500) are kept in `filesDir/sources/manga`, because some extensions need them back

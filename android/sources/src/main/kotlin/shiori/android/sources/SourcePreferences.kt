@@ -45,7 +45,7 @@ internal object SourcePreferences {
         }
     }
 
-    /** Sets a cover-quality choice nobody has touched yet to its lowest value, as the desktop app does. */
+    /** Sets a cover-quality choice nobody has touched yet to [middleQuality]. */
     fun lowerCoverQuality(context: Context, source: Source) {
         if (source !is ConfigurableSource) return
         // Building the screen stores the defaults, so look at what was stored before that.
@@ -54,12 +54,22 @@ internal object SourcePreferences {
             val words = "${it.key} ${it.title}"
             it.key !in stored && words.contains("cover", ignoreCase = true) && words.contains("quality", ignoreCase = true)
         } ?: return
-        val labels = choice.entries.orEmpty().map { it.toString() }
+        val value = middleQuality(choice.entries.orEmpty().map { it.toString() }, choice.entryValues.orEmpty().map { it.toString() }) ?: return
+        choice.change(value) { choice.value = value }
+    }
+
+    /** Sharp enough for an unfolded screen, without the original: the middle of three or more, else the lowest. */
+    fun middleQuality(labels: List<String>, values: List<String>): String? {
         val low = labels.indexOfFirst { label ->
             listOf("low", "small", "minimum", "data saver").any { label.contains(it, ignoreCase = true) }
         }
-        val value = choice.entryValues.orEmpty().let { it.getOrNull(low) ?: it.lastOrNull() }?.toString() ?: return
-        choice.change(value) { choice.value = value }
+        val index = when {
+            values.size < 3 -> low
+            // Of two in the middle, the lower one.
+            low == 0 -> (values.size - 1) / 2
+            else -> values.size / 2
+        }
+        return values.getOrNull(index) ?: values.lastOrNull()
     }
 
     /** The source may refuse a value, or store it itself, in its change listener. */
