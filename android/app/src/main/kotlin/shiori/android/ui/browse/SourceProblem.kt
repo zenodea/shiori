@@ -18,6 +18,7 @@ import shiori.android.design.parts.ErrorState
 import shiori.engine.EngineError
 import shiori.engine.EngineException
 import shiori.engine.ExtensionNotTrustedException
+import shiori.sourceapi.ChallengeActivity
 import java.io.IOException
 import java.time.Duration
 
@@ -97,9 +98,7 @@ internal fun SourceProblemState(
 /** Opens the browser check of :android:sourceapi; true when the site let the user through. */
 private class ChallengeContract : ActivityResultContract<SourceProblem.Help.Challenge, Boolean>() {
     override fun createIntent(context: Context, input: SourceProblem.Help.Challenge): Intent =
-        Intent().setClassName(context, "shiori.sourceapi.ChallengeActivity")
-            .putExtra("url", input.url)
-            .putExtra("userAgent", input.userAgent)
+        ChallengeActivity.intent(context, input.url, input.userAgent)
 
     override fun parseResult(resultCode: Int, intent: Intent?): Boolean = resultCode == Activity.RESULT_OK
 }

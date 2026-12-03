@@ -57,7 +57,7 @@ owner or the orchestrator first; adding to it is fine once agreed, changing it b
 | `VolumeKeys` | `:android:reader` | `LocalVolumeKeys.current.handler` while the reader shows; clear it on leave. |
 | `AppContainer` | `app/.../di` | Every screen receives it. No service locator, no DI library. |
 
-`RealContainer` still uses `NoSources`; replace it with `createSourcesFacade(context)` when `:android:sources` lands.
+`RealContainer` gets its sources from `createSourcesFacade(context)`; how they work is in [SOURCES.md](SOURCES.md).
 `LibraryDownloads` works while the process lives; the foreground service, Wi-Fi only and restart are still to come.
 
 ## Navigation and state
