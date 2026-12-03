@@ -20,3 +20,10 @@ out/
 .AppleDouble
 .LSOverride
 ._*
+
+# Android
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
