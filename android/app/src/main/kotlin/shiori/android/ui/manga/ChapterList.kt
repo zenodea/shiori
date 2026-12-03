@@ -33,6 +33,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,7 @@ internal class ChapterActions(
 internal fun ChapterList(
     ui: MangaUi,
     state: LazyListState,
+    place: ChapterPlace,
     reveal: StaggeredReveal,
     selection: ChapterSelection,
     actions: ChapterActions,
@@ -107,6 +109,7 @@ internal fun ChapterList(
     val colors = Shiori.colors
     val rows = ui.rows
     if (rows != null) RevealViewport(reveal, state)
+    if (rows != null) SideEffect { place.keep(rows, before = if (ui.loaded.failure != null) 3 else 2, complete = !ui.waiting) }
     // The restored position must not be lost on a list that is still empty.
     val placeholderState = rememberLazyListState()
     val shown = if (rows == null) placeholderState else state
@@ -143,7 +146,7 @@ internal fun ChapterList(
             stickyHeader("heading", contentType = "heading") { ChaptersHeading(ui, shown, selection, actions, sheet) }
             val failure = ui.loaded.failure
             if (rows != null && failure != null) {
-                item("notice", contentType = "notice") { Notice(failure, ui.loaded.onlySaved, actions.refresh, Modifier.moving(this)) }
+                item("notice", contentType = "notice") { Notice(failure, ui.onlySaved, actions.refresh, Modifier.moving(this)) }
             }
             when {
                 rows == null && failure != null -> item("error") {
@@ -266,7 +269,12 @@ private fun ChaptersHeading(ui: MangaUi, state: LazyListState, selection: Chapte
                     color = colors.text,
                     style = ShioriType.paneTitle.tabular(),
                 )
-                if (selecting) Text("Hold to select a range", color = colors.textMuted, style = ShioriType.small)
+                val more = when {
+                    selecting -> "Hold to select a range"
+                    ui.waiting -> "Looking for more…"
+                    else -> null
+                }
+                if (more != null) Text(more, color = colors.textMuted, style = ShioriType.small)
             }
         }
         if (!ui.rows.isNullOrEmpty()) {

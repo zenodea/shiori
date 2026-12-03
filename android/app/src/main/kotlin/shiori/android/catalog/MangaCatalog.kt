@@ -15,8 +15,8 @@ import shiori.engine.TrustCheck
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/** [failure] is set when the source failed and [chapters] are only the ones on the device. */
-data class ChapterList(val chapters: List<Chapter>, val failure: Throwable? = null)
+/** What the source lists, as it lists it. [failure] is set when it could not say and something is on the device. */
+data class ChapterList(val listed: List<Chapter>, val failure: Throwable? = null)
 
 /** One manga, its chapters and pages: from the source, or from the device when the source fails. */
 class MangaCatalog(private val sources: SourcesFacade, private val downloads: DownloadsFacade) {
@@ -26,18 +26,21 @@ class MangaCatalog(private val sources: SourcesFacade, private val downloads: Do
     suspend fun details(manga: Manga): Manga =
         orSaved({ sources.details(manga.id) }) { saved(manga)?.manga }
 
-    /** As the source lists them (newest first); offline, the saved ones, newest first. */
-    suspend fun chapters(manga: Manga): List<Chapter> = chapterList(manga).chapters
+    /** The source's and the saved chapters, newest first. Throws when the source fails and nothing is saved. */
+    suspend fun chapters(manga: Manga): List<Chapter> {
+        val listed = chapterList(manga).listed
+        return readingOrder(listed, saved(manga)?.chapters.orEmpty().map { it.chapter }).asReversed()
+    }
 
-    /** [chapters], and whether they are only the saved ones. Throws when the source fails and nothing is saved. */
+    /** The source's answer, which can take long or never come: show [chaptersOf] meanwhile. Throws when the source fails and nothing is saved. */
     suspend fun chapterList(manga: Manga): ChapterList =
         try {
             ChapterList(sources.chapters(manga.id))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            val saved = saved(manga)?.chapters?.map { it.chapter }?.asReversed()?.takeIf { it.isNotEmpty() } ?: throw error
-            ChapterList(saved, error)
+            if (saved(manga) == null) throw error
+            ChapterList(emptyList(), error)
         }
 
     /** Saved pages are used whenever they exist, so nothing is fetched twice. */

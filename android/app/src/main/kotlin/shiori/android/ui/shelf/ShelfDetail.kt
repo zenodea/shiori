@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import shiori.android.catalog.coverSource
+import shiori.android.catalog.readingOrder
 import shiori.android.catalog.toRef
 import shiori.android.design.parts.Cover
 import shiori.android.design.parts.ListRow
@@ -53,6 +54,7 @@ import shiori.android.ui.manga.numberWidth
 import shiori.android.ui.manga.onDevice
 import shiori.android.ui.manga.thisDevice
 import shiori.app.library.SavedManga
+import shiori.core.Chapter
 
 /** The selected manga beside the shelf: its saved chapters, newest first. */
 @Composable
@@ -60,15 +62,16 @@ internal fun ShelfDetail(
     saved: SavedManga,
     meta: String,
     /** The chapters the source lists; null when not known. */
-    listed: Set<String>?,
+    listed: List<Chapter>?,
     onRead: (chapterId: String?) -> Unit,
     onOpen: () -> Unit,
 ) {
     val colors = Shiori.colors
     val list = rememberLazyListState()
-    val rows = remember(saved.chapters) { chapterRows(saved.chapters.map { it.chapter }.asReversed()) }
+    val rows = remember(saved.chapters) { chapterRows(readingOrder(emptyList(), saved.chapters.map { it.chapter }).asReversed()) }
     val numbers = numberWidth(remember(rows) { rows.map { it.number } })
-    val missing = listed?.let { ids -> ids.size - saved.chapters.count { it.chapter.id in ids } } ?: 0
+    val order = remember(listed, saved.chapters) { readingOrder(listed.orEmpty(), saved.chapters.map { it.chapter }) }
+    val missing = order.size - saved.chapters.size
     val more = if (missing > 0) "Get the other $missing" else "All chapters"
     Box(
         Modifier
@@ -95,7 +98,7 @@ internal fun ShelfDetail(
                 }
             }
             item("buttons") {
-                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(null) }, modifier, ShioriIcons.Book) }
+                val read = @Composable { modifier: Modifier -> PrimaryButton("Read", { onRead(order.firstOrNull()?.id) }, modifier, ShioriIcons.Book) }
                 val open = @Composable { modifier: Modifier -> SecondaryButton(more, onOpen, modifier) }
                 val modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
                 if (largeText()) {

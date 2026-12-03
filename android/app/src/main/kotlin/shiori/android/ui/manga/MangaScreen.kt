@@ -81,6 +81,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
     val ui by model.ui.collectAsStateWithLifecycle()
     val twoPane = LocalWindowLayout.current.twoPane
     val list = rememberLazyListState()
+    val place = rememberSaveable(saver = ChapterPlace.saver(list)) { ChapterPlace(list) }
     val selection = rememberSaveable(saver = ChapterSelection.Saver) { ChapterSelection() }
     var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -114,7 +115,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
         if (!text.isNullOrBlank()) Description(text, expanded, { expanded = !expanded })
     }
     val read = @Composable { modifier: Modifier ->
-        PrimaryButton("Read", { navigator.open(Route.Reader(manga)) }, modifier.fillMaxWidth(), ShioriIcons.Book, enabled = !ui.nothingToRead)
+        PrimaryButton("Read", { navigator.open(Route.Reader(manga, ui.first)) }, modifier.fillMaxWidth(), ShioriIcons.Book, enabled = !ui.nothingToRead)
     }
 
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -135,7 +136,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
                             .padding(start = 8.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)
                             .surface(Radius.pane),
                     ) {
-                        ChapterList(ui, list, reveal, selection, actions, rowHeight = 50.dp, Modifier.weight(1f))
+                        ChapterList(ui, list, place, reveal, selection, actions, rowHeight = 50.dp, Modifier.weight(1f))
                         bulk()
                     }
                 },
@@ -145,7 +146,7 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
             Column(Modifier.fillMaxSize()) {
                 TopBar(ui.manga.title.takeIf { scrolled }, ui.saved != null, navigator::back) { asking = Asking.REMOVE_ALL }
                 ChapterList(
-                    ui, list, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f),
+                    ui, list, place, reveal, selection, actions, rowHeight = 52.dp, Modifier.weight(1f),
                     hero = {
                         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             SideBySide(manga, ui)
@@ -253,7 +254,7 @@ private fun Titles(ui: MangaUi, title: TextStyle, detail: TextStyle, modifier: M
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(ui.manga.title, Modifier.semantics { heading() }, color = colors.text, style = title)
         if (ui.meta.isNotEmpty()) Text(ui.meta, color = colors.textMuted, style = detail)
-        val total = ui.rows?.size?.takeUnless { ui.loaded.onlySaved }
+        val total = ui.rows?.size?.takeUnless { ui.onlySaved }
         val count = if (ui.rows == null && ui.saved == null) "" else onDevice(ui.savedCount, total)
         val waiting = ui.states.waitingFor?.text()
         AnimatedContent(listOfNotNull(count.ifEmpty { null }, waiting).joinToString(" · "), transitionSpec = { stateChange(reduced) }, label = "count") {

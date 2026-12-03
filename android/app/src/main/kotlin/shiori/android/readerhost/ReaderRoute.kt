@@ -1,8 +1,13 @@
 package shiori.android.readerhost
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import shiori.android.catalog.MangaRef
@@ -13,24 +18,36 @@ import shiori.android.reader.Reader
 import shiori.android.reader.ReaderSettings
 import shiori.android.settings.PageOrder
 import shiori.android.settings.ShioriSettings
+import shiori.android.ui.manga.thisDevice
 
 /** Connects the reader module to the catalog, the downloads and the settings. */
 @Composable
 fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, chapterId: String?) {
-    val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads) }
+    // The chapter to come back to after process death, when the list is loaded again.
+    var opened by rememberSaveable { mutableStateOf(chapterId) }
+    val content = viewModel { CatalogReaderContent(manga.toManga(), container.catalog, container.downloads, opened) }
+    LaunchedEffect(content) { content.opened.collect { if (it != null) opened = it } }
+    // The first chapter is the first one known when the reader opened, also when the source adds earlier ones.
+    var start by rememberSaveable { mutableStateOf(chapterId) }
+    val chapters by content.chapters.collectAsStateWithLifecycle()
+    if (start == null) chapters?.firstOrNull()?.let { start = it.id }
     val settings by container.settings.settings.collectAsStateWithLifecycle()
-    Reader(
-        content = content,
-        initialChapterId = chapterId,
-        settings = remember(settings) { (settings ?: ShioriSettings()).forReader() },
-        onBack = navigator::back,
-        onOpenSettings = { navigator.open(Route.Settings) },
-    )
+    val savedLabel = "On ${thisDevice()}"
+    key(start) {
+        Reader(
+            content = content,
+            initialChapterId = start,
+            settings = remember(settings, savedLabel) { (settings ?: ShioriSettings()).forReader(savedLabel) },
+            onBack = navigator::back,
+            onOpenSettings = { navigator.open(Route.Settings) },
+        )
+    }
 }
 
-private fun ShioriSettings.forReader() = ReaderSettings(
+private fun ShioriSettings.forReader(savedLabel: String) = ReaderSettings(
     rightToLeft = pageOrder == PageOrder.RIGHT_TO_LEFT,
     twoPagesWhenWide = twoPagesWhenWide,
     volumeKeys = volumeKeysTurnPages,
     keepScreenOn = keepScreenOn,
+    savedLabel = savedLabel,
 )

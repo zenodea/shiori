@@ -53,7 +53,8 @@ owner or the orchestrator first; adding to it is fine once agreed, changing it b
 | `SettingsStore` | `app/.../settings` | One `ShioriSettings` value; `update { it.copy(...) }`. |
 | `MangaCatalog` | `app/.../catalog` | Details, chapters and pages from the source, or from the device when offline. Use it instead of `sources.chapters` and `sources.pages`. |
 | `Throwable.forUser()` | `app/.../catalog` | The sentence to show for a failure. Never show exception messages directly. |
-| `ReaderContent`, `Reader` | `:android:reader` | `readerhost` connects them to the catalog. `chapterState()` there says saved, queued, downloading or missing for any chapter row. |
+| `ReaderContent`, `Reader` | `:android:reader` | `readerhost` connects them to the catalog. `ChapterStates` there says saved, queued, downloading or missing for chapter rows. |
+| `readingOrder()`, `neighbour()` | `app/.../catalog` | The one list of a manga's listed and saved chapters, first chapter first, and the chapter to read next. Screens and reader use these; nobody sorts chapters themselves. |
 | `VolumeKeys` | `:android:reader` | `LocalVolumeKeys.current.handler` while the reader shows; clear it on leave. |
 | `AppContainer` | `app/.../di` | Every screen receives it. No service locator, no DI library. |
 

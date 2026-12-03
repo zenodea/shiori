@@ -126,6 +126,25 @@ class ShelfScreenTest {
         assertEquals(Route.Reader(Demo.market.toRef(), "${Demo.market.id}:17"), navigator.current)
     }
 
+    @Test @Config(qualifiers = Screens.INNER) fun `chapters the source dropped are not counted as missing`() {
+        val sources = object : shiori.engine.SourcesFacade by FakeSources() {
+            override suspend fun chapters(mangaId: String) = Demo.chapters(Demo.harbor).filter { it.number > 29 }
+        }
+        start(Screens.inner, FakeContainer(sources))
+        compose.onNodeWithText("30 of 42 on this phone").assertIsDisplayed()
+        compose.onNodeWithText("Get the other 12").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.INNER) fun `Read does not wait for the source`() {
+        val sources = object : shiori.engine.SourcesFacade by FakeSources() {
+            override suspend fun chapters(mangaId: String): List<shiori.core.Chapter> = kotlinx.coroutines.awaitCancellation()
+        }
+        start(Screens.inner, FakeContainer(sources))
+        compose.onNodeWithText("30 on this phone").assertIsDisplayed()
+        compose.onNodeWithText("Read").performClick()
+        assertEquals(Route.Reader(Demo.harbor.toRef(), "${Demo.harbor.id}:1"), navigator.current)
+    }
+
     @Test @Config(qualifiers = Screens.INNER) fun `the rest is one tap away`() {
         start(Screens.inner)
         compose.onNodeWithText("Get the other 12").performClick()

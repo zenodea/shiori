@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,12 +56,17 @@ import shiori.android.design.theme.ShioriType
 import shiori.android.design.theme.tabular
 import shiori.android.reader.ChapterState
 
+/** PackageManager.FEATURE_SENSOR_HINGE_ANGLE, which is newer than the oldest Android Shiori runs on. */
+private const val HINGE_SENSOR = "android.hardware.sensor.hinge_angle"
+
 /** "this phone", or "this tablet" on a large screen that does not fold. */
 @Composable
 @ReadOnlyComposable
 internal fun thisDevice(): String {
     val layout = LocalWindowLayout.current
-    return if (layout.hinge == null && minOf(layout.size.width, layout.size.height) >= 600.dp) "this tablet" else "this phone"
+    // A split screen beside the fold has no hinge of its own, so the device is asked too.
+    val folds = layout.hinge != null || LocalContext.current.packageManager.hasSystemFeature(HINGE_SENSOR)
+    return if (!folds && minOf(layout.size.width, layout.size.height) >= 600.dp) "this tablet" else "this phone"
 }
 
 /** "30 of 42 on this phone" */
