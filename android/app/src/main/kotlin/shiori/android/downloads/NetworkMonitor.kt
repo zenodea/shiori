@@ -37,11 +37,16 @@ internal class NetworkMonitor(context: Context) {
             private fun update() {
                 val now = capabilities
                 _state.value = when {
-                    blocked || now?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true -> NetworkState.NONE
+                    // Not validated: a router without a line, or a sign-in page that answers for every site.
+                    blocked || now == null || !CONNECTED.all(now::hasCapability) -> NetworkState.NONE
                     now.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> NetworkState.UNMETERED
                     else -> NetworkState.METERED
                 }
             }
         })
+    }
+
+    private companion object {
+        val CONNECTED = listOf(NetworkCapabilities.NET_CAPABILITY_INTERNET, NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 }

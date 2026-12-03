@@ -42,7 +42,7 @@ class AppCoverLoader(private val fetch: suspend (Manga) -> ByteArray) : CoverLoa
                         val bytes = source.file?.let(::File)?.takeIf { it.isFile && it.length() <= MAX_IMAGE_BYTES }?.readBytes()
                             ?: (source.remote as? Manga)?.let { fetch(it) }
                         val bitmap = bytes?.let { decodeSmall(it, width) } ?: return@withContext null
-                        cache.put(key, Copy(bitmap, whole = bitmap.width < width || bitmap.width == saneSize(bytes)?.first))
+                        cache.put(key, Copy(bitmap, whole = bitmap.width < width || bitmap.width == saneSize(bytes)?.width))
                         bitmap.asImageBitmap()
                     }
                 } catch (cancelled: CancellationException) {

@@ -25,6 +25,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import shiori.android.covers.isSane
 import shiori.android.fake.Demo
+import shiori.android.testing.png
+import shiori.android.testing.progressiveJpeg
+import shiori.android.testing.webp
 import shiori.android.fake.FakeSettings
 import shiori.android.fake.FakeSources
 import shiori.app.library.DownloadLibrary
@@ -130,6 +133,58 @@ class BackgroundDownloadsTest {
         eventually { assertNotNull(jobs.getPendingJob(DownloadScheduler.TRANSFER_JOB)) }
     }
 
+    @Test fun `after Stop in the Task Manager no host opens the gate`() {
+        QueueFile(folder.root.resolve("queue.json")).write(listOf(QueueEntry("e", Demo.letters, chapters, 1)).toStored())
+        shadowOf(app.getSystemService(android.app.ActivityManager::class.java)).addApplicationExitInfo(
+            org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder()
+                .setReason(android.app.ApplicationExitInfo.REASON_USER_REQUESTED)
+                .setDescription("fully stop ${app.packageName}/0 by user request").setTimestamp(System.currentTimeMillis()).build(),
+        )
+        stalled = false
+        val downloads = downloads()
+        assertFalse(downloads.attach(Host.RESUME_JOB))
+        assertFalse(downloads.isHosted(Host.RESUME_JOB))
+        Thread.sleep(200)
+        assertEquals(DownloadStatus.QUEUED, downloads.items.value.single().status)
+        Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        assertTrue(downloads.attach(Host.TRANSFER_JOB))
+    }
+
+    @Test fun `a resume job that was not needed is replaced by a new one, two minutes later`() {
+        val scheduler = DownloadScheduler(app)
+        scheduler.apply(Plan(Need.NETWORK, wifiOnly = false, visible = false, networkAllowed = true))
+        assertEquals(0, jobs.getPendingJob(DownloadScheduler.RESUME_JOB)!!.minLatencyMillis)
+        scheduler.renewSafetyNet(wifiOnly = false)
+        val job = jobs.getPendingJob(DownloadScheduler.RESUME_JOB)!!
+        assertEquals(120_000L to JobInfo.NETWORK_TYPE_ANY, job.minLatencyMillis to job.networkType)
+    }
+
+    @Test @Config(sdk = [33]) fun `the safety net of a running service follows Wi-Fi only`() {
+        val scheduler = DownloadScheduler(app)
+        scheduler.apply(Plan(Need.NETWORK, wifiOnly = false, visible = true, networkAllowed = true))
+        val service = Robolectric.buildService(DownloadService::class.java).create().startCommand(0, 1)
+        assertEquals(JobInfo.NETWORK_TYPE_ANY, jobs.getPendingJob(DownloadScheduler.RESUME_JOB)!!.networkType)
+        scheduler.apply(Plan(Need.NETWORK, wifiOnly = true, visible = true, networkAllowed = true))
+        assertEquals(JobInfo.NETWORK_TYPE_UNMETERED, jobs.getPendingJob(DownloadScheduler.RESUME_JOB)!!.networkType)
+        service.destroy()
+    }
+
+    @Test fun `a network without internet is no network`() {
+        val monitor = NetworkMonitor(app)
+        val callback = shadowOf(app.getSystemService(android.net.ConnectivityManager::class.java)).networkCallbacks.single()
+        val network = org.robolectric.shadows.ShadowNetwork.newInstance(7)
+        val capabilities = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(capabilities).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(capabilities).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        callback.onCapabilitiesChanged(network, capabilities)
+        assertEquals(NetworkState.NONE, monitor.state.value)
+        shadowOf(capabilities).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        callback.onCapabilitiesChanged(network, capabilities)
+        assertEquals(NetworkState.UNMETERED, monitor.state.value)
+        callback.onLost(network)
+        assertEquals(NetworkState.NONE, monitor.state.value)
+    }
+
     @Test @Config(sdk = [33]) fun `up to Android 13 a foreground service runs, with the job as a safety net`() {
         val downloads = downloads()
         downloads.enqueue(Demo.letters, chapters)
@@ -202,6 +257,9 @@ class BackgroundDownloadsTest {
         }
         assertFailsWith<BadImageException> { checkPageImage("<html>Busy</html>".encodeToByteArray()) }
         assertFailsWith<BadImageException> { checkPageImage(byteArrayOf()) }
+        checkPageImage(png(800, 30_000))
+        listOf(png(10_000, 10_000), webp(16_383, 16_383), progressiveJpeg(65_500, 65_500), progressiveJpeg(9, 9) + progressiveJpeg(65_500, 65_500))
+            .forEach { assertFailsWith<TooLargeImageException> { checkPageImage(it) } }
     }
 
     @Test fun `a cover is kept only when it is a picture of a sensible size`() {

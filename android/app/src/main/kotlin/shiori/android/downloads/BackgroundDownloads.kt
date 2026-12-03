@@ -10,8 +10,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -60,23 +60,26 @@ internal class BackgroundDownloads(
         .stateIn(scope, SharingStarted.Eagerly, Gate(open = false))
 
     private val queue = DownloadQueue(
-        sources, store, gate, scope, queueFile.read(), checkImage,
+        sources, store, gate, scope, queueFile.read(), checkImage, CheckMarks(File(context.noBackupFilesDir, "download-checks")),
         freeSpace = { freeSpace(store.root.toFile()) },
         now = SystemClock::elapsedRealtime,
     )
 
     override val library: StateFlow<LibraryState> = store.state
-    override val items: StateFlow<List<DownloadItem>> = combine(queue.entries, gate) { entries, gate -> entries.map { it.toItem(gate) } }
-        .stateIn(scope, SharingStarted.Eagerly, queue.entries.value.map { it.toItem(gate.value) })
+    override val items: StateFlow<List<DownloadItem>> = combine(queue.entries, gate) { entries, gate -> entries.toItems(gate) }
+        .stateIn(scope, SharingStarted.Eagerly, queue.entries.value.toItems(gate.value))
 
     init {
         val notifications = DownloadNotifications(context.applicationContext)
         scope.launch(Dispatchers.IO) {
-            queue.entries.map { it.toStored() }.distinctUntilChanged().conflate().collect(queueFile::write)
+            queue.entries.map { it.toStored() }.distinctUntilChanged().collectLatest { entries ->
+                // On a full disk too, what was cancelled must not come back in the next process.
+                while (!queueFile.write(entries)) delay(WRITE_AGAIN_MS)
+            }
         }
         scope.launch(Dispatchers.Main) {
             combine(queue.entries.map { it.need() }, settings.settings, screen.visible, network, screen.resumes) { need, set, visible, net, resumes ->
-                set?.let { Plan(need, it.downloadOnWifiOnly, visible, net.allowed(it.downloadOnWifiOnly), resumes, resumes == 0 && screen.isStoppedByUser) }
+                set?.let { Plan(need, it.downloadOnWifiOnly, visible, net.allowed(it.downloadOnWifiOnly), resumes, screen.isStoppedByUser) }
             }.distinctUntilChanged().collect { plan -> plan?.let(scheduler::apply) }
         }
         scope.launch { notifications.showProgress(queue.entries, gate, hosts) }
@@ -102,8 +105,7 @@ internal class BackgroundDownloads(
     }
 
     override suspend fun removeManga(manga: Manga) {
-        queue.cancelAndJoin(manga)
-        withContext(Dispatchers.IO) { store.removeManga(manga) }
+        queue.whileStopped(manga) { withContext(Dispatchers.IO) { store.removeManga(manga) } }
         queue.spaceMayBeFree()
     }
 
@@ -114,22 +116,28 @@ internal class BackgroundDownloads(
 
     override suspend fun readSavedPage(page: Page): ByteArray = reader.fetchPageImage(page)
 
-    fun attach(host: Host) {
+    /** False when nothing may run: the user stopped the app and has not opened it since. */
+    fun attach(host: Host): Boolean {
+        if (screen.isStoppedByUser) return false
         hosts.update { it + host }
-        if (host != Host.RESUME_JOB) return
+        if (host != Host.RESUME_JOB) return true
         scope.launch(Dispatchers.Main) {
             queue.spaceMayBeFree()
             delay(SPACE_CHECK_MS)
             if (queue.entries.value.need() == Need.SPACE) scheduler.checkSpaceLater(settings.settings.value?.downloadOnWifiOnly != false)
         }
+        return true
     }
 
     fun detach(host: Host) = hosts.update { it - host }
 
     fun isHosted(host: Host): Boolean = host in hosts.value
 
+    fun renewSafetyNet(wifiOnly: Boolean) = scheduler.renewSafetyNet(wifiOnly)
+
     private companion object {
         const val SPACE_CHECK_MS = 10_000L
+        const val WRITE_AGAIN_MS = 30_000L
     }
 }
 
@@ -153,16 +161,24 @@ internal fun NetworkState.allowed(wifiOnly: Boolean): Boolean =
     this == NetworkState.UNMETERED || (this == NetworkState.METERED && !wifiOnly)
 
 internal fun List<QueueEntry>.need(): Need {
-    val active = filter { it.isActive }
+    // Only the first of each source can run; the ones behind it wait for whatever it waits for.
+    val next = firstOfSources()
     return when {
-        active.isEmpty() -> Need.NONE
-        active.all { it.waitingForSpace } -> Need.SPACE
+        next.isEmpty() -> Need.NONE
+        next.all { it.waitingForSpace } -> Need.SPACE
         else -> Need.NETWORK
     }
 }
 
-internal fun QueueEntry.toItem(gate: Gate): DownloadItem {
-    val waitingFor = if (!isActive) null else if (waitingForSpace) WaitReason.STORAGE else gate.reason
+private fun List<QueueEntry>.firstOfSources() = filter { it.isActive }.distinctBy { it.manga.sourceId }
+
+internal fun List<QueueEntry>.toItems(gate: Gate): List<DownloadItem> {
+    val full = firstOfSources().filter { it.waitingForSpace }.map { it.manga.sourceId }
+    return map { it.toItem(gate, it.manga.sourceId in full) }
+}
+
+private fun QueueEntry.toItem(gate: Gate, waitsForSpace: Boolean): DownloadItem {
+    val waitingFor = if (!isActive) null else if (waitsForSpace) WaitReason.STORAGE else gate.reason
     val runs = status == DownloadStatus.RUNNING && gate.open && !waitingForSpace
     val chapterPart = if (pageCount > 0) pagesDone.toFloat() / pageCount else 0f
     return DownloadItem(

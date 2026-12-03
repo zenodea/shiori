@@ -2,13 +2,15 @@ package shiori.android.downloads
 
 import android.util.AtomicFile
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.decodeFromJsonElement
 import shiori.app.library.DownloadStatus
 import shiori.core.Chapter
 import shiori.core.Manga
 import shiori.engine.EngineError
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.time.Instant
 
@@ -16,35 +18,47 @@ import java.time.Instant
  * What is left to save, so it goes on after the process dies or the phone restarts. Finished and
  * cancelled entries are left out: the file is a to-do list, not a history.
  */
-internal class QueueFile(file: File) {
-    private val file = AtomicFile(file)
+internal class QueueFile(private val path: File) {
+    private val file = AtomicFile(path)
 
-    /** Empty when there is no readable file. */
-    fun read(): List<QueueEntry> =
-        try {
-            json.decodeFromString<List<StoredEntry>>(file.readFully().decodeToString()).map { it.toEntry() }
-                .filter { it.pending.isNotEmpty() || (!it.isActive && it.failed.isNotEmpty()) }
-                .distinctBy { it.id }
+    /** What can be read. A file with anything else in it is kept aside, because [write] replaces it. */
+    fun read(): List<QueueEntry> {
+        val stored = try {
+            (json.parseToJsonElement(file.readFully().decodeToString()) as? JsonArray)?.map { element ->
+                try {
+                    json.decodeFromJsonElement<StoredEntry>(element).toEntry()
+                } catch (_: IllegalArgumentException) { // SerializationException is one.
+                    null
+                }
+            }
         } catch (_: IOException) {
-            emptyList()
-        } catch (_: SerializationException) {
-            emptyList()
+            null
         } catch (_: IllegalArgumentException) {
-            emptyList()
+            null
         }
+        if (stored == null || null in stored) keepAside()
+        return stored.orEmpty().filterNotNull()
+            .filter { it.pending.isNotEmpty() || (!it.isActive && it.failed.isNotEmpty()) }
+            .distinctBy { it.id }
+    }
 
-    /** Replaces the file in one step; on failure the old one stays. */
-    fun write(entries: List<StoredEntry>) {
-        val stream = try {
-            file.startWrite()
-        } catch (_: IOException) {
-            return
-        }
-        try {
+    private fun keepAside() {
+        path.renameTo(File("$path.bad"))
+    }
+
+    /** Replaces the file in one step; on failure the old one stays, and this is false. */
+    fun write(entries: List<StoredEntry>): Boolean {
+        var stream: FileOutputStream? = null
+        return try {
+            stream = file.startWrite()
             stream.write(json.encodeToString(entries).encodeToByteArray())
+            stream.flush()
+            stream.fd.sync()
             file.finishWrite(stream)
+            true
         } catch (_: IOException) {
             file.failWrite(stream)
+            false
         }
     }
 
@@ -64,10 +78,12 @@ internal data class StoredEntry(
     /** Set when the entry failed and waits for a retry. */
     val isFailed: Boolean,
     val error: String?,
-    // Added later: a file without them is read too.
+    // Fields added later need a default, so older files stay readable.
     val saved: List<String> = emptyList(),
     val checkUrl: String? = null,
     val checkUserAgent: String? = null,
+    val spaceNeeded: Long = 0,
+    val coverRefused: Boolean = false,
 )
 
 @Serializable
@@ -99,6 +115,7 @@ internal fun List<QueueEntry>.toStored(): List<StoredEntry> =
             entry.id, entry.manga.toStored(), entry.pending.map { it.toStored() }, entry.failed.map { it.toStored() },
             entry.total, entry.done, entry.status == DownloadStatus.FAILED, entry.error,
             entry.saved.toList(), entry.browserCheck?.url, entry.browserCheck?.userAgent,
+            entry.spaceNeeded, entry.coverRefused,
         )
     }
 
@@ -107,6 +124,7 @@ private fun StoredEntry.toEntry() = QueueEntry(
     if (isFailed) DownloadStatus.FAILED else DownloadStatus.QUEUED, error,
     saved = saved.toSet(),
     browserCheck = if (checkUrl != null && checkUserAgent != null) EngineError.CloudflareChallenge(checkUrl, checkUserAgent) else null,
+    spaceNeeded = spaceNeeded, coverRefused = coverRefused,
 )
 
 private fun Manga.toStored() = StoredManga(id, sourceId, title, author, description, coverUrl, url)

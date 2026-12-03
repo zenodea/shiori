@@ -4,7 +4,7 @@
 #
 #   scripts/android-downloads-check.sh emulator-5580 [step...]
 #
-# Steps: refuse kill fuzz airplane offline_kill stop swipe metered content limit gone disk full doze reboot
+# Steps: refuse kill fuzz airplane offline_kill stop swipe metered content hostile limit gone disk full doze reboot
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -101,6 +101,22 @@ content() {
   for mode in html cut 500; do fresh; tell "mode=$mode&delay=0.1"; queue 1; until_status "FAILED" 60; whole; done
   tell mode=ok; drive retry >/dev/null; until_status "COMPLETE 1/1" 30; whole
 }
+pss() { sh_ dumpsys meminfo $app 2>/dev/null | grep -oE 'TOTAL PSS: +[0-9]+' | grep -oE '[0-9]+$'; }
+# Pictures that take gigabytes to decode are refused, the largest allowed ones are not, and the process stays.
+hostile() {
+  fresh; local before most now; before="$(app_pid)"
+  for mode in webp jpeg30k jpeg65k gainmap; do
+    tell "mode=$mode&delay=0.1&pages=3"; queue 1; until_status "FAILED.*too large to open" 60; whole
+    drive clear >/dev/null; [ "$(app_pid)" = "$before" ] && pass "$mode: same process, $(pss) KB" || fail "$mode: the process died"
+  done
+  for mode in bigjpeg bigwebp strip; do
+    tell "mode=$mode&delay=0.1&pages=3"; queue 1; most=0
+    for _ in 1 2 3 4 5 6; do now="$(pss)"; [ "${now:-0}" -gt "$most" ] && most=$now; done
+    until_status "COMPLETE 1/1" 60; drive remove >/dev/null; drive clear >/dev/null
+    [ "$(app_pid)" = "$before" ] && pass "$mode: same process, at most $most KB seen" || fail "$mode: the process died"
+  done
+  tell "mode=ok&pages=12"
+}
 limit() { fresh; tell "mode=429&delay=0.1"; queue 1; sleep 5; tell mode=ok; no_requests 8 "Retry-After: 20"; until_status "COMPLETE 1/1" 60; }
 gone() { fresh; queue 1 --es source gone; until_status "FAILED.*not installed or not trusted" 30; }
 free_kb() { sh_ df -k /data | tail -1 | awk '{print $4}'; }
@@ -133,7 +149,7 @@ trap 'kill $server_pid' EXIT
 sleep 1
 a install -r -g android/app/build/outputs/apk/debug/app-debug.apk >/dev/null || exit 1
 sh_ pm clear $app >/dev/null; point_at_server; launch
-[ $# -gt 0 ] || set -- refuse kill fuzz airplane offline_kill stop swipe metered content limit gone disk full doze reboot
+[ $# -gt 0 ] || set -- refuse kill fuzz airplane offline_kill stop swipe metered content hostile limit gone disk full doze reboot
 for step; do
   echo "$step (API $(sh_ getprop ro.build.version.sdk | tr -d '\r'))"
   case "$step" in kill | reboot) "${step}_" ;; *) "$step" ;; esac

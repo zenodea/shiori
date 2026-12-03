@@ -27,8 +27,11 @@ internal class ScreenWatcher(private val application: Application) : Application
     private val notes = application.getSharedPreferences("downloads", Context.MODE_PRIVATE)
     private var started = 0
 
-    /** Whether this process runs although the user pressed Stop in the Task Manager after last opening the app. */
-    val isStoppedByUser: Boolean by lazy {
+    /** Whether this process runs although the user pressed Stop in the Task Manager and has not opened the app since. */
+    val isStoppedByUser: Boolean get() = !opened && wasStopped
+
+    @Volatile private var opened = false
+    private val wasStopped: Boolean by lazy {
         Build.VERSION.SDK_INT >= 30 && application.getSystemService(ActivityManager::class.java)
             .getHistoricalProcessExitReasons(application.packageName, 0, 1).any {
                 // Swiping the app away has the same reason, with another description.
@@ -57,6 +60,7 @@ internal class ScreenWatcher(private val application: Application) : Application
     // Started is enough: under a permission dialog the app is on screen, but not resumed.
     override fun onActivityStarted(activity: Activity) {
         started++
+        opened = true
         _visible.value = true
         notes.edit { putLong(OPENED, System.currentTimeMillis()) }
     }

@@ -16,12 +16,10 @@ class DownloadJobService : JobService() {
             val notification = DownloadNotifications(this).progress(downloads.items.value)
             setNotification(params, DownloadNotifications.PROGRESS_ID, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
         } else if (DownloadService.isRunning || downloads.isHosted(Host.TRANSFER_JOB)) {
-            // The safety net is not needed; look again later.
-            jobFinished(params, true)
-            return true
+            downloads.renewSafetyNet(params.extras.getBoolean(DownloadScheduler.WIFI_ONLY))
+            return false
         }
-        downloads.attach(params.host)
-        return true
+        return downloads.attach(params.host)
     }
 
     // Asked for while work is left; the scheduler cancels the job when there is none.
