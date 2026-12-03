@@ -1,5 +1,6 @@
 package shiori.engine
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import shiori.core.Manga
 import shiori.core.Source
@@ -15,6 +16,12 @@ interface SourcesFacade : PagedSourceEngine, RepositoryManager, ExtensionTrust {
     /** Sources of installed, trusted extensions; null until the first load has finished. */
     val installedSources: StateFlow<List<Source>?>
 
+    /**
+     * Code of an extension the user stopped trusting or removed ran in this process. Its requests are cancelled, but
+     * only ending the process removes it. Stays true until then.
+     */
+    val restartNeeded: StateFlow<Boolean> get() = NoRestart
+
     /** The manga's cover, fetched with its source's headers and cookies. */
     suspend fun fetchCover(manga: Manga): ByteArray
 
@@ -26,6 +33,8 @@ interface SourcesFacade : PagedSourceEngine, RepositoryManager, ExtensionTrust {
 
     suspend fun setSourcePreference(sourceId: String, key: String, value: SourcePreferenceValue)
 }
+
+private val NoRestart = MutableStateFlow(false)
 
 /** One setting an extension declares for a source. */
 sealed interface SourcePreference {
