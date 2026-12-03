@@ -25,10 +25,42 @@ internal class ExtensionFiles(
 
     class Staged(val file: File, val apk: InspectedApk, val manifest: ExtensionManifest)
 
-    /** Removes what an interrupted run left behind. Only before anything is downloaded. */
-    fun clean() {
+    /**
+     * Once at the start, before anything is downloaded: when the state was lost, installed extensions are found again,
+     * otherwise what an interrupted run left behind is removed.
+     */
+    fun tidy() {
+        if (store.isUnreadable) return // Then every file looks unknown.
+        if (store.isFresh) recover()
         staging.deleteRecursively()
         removeUnknown()
+    }
+
+    /** Finding an extension again trusts nothing: it does not load until its signer is confirmed again. */
+    private fun recover() {
+        val found = directory.listFiles().orEmpty().filter { it.isFile }.mapNotNull { file ->
+            val apk = try {
+                ApkInspector.inspect(file)
+            } catch (_: RejectedApkException) {
+                return@mapNotNull null
+            }
+            val manifest = manifests.read(file) ?: return@mapNotNull null
+            InstallRecord(
+                packageName = manifest.packageName,
+                name = manifest.label ?: manifest.packageName,
+                language = "all",
+                versionCode = manifest.versionCode,
+                versionName = manifest.versionName,
+                isNsfw = manifest.contentWarning != ContentWarning.SAFE,
+                sha256 = apk.sha256,
+                fingerprint = apk.fingerprint,
+                repositoryIndexUrl = "",
+                installedAt = file.lastModified(),
+                recovered = true,
+            ).takeIf { it.fileName == file.name }
+        }
+        val installs = found.sortedBy { it.versionCode }.associateBy { it.packageName }
+        store.update { it.copy(installs = it.installs + installs).withKnownSigners() }
     }
 
     private fun removeUnknown() {
@@ -82,7 +114,17 @@ internal class ExtensionFiles(
         // Android refuses to load code from a writable file.
         if (!staged.file.setReadOnly()) throw IOException("Cannot make the extension read-only")
         Files.move(staged.file.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-        store.update { it.copy(installs = it.installs + (record.packageName to record)) }
+        try {
+            store.update {
+                it.copy(
+                    installs = it.installs + (record.packageName to record),
+                    signers = it.signers + (record.packageName to record.fingerprint),
+                )
+            }
+        } catch (e: IOException) {
+            removeUnknown()
+            throw e
+        }
         if (old != null && old.fileName != record.fileName) removeUnknown()
         return record
     }
@@ -102,7 +144,7 @@ internal class ExtensionFiles(
         if (apk.sha256 != record.sha256) {
             throw ExtensionNotTrustedException(TrustCheck.Rejected("The extension file changed after it was installed."))
         }
-        if (!isTrusted(apk.fingerprint)) {
+        if (!store.state.value.isTrusted(apk.fingerprint)) {
             throw ExtensionNotTrustedException(TrustCheck.NeedsConfirmation(signer))
         }
         val manifest = manifests.read(file)
@@ -166,23 +208,15 @@ internal class ExtensionFiles(
         val signer = ExtensionSigner(
             entry.packageName, entry.name, offer.repository.indexUrl, offer.repository.name, fingerprint,
         )
-        val state = store.state.value
-        val installed = state.installs[entry.packageName]?.fingerprint
-        if (installed != null && installed != fingerprint) return TrustCheck.SignatureChanged(installed, signer)
-        if (isTrusted(fingerprint)) return TrustCheck.Trusted(signer)
-        val confirmedBefore = state.trust.firstOrNull { it.packageName == entry.packageName }?.fingerprint
-        if (confirmedBefore != null) return TrustCheck.SignatureChanged(confirmedBefore, signer)
-        return TrustCheck.NeedsConfirmation(signer)
+        return store.state.value.trustOf(signer)
     }
-
-    private fun isTrusted(fingerprint: String) = store.state.value.trust.any { it.fingerprint == fingerprint }
 
     private fun signer(record: InstallRecord, fingerprint: String) = ExtensionSigner(
         record.packageName,
         record.name,
         record.repositoryIndexUrl,
         store.state.value.repositories.firstOrNull { it.indexUrl == record.repositoryIndexUrl }?.name
-            ?: record.repositoryIndexUrl,
+            ?: record.repositoryIndexUrl.ifEmpty { "unknown" },
         fingerprint,
     )
 }

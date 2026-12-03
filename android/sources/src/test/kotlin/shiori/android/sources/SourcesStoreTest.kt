@@ -23,7 +23,10 @@ class SourcesStoreTest {
     fun `an unreadable file trusts nothing`() {
         file.parentFile!!.mkdirs()
         file.writeText("{\"trust\":[{\"finger")
-        assertTrue(SourcesStore(file).state.value.trust.isEmpty())
+        val store = SourcesStore(file)
+        assertTrue(store.isFresh)
+        assertTrue(store.state.value.trust.isEmpty())
+        assertTrue(File(file.path + ".unreadable").isFile) // set aside, not thrown away
     }
 
     @Test
@@ -36,6 +39,13 @@ class SourcesStoreTest {
         assertTrue(attempts.isBlocked("a"))
         assertFalse(attempts.isBlocked("b"))
         attempts.clear("a")
+        assertFalse(attempts.isBlocked("a"))
+    }
+
+    @Test
+    fun `an attempt that cannot be written down does not keep an extension from starting`() {
+        val attempts = LoadAttempts(folder.newFile())
+        attempts.begin("a")
         assertFalse(attempts.isBlocked("a"))
     }
 }

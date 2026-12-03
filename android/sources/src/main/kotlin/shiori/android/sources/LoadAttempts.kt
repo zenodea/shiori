@@ -7,9 +7,12 @@ import java.io.File
  * the user retries or updates it, so an extension that kills the app cannot do so on every launch.
  */
 internal class LoadAttempts(private val directory: File) {
+    /** A full disk must not keep every extension from starting, so a failed write is not an error. */
     fun begin(packageName: String) {
-        directory.mkdirs()
-        File(directory, packageName).writeText((count(packageName) + 1).toString())
+        runCatching {
+            directory.mkdirs()
+            File(directory, packageName).writeText((count(packageName) + 1).toString())
+        }
     }
 
     fun clear(packageName: String) {

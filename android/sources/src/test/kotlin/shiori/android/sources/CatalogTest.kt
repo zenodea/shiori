@@ -105,4 +105,12 @@ class CatalogTest {
         catalog.add("https://a.example/index.json")
         assertEquals(1, store.state.value.repositories.size)
     }
+
+    @Test
+    fun `a list that cannot be kept on disk still shows`() = runBlocking {
+        File(folder.root, "catalog").writeText("in the way")
+        web.files["https://b.example/index.json"] = store("B", "eu.example.one")
+        catalog.add("https://b.example/index.json")
+        assertEquals("eu.example.one", catalog.offers().single().entry.packageName)
+    }
 }

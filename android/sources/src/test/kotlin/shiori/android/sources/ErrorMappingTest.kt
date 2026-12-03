@@ -106,4 +106,13 @@ class ErrorMappingTest {
         a.initCause(b)
         assertTrue(ErrorMapping.map(a).error is EngineError.ExtensionFailed)
     }
+
+    @Test
+    fun `an extension's own words reach the user`() {
+        // What extensions that need the Keiyoushi Runtime throw.
+        class RuntimeUnavailableException(message: String) : IOException(message)
+        val message = "Keiyoushi Runtime isn't installed or didn't load."
+        val mapped = ErrorMapping.map(RuntimeUnavailableException(message))
+        assertEquals(EngineError.ExtensionFailed(message), mapped.error)
+    }
 }

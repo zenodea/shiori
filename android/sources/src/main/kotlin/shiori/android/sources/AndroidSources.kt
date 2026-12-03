@@ -76,7 +76,11 @@ internal class AndroidSources private constructor(private val context: Context) 
         SourceApi.init(context)
         CrashGuard.install { loaded.values.map { it.classLoader } }
         lock.withLock {
-            runCatching { files.clean() }
+            try {
+                files.tidy()
+            } catch (_: IOException) {
+                // Nothing was removed that should not be; the next start tries again.
+            }
             store.state.value.installs.values.sortedBy { it.installedAt }.forEach { load(it) }
             publish()
         }
@@ -84,7 +88,7 @@ internal class AndroidSources private constructor(private val context: Context) 
 
     // Repositories
 
-    override suspend fun listRepositories() = store.state.value.repositories.map { it.toRepository() }
+    override suspend fun listRepositories() = manage { store.state.value.repositories.map { it.toRepository() } }
 
     override suspend fun addRepository(indexUrl: String): ExtensionRepository =
         manage { catalog.add(indexUrl).toRepository() }
@@ -112,7 +116,7 @@ internal class AndroidSources private constructor(private val context: Context) 
                     repositoryIndexUrl = offer.repository.indexUrl,
                     iconUrl = offer.entry.iconUrl?.takeIf { it.startsWith("https://") },
                     isNsfw = offer.entry.contentWarning != ContentWarning.SAFE,
-                    loadError = loadErrors[offer.entry.packageName]?.let(::loadError),
+                    loadError = loadErrors[offer.entry.packageName]?.let { loadError(it, installed) },
                 )
             }
             val offered = offers.mapTo(HashSet()) { it.entry.packageName }
@@ -128,7 +132,7 @@ internal class AndroidSources private constructor(private val context: Context) 
                     repositoryIndexUrl = it.repositoryIndexUrl,
                     iconUrl = it.iconUrl?.takeIf { url -> url.startsWith("https://") },
                     isNsfw = it.isNsfw,
-                    loadError = loadErrors[it.packageName]?.let(::loadError),
+                    loadError = loadErrors[it.packageName]?.let { error -> loadError(error, it) },
                 )
             }
             (available + obsolete).filter {
@@ -138,8 +142,9 @@ internal class AndroidSources private constructor(private val context: Context) 
         }
 
     /**
-     * One offer per package: an installed extension stays with its own repository, others prefer a repository whose key
-     * is trusted, then the one added first. So a new repository cannot take over a name.
+     * One offer per package: an installed extension stays with its own repository, others prefer a repository with the
+     * key the package had before, then one whose key is trusted, then the one added first. So a new repository cannot
+     * take over a name.
      */
     private suspend fun preferredOffers(refresh: Boolean): List<Catalog.Offer> {
         val state = store.state.value
@@ -150,7 +155,10 @@ internal class AndroidSources private constructor(private val context: Context) 
                 offers.firstOrNull { it.repository.indexUrl == installed.repositoryIndexUrl }
                     ?: offers.firstOrNull { it.repository.signingKey == installed.fingerprint }
             } else {
-                offers.firstOrNull { it.repository.signingKey in trusted } ?: offers.first()
+                val known = state.signers[offers.first().entry.packageName]?.takeIf { it in trusted }
+                offers.firstOrNull { known != null && it.repository.signingKey == known }
+                    ?: offers.firstOrNull { it.repository.signingKey in trusted }
+                    ?: offers.first()
             }
         }
     }
@@ -171,12 +179,7 @@ internal class AndroidSources private constructor(private val context: Context) 
         val fingerprint = RepositoryIndex.fingerprintOrNull(signer.fingerprint)
             ?: fail(EngineError.Other("This is not a signature fingerprint."))
         lock.withLock {
-            store.update { state ->
-                val record = TrustRecord(
-                    fingerprint, signer.packageName, signer.extensionName, signer.repositoryIndexUrl, signer.repositoryName,
-                )
-                state.copy(trust = state.trust.filterNot { it.fingerprint == fingerprint } + record)
-            }
+            store.update { it.confirm(signer.copy(fingerprint = fingerprint)) }
             // Installed copies that were waiting for this confirmation.
             store.state.value.installs.values
                 .filter { it.fingerprint == fingerprint && !loaded.containsKey(it.packageName) }
@@ -187,15 +190,14 @@ internal class AndroidSources private constructor(private val context: Context) 
 
     override suspend fun revoke(signer: ExtensionSigner): Unit = manage {
         lock.withLock {
-            store.update { state ->
-                state.copy(trust = state.trust.filterNot { it.fingerprint.equals(signer.fingerprint, ignoreCase = true) })
-            }
+            // Stop them first: that must happen even when the change cannot be saved.
             loaded.values.filter { it.record.fingerprint.equals(signer.fingerprint, ignoreCase = true) }.forEach {
                 loaded.remove(it.record.packageName)
                 loadErrors[it.record.packageName] =
                     ExtensionNotTrustedException(TrustCheck.NeedsConfirmation(signer))
             }
             publish()
+            store.update { it.revoke(signer.fingerprint) }
         }
     }
 
@@ -223,8 +225,8 @@ internal class AndroidSources private constructor(private val context: Context) 
 
     override suspend fun uninstallExtension(packageName: String): Unit = manage {
         lock.withLock {
-            val sources = loaded.remove(packageName)?.sources.orEmpty()
             files.uninstall(packageName)
+            val sources = loaded.remove(packageName)?.sources.orEmpty()
             attempts.clear(packageName)
             loadErrors.remove(packageName)
             coverQualityChecked.removeAll(sources.map { it.id.toString() }.toSet())
@@ -256,6 +258,7 @@ internal class AndroidSources private constructor(private val context: Context) 
     /** Repository and extension work: off the main thread, after the first load, with typed errors only. */
     private suspend fun <T> manage(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         firstLoad.await()
+        if (store.isUnreadable) fail(EngineError.Other("Shiori could not read its list of extensions. Restart the app."))
         try {
             block()
         } catch (e: IOException) {
@@ -317,13 +320,17 @@ internal class AndroidSources private constructor(private val context: Context) 
         }
     }
 
-    private fun loadError(error: Throwable): EngineError = when (error) {
+    private fun loadError(error: Throwable, record: InstallRecord?): EngineError = when (error) {
         is EngineException -> error.error
         is ExtensionNotTrustedException -> EngineError.Other(
             when (val check = error.check) {
                 is TrustCheck.Rejected -> check.reason
                 is TrustCheck.SignatureChanged -> "The extension is signed with another key than before."
-                else -> "The extension's signature is not trusted."
+                else -> if (record?.recovered == true) {
+                    "Shiori's list of trusted signatures was damaged. Confirm this extension's signature again to use it."
+                } else {
+                    "The extension's signature is not trusted."
+                }
             },
         )
         else -> EngineError.ExtensionFailed("The extension could not be loaded.")

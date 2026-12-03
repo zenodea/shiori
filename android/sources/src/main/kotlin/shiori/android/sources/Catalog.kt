@@ -6,6 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import shiori.engine.EngineError
 import shiori.engine.EngineException
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -75,13 +76,21 @@ internal class Catalog(
         }
         val bytes = fetcher.bytes(url, RepositoryIndex.MAX_INDEX_BYTES)
         val entries = parse(repository, bytes)
-        directory.mkdirs()
-        val file = cacheFile(repository.indexUrl)
-        val temporary = File(file.path + ".tmp")
-        temporary.writeBytes(bytes)
-        temporary.renameTo(file)
+        keep(cacheFile(repository.indexUrl), bytes)
         lists[repository.indexUrl] = entries
         return entries
+    }
+
+    /** Only for showing the list offline, so a full disk is not an error. */
+    private fun keep(file: File, bytes: ByteArray) {
+        val temporary = File(file.path + ".tmp")
+        try {
+            directory.mkdirs()
+            temporary.writeBytes(bytes)
+            temporary.renameTo(file)
+        } catch (_: IOException) {
+            temporary.delete()
+        }
     }
 
     private fun parse(repository: RepositoryRecord, bytes: ByteArray) = if (repository.isLegacy) {

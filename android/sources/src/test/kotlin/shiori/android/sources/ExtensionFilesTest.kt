@@ -12,8 +12,10 @@ import org.junit.rules.TemporaryFolder
 import shiori.engine.EngineError
 import shiori.engine.EngineException
 import shiori.engine.ExtensionNotTrustedException
+import shiori.engine.ExtensionSigner
 import shiori.engine.TrustCheck
 import java.io.File
+import java.io.IOException
 
 class ExtensionFilesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -22,7 +24,18 @@ class ExtensionFilesTest {
     private val apks by lazy { TestApk(folder.newFolder()) }
     private val author by lazy { apks.key("author") }
     private val stranger by lazy { apks.key("stranger") }
-    private val store by lazy { SourcesStore(File(folder.root, "sources.json")) }
+    private val stateFile by lazy { File(folder.root, "sources.json") }
+    private var diskIsFull = false
+    private val store by lazy { SourcesStore(stateFile, ::write) }
+
+    private fun write(file: File, bytes: ByteArray) {
+        file.writeBytes(if (diskIsFull) bytes.copyOf(5) else bytes)
+        if (diskIsFull) throw IOException("No space left on device")
+    }
+
+    /** The same directory in a new process. */
+    private fun restarted(store: SourcesStore = SourcesStore(stateFile)) =
+        store to ExtensionFiles(directory, store, web.fetcher, { manifest }, { 5 })
     private var manifest: ExtensionManifest? = manifest(1)
     private val files by lazy { ExtensionFiles(directory, store, web.fetcher, { manifest }, { 5 }) }
 
@@ -35,9 +48,10 @@ class ExtensionFilesTest {
             RepositoryRecord("https://a.example/index.json", "A", signingKey),
         )
 
-    private fun trust(key: TestApk.Key) = store.update {
-        it.copy(trust = it.trust + TrustRecord(key.fingerprint, "eu.example.one", "One", "https://a.example/index.json", "A"))
-    }
+    private fun signer(key: TestApk.Key, name: String = "eu.example.one") =
+        ExtensionSigner(name, "One", "https://a.example/index.json", "A", key.fingerprint)
+
+    private fun trust(key: TestApk.Key, name: String = "eu.example.one") = store.update { it.confirm(signer(key, name)) }
 
     private fun refused(block: suspend () -> Unit): TrustCheck =
         assertThrows(ExtensionNotTrustedException::class.java) { runBlocking { block() } }.check
@@ -112,7 +126,7 @@ class ExtensionFilesTest {
     @Test
     fun `an installed file swapped for one by somebody else does not load`() {
         val record = installV1()
-        trust(stranger) // even a trusted stranger
+        trust(stranger, "eu.example.other") // even a trusted stranger
         val file = installedFiles().single()
         file.setWritable(true)
         file.writeBytes(apks.signed(stranger))
@@ -131,7 +145,7 @@ class ExtensionFilesTest {
     @Test
     fun `an update signed with another key is refused, even when that key is trusted`() {
         val record = installV1()
-        trust(stranger)
+        trust(stranger, "eu.example.other")
         web.files[URL] = apks.signed(stranger)
         manifest = manifest(2)
         val offer = offer(version = 2, signingKey = stranger.fingerprint)
@@ -191,7 +205,7 @@ class ExtensionFilesTest {
             "not a zip".encodeToByteArray(),
         )
         trust(author)
-        trust(stranger)
+        trust(stranger, "eu.example.other")
         bad.forEach {
             web.files[URL] = it
             assertTrue(refused { files.install(offer(signingKey = null)) } is TrustCheck.Rejected)
@@ -244,11 +258,171 @@ class ExtensionFilesTest {
         val compiled = File(directory, "oat/arm64").apply { mkdirs() }
         File(compiled, "eu.example.old-0123.odex").writeText("old")
         File(compiled, record.fileName.replace(".apk", ".odex")).writeText("current")
-        files.clean()
+        files.tidy()
         assertEquals(listOf(record.fileName), installedFiles().map { it.name })
         assertEquals(listOf(record.fileName.replace(".apk", ".odex")), compiled.list()!!.toList())
         files.uninstall(record.packageName)
         assertTrue(directory.walk().none { it.isFile })
+    }
+
+    @Test
+    fun `uninstalled, then offered under another trusted key, is refused`() {
+        installV1()
+        trust(stranger, "eu.example.other")
+        files.uninstall("eu.example.one")
+        web.files[URL] = apks.signed(stranger)
+        val (store, files) = restarted() // It is remembered on disk.
+        assertTrue(store.state.value.isTrusted(stranger.fingerprint))
+        val offer = offer(signingKey = stranger.fingerprint)
+        val check = runBlocking { files.check(offer) } as TrustCheck.SignatureChanged
+        assertEquals(author.fingerprint, check.trustedFingerprint)
+        assertTrue(refused { files.install(offer) } is TrustCheck.SignatureChanged)
+        assertTrue(installedFiles().isEmpty())
+    }
+
+    @Test
+    fun `confirmed but never installed, then offered under another trusted key, is refused`() {
+        trust(author)
+        trust(stranger, "eu.example.other")
+        web.files[URL] = apks.signed(stranger)
+        assertTrue(refused { files.install(offer(signingKey = null)) } is TrustCheck.SignatureChanged)
+    }
+
+    @Test
+    fun `every package installed under a key is remembered, not only the one it was confirmed with`() = runBlocking {
+        trust(author, "eu.example.first")
+        files.install(offer()) // eu.example.one, accepted because its key is trusted
+        files.uninstall("eu.example.one")
+        trust(stranger, "eu.example.other")
+        web.files[URL] = apks.signed(stranger)
+        assertTrue(files.check(offer(signingKey = null)) is TrustCheck.SignatureChanged)
+    }
+
+    @Test
+    fun `after uninstall and revoke another key is asked about, even when it is trusted for others`() = runBlocking {
+        installV1()
+        trust(stranger, "eu.example.other")
+        web.files[URL] = apks.signed(stranger)
+        val offer = offer(signingKey = stranger.fingerprint)
+
+        store.update { it.revoke(author.fingerprint) }
+        assertTrue(files.check(offer) is TrustCheck.SignatureChanged) // still installed
+        files.uninstall("eu.example.one")
+        assertTrue(files.check(offer) is TrustCheck.NeedsConfirmation)
+        assertTrue(refused { files.install(offer) } is TrustCheck.NeedsConfirmation)
+
+        trust(stranger)
+        assertTrue(files.check(offer) is TrustCheck.Trusted)
+        files.install(offer)
+        web.files[URL] = apks.signed(author)
+        assertTrue(files.check(offer()) is TrustCheck.SignatureChanged) // and there is no silent way back
+    }
+
+    @Test
+    fun `an extension runs again when its revoked key is confirmed again`() {
+        val record = installV1()
+        store.update { it.revoke(author.fingerprint) }
+        assertTrue(refused { files.verified(record) } is TrustCheck.NeedsConfirmation)
+        assertTrue(runBlocking { files.check(offer()) } is TrustCheck.NeedsConfirmation)
+        trust(author)
+        assertEquals(record.fileName, files.verified(record).file.name)
+    }
+
+    @Test
+    fun `state written by the first version keeps refusing changed keys`() {
+        val (a, b) = author.fingerprint to stranger.fingerprint
+        fun trust(key: String, name: String) =
+            """{"fingerprint":"$key","packageName":"$name","extensionName":"X","repositoryIndexUrl":"https://a.example/i","repositoryName":"A"}"""
+        stateFile.writeText(
+            """{"repositories":[],"trust":[${trust(a, "eu.example.one")},${trust(b, "eu.example.other")}],"installs":{
+            "eu.example.two":{"packageName":"eu.example.two","name":"Two","language":"en","versionCode":1,"versionName":"1.6.1",
+            "isNsfw":false,"sha256":"${"0".repeat(64)}","fingerprint":"$a","repositoryIndexUrl":"https://a.example/i","installedAt":1}}}""",
+        )
+        assertEquals(
+            mapOf("eu.example.one" to a, "eu.example.other" to b, "eu.example.two" to a),
+            store.state.value.signers,
+        )
+        files.uninstall("eu.example.two")
+        web.files[URL] = apks.signed(stranger)
+        val (_, files) = restarted()
+        listOf("eu.example.one", "eu.example.two").forEach { name ->
+            manifest = manifest(1, name)
+            assertTrue(refused { files.install(offer(signingKey = null, name = name)) } is TrustCheck.SignatureChanged)
+        }
+    }
+
+    @Test
+    fun `a damaged or missing state loses no extension and trusts none`() {
+        val record = installV1()
+        listOf<(File) -> Unit>({ it.writeText("{\"trust\":[{\"finger") }, { it.writeBytes(ByteArray(0)) }, { it.delete() })
+            .forEach { damage ->
+                damage(stateFile)
+                val (store, files) = restarted()
+                files.tidy()
+                assertEquals(listOf(record.fileName), installedFiles().map { it.name })
+                val found = store.state.value.installs.values.single()
+                assertTrue(found.recovered)
+                assertEquals(record.fingerprint, found.fingerprint)
+                assertTrue(refused { files.verified(found) } is TrustCheck.NeedsConfirmation)
+
+                // It can be confirmed again, and only with its own key.
+                assertThrows(ExtensionNotTrustedException::class.java) { store.update { it.confirm(signer(stranger)) } }
+                store.update { it.confirm(signer(author)) }
+                assertEquals(record.fileName, files.verified(found).file.name)
+
+                val (_, again) = restarted()
+                again.tidy()
+                assertEquals(listOf(record.fileName), installedFiles().map { it.name })
+            }
+    }
+
+    @Test
+    fun `a state that cannot be read is left alone, with the extensions`() {
+        installV1()
+        val before = stateFile.readText()
+        stateFile.setReadable(false)
+        try {
+            val (store, files) = restarted()
+            assertTrue(store.isUnreadable)
+            assertTrue(store.state.value.trust.isEmpty())
+            files.tidy()
+            assertThrows(IOException::class.java) { store.update { it.confirm(signer(author)) } }
+        } finally {
+            stateFile.setReadable(true)
+        }
+        assertEquals(before, stateFile.readText())
+        assertEquals(1, installedFiles().size)
+        val (store, files) = restarted()
+        files.verified(store.state.value.installs.values.single())
+    }
+
+    @Test
+    fun `a full disk while tidying a lost state removes nothing`() {
+        installV1()
+        stateFile.delete()
+        diskIsFull = true
+        val (_, files) = restarted(SourcesStore(stateFile, ::write))
+        assertThrows(IOException::class.java) { files.tidy() }
+        assertEquals(1, installedFiles().size)
+    }
+
+    @Test
+    fun `a full disk leaves the old version, trust and installs as they were`() {
+        val old = installV1()
+        web.files[URL] = apks.signed(author, content = 2)
+        manifest = manifest(2)
+        diskIsFull = true
+        val before = store.state.value
+        assertThrows(IOException::class.java) { runBlocking { files.install(offer(version = 2)) } }
+        assertThrows(IOException::class.java) { files.uninstall("eu.example.one") }
+        assertThrows(IOException::class.java) { trust(stranger, "eu.example.other") }
+        assertThrows(IOException::class.java) { store.update { it.revoke(author.fingerprint) } }
+        assertEquals(before, store.state.value)
+        assertEquals(before, SourcesStore(stateFile).state.value)
+        assertEquals(listOf(old.fileName), installedFiles().map { it.name })
+        assertFalse(File(stateFile.path + ".tmp").exists())
+        manifest = manifest(1)
+        files.verified(old)
     }
 
     private companion object {
