@@ -41,7 +41,7 @@ until_status() { # pattern, seconds
   done
   fail "waited $2 s for $1: $status"
 }
-# Usually seconds; the safety net's two minutes when the system forgets the job.
+# Usually seconds; up to four minutes, from the safety net, when the system forgets the job.
 requests_go_on() { # seconds, what
   local before; before="$(requests)"
   for i in $(seq 1 "$1"); do
@@ -67,7 +67,7 @@ refuse() {
   if [ -n "${x1:-}" ]; then sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2)); pass "asked for notifications, refused"; else fail "nobody asked for notifications"; fi
   home; until_status "COMPLETE 2/2" 60; whole
 }
-kill_() { fresh; queue 4; sleep 2; home; sleep 6; kill9; whole; requests_go_on 200 "after kill -9"; until_status "1, 2, 3, 4\]" 90; whole; }
+kill_() { fresh; queue 4; sleep 2; home; sleep 6; kill9; whole; requests_go_on 300 "after kill -9"; until_status "1, 2, 3, 4\]" 90; whole; }
 fuzz() {
   fresh 0.05; queue 30
   for i in $(seq 1 12); do
@@ -84,7 +84,7 @@ airplane() {
 }
 offline_kill() {
   fresh; queue 2; sleep 4; home; sh_ cmd connectivity airplane-mode enable; sleep 3; kill9; sleep 5
-  sh_ cmd connectivity airplane-mode disable; requests_go_on 200 "network back"; until_status "1, 2\]" 60; whole
+  sh_ cmd connectivity airplane-mode disable; requests_go_on 300 "network back"; until_status "1, 2\]" 60; whole
 }
 stop() { fresh; queue 3; sleep 6; sh_ am force-stop $app; sleep 1; no_requests 10 "force-stopped"; whole; launch; until_status "COMPLETE 3/3" 60; whole; }
 swipe() {
@@ -118,7 +118,7 @@ full() {
 doze() {
   fresh 0.5; queue 12; sleep 4; sh_ dumpsys battery unplug; sh_ input keyevent SLEEP; sleep 1; sh_ dumpsys deviceidle force-idle >/dev/null
   requests_go_on 20 "Doze ($(sh_ dumpsys deviceidle get deep))"; sleep 10; requests_go_on 20 "10 s into Doze"
-  kill9; sleep 1; requests_go_on 200 "killed in Doze"
+  kill9; sleep 1; requests_go_on 300 "killed in Doze"
   sh_ dumpsys deviceidle unforce >/dev/null; sh_ dumpsys battery reset; sh_ input keyevent WAKEUP; until_status "12\]" 180; whole
 }
 reboot_() {

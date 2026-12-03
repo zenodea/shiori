@@ -44,7 +44,7 @@ Why not the alternatives:
 
 The plain *resume job* covers what is left: the app was not allowed to schedule a transfer job, or it waits for
 space (looked at again every 30 minutes, and every 30 seconds while the app is open). Beside a running host it is
-the safety net, two minutes later: it brings back a killed service on API 29 to 33, and it wakes the job scheduler,
+the safety net, due two minutes later (143 s and 206 s when measured, as Android starts delayed jobs late): it brings back a killed service on API 29 to 33, and it wakes the job scheduler,
 which on API 36 and 37 sometimes left a transfer job unstarted after the process was killed. `dumpsys
 jobscheduler` then shows the job rescheduled without backoff, every constraint satisfied, within quota, "Ready: true"
 and not pending, until the scheduler's next event (a charger, another job) starts it. Nothing is lost, only late.
