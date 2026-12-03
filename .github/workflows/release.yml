@@ -141,6 +141,8 @@ jobs:
   android:
     runs-on: ubuntu-22.04
     timeout-minutes: 35
+    # The signing secrets belong to this environment, which the owner protects: a pushed tag alone reaches no key.
+    environment: android-release
     continue-on-error: true
     outputs:
       signed: ${{ steps.verify.outputs.signed }}
@@ -194,13 +196,15 @@ jobs:
       - name: Verify
         id: verify
         if: steps.secrets.outputs.found == 'true'
+        env:
+          EXPECTED: ${{ vars.ANDROID_CERTIFICATE_SHA256 }}
         run: |
           apk="dist/Shiori-$VERSION-android.apk"
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           cp android/app/build/outputs/bundle/release/app-release.aab "dist/Shiori-$VERSION-android.aab"
           cp android/app/build/outputs/mapping/release/mapping.txt "dist/Shiori-$VERSION-android-mapping.txt"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk"
+          ./scripts/check-android-certificate.sh "$ANDROID_HOME/build-tools/37.0.0/apksigner" "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | grep -F "versionName='$VERSION'"
           echo 'signed=true' >> "$GITHUB_OUTPUT"

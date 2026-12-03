@@ -130,3 +130,10 @@ If a resource is suddenly "not found" after renaming a folder, the Gradle build 
 CI (`.github/workflows/ci.yml`) builds desktop with `ANDROID_HOME` empty, and runs the Android checks in their own job.
 A new library or code adapted from elsewhere must be named in `THIRD_PARTY_NOTICES.md`:
 `./gradlew :android:app:checkNotices` fails otherwise. Signing and releases are in [RELEASING.md](RELEASING.md).
+
+Every dependency is compared with `gradle/verification-metadata.xml`, desktop included, and Gradle itself with the
+checksum in `gradle-wrapper.properties`. "Dependency verification failed" after a version change is expected: run
+`scripts/update-dependency-checksums.sh`, which also covers what only Linux or an Intel Mac needs, and read the diff. Without
+a version change it means that a repository now serves other bytes: find out why first. Only files are compared, not POMs: a
+changed POM can only bring in files that have no checksum, which fails too. The checksums were first recorded on 2026-12-03
+from what the repositories served then. Robolectric fetches its Android images itself and is not covered.
