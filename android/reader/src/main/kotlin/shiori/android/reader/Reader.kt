@@ -78,6 +78,8 @@ fun Reader(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     initialPage: Int = 0,
+    /** Null when the user cannot choose between pages and a long strip here. */
+    onStrip: ((Boolean) -> Unit)? = null,
 ) {
     var controls by rememberSaveable { mutableStateOf(true) }
     var listOpen by rememberSaveable { mutableStateOf(false) }
@@ -94,12 +96,14 @@ fun Reader(
     ) { held.reader(content, initialChapterId, initialChapterId, initialPage) }
     val animations = rememberCoroutineScope()
     reader.chapters = chapters
-    reader.rightToLeft = settings.rightToLeft
+    reader.rightToLeft = settings.rightToLeft && !settings.strip
     reader.trimMargins = settings.trimMargins
     reader.reducedMotion = LocalReducedMotion.current
     val layout = LocalWindowLayout.current
     val density = LocalDensity.current
-    reader.frame = remember(layout, settings, density) { readerFrame(layout, settings.twoPagesWhenWide, settings.rightToLeft, density) }
+    reader.frame = remember(layout, settings, density) {
+        if (settings.strip) stripFrame(layout, settings.stripFullWidth, density) else readerFrame(layout, settings.twoPagesWhenWide, settings.rightToLeft, density)
+    }
     DisposableEffect(reader, animations) {
         reader.animations = animations
         onDispose(reader::leave)
@@ -137,11 +141,13 @@ fun Reader(
 
     val focus = remember { FocusRequester() }
     val readable = reader.chapter != null
-    LaunchedEffect(controls, listOpen, readable) { if (!listOpen && readable) focus.requestFocus() }
+    LaunchedEffect(controls, listOpen, readable, settings.strip) { if (!listOpen && readable) focus.requestFocus() }
     fun onKey(event: KeyEvent): Boolean {
         val forward = when (event.key) {
-            Key.DirectionLeft -> settings.rightToLeft
-            Key.DirectionRight -> !settings.rightToLeft
+            Key.DirectionLeft -> reader.rightToLeft
+            Key.DirectionRight -> !reader.rightToLeft
+            Key.DirectionDown -> if (reader.scrolls) true else return false
+            Key.DirectionUp -> if (reader.scrolls) false else return false
             Key.PageDown, Key.Spacebar -> true
             Key.PageUp -> false
             else -> return false
@@ -169,7 +175,16 @@ fun Reader(
                 if (readable) {
                     // The half of a bent screen without pages.
                     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { controls = !controls } })
-                    Pager(
+                    if (settings.strip) Strip(
+                        reader,
+                        gap = if (settings.stripGaps) 12.dp else 0.dp,
+                        controlsVisible = controlsVisible,
+                        onToggleControls = { controls = !controls },
+                        onTurn = ::turn,
+                        onDrag = ::hideControls,
+                        onBack = onBack,
+                        Modifier.focusRequester(focus),
+                    ) else Pager(
                         reader,
                         controlsVisible = controlsVisible,
                         onToggleControls = { controls = !controls },
@@ -182,7 +197,7 @@ fun Reader(
                     MissingChapter(reader, content, error)
                 }
                 ChapterNotice(reader, hidden = controlsVisible || listOpen, Modifier.align(Alignment.BottomCenter))
-                Controls(reader, controlsVisible, onBack, { listOpen = true }, onOpenSettings)
+                Controls(reader, controlsVisible, onBack, { listOpen = true }, onOpenSettings, settings.rightToLeft && !settings.strip, onStrip)
             }
             ChapterPanel(
                 open = listOpen,

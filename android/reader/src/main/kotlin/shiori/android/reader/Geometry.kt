@@ -18,13 +18,13 @@ internal val IntSize.isLandscape: Boolean get() = width > height
 
 /** Where the pages are, in window px. [left] and [right] (in px of [bounds]) are the halves of a spread, null for one page. */
 @Immutable
-internal data class ReaderFrame(val bounds: IntRect, val left: IntRect?, val right: IntRect?) {
+internal data class ReaderFrame(val bounds: IntRect, val left: IntRect?, val right: IntRect?, /** How wide the long strip is; 0 for pages. */ val strip: Int = 0) {
     val size: IntSize get() = bounds.size
     val isSpread: Boolean get() = left != null
     private val whole: IntRect get() = IntRect(IntOffset.Zero, size)
 
     /** The box a page of this shape has to fit in. */
-    fun box(page: IntSize): IntSize = if (left == null || page.isLandscape) size else left.size
+    fun box(page: IntSize): IntSize = if (strip > 0) stripBox(page, strip) else if (left == null || page.isLandscape) size else left.size
 
     /** Puts the pages of one sheet in place. The halves of a spread meet at the hinge. */
     fun place(sheet: IntRange, rightToLeft: Boolean, sizeOf: (Int) -> IntSize?): List<PlacedPage> = sheet.map { index ->
@@ -55,6 +55,29 @@ internal fun fit(image: IntSize, box: IntSize): IntSize {
         max(1, min(box.width, (image.width * scale).roundToInt())),
         max(1, min(box.height, (image.height * scale).roundToInt())),
     )
+}
+
+/** This much of a tall page, in its own px, is decoded at once. */
+internal const val PIECE = 2_400
+private const val PREVIEW = 2_048
+
+/** In how many pieces a page of this size is shown in a strip: a screen cannot draw a bitmap of any height. */
+internal fun pieces(page: IntSize): Int = if (page.height <= PIECE * 3 / 2) 1 else (page.height + PIECE - 1) / PIECE
+
+/** A page in pieces is decoded small as a whole, to show until a piece is there. */
+internal fun stripBox(page: IntSize, width: Int): IntSize =
+    IntSize(width, if (pieces(page) > 1) PREVIEW else max(1, (width.toFloat() * page.height / page.width).roundToInt()))
+
+/** Where the pieces of a page begin and the last ends, in px of a strip [width] wide. */
+internal fun pieceEdge(page: IntSize, width: Int, piece: Int): Int =
+    (minOf(if (pieces(page) == piece) page.height else piece * PIECE, page.height) * (width / page.width.toFloat())).roundToInt()
+
+private val stripWidth = 600.dp
+
+internal fun stripFrame(layout: WindowLayout, fullWidth: Boolean, density: Density): ReaderFrame {
+    val frame = readerFrame(layout, twoPages = false, rightToLeft = false, density)
+    val width = if (fullWidth) frame.size.width else minOf(frame.size.width, with(density) { stripWidth.roundToPx() })
+    return frame.copy(strip = width.coerceAtLeast(1))
 }
 
 internal fun readerFrame(layout: WindowLayout, twoPages: Boolean, rightToLeft: Boolean, density: Density): ReaderFrame = with(density) {

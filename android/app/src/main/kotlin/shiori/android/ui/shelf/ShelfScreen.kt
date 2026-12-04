@@ -1,5 +1,21 @@
 package shiori.android.ui.shelf
 
+import shiori.android.design.parts.TextAction
+import shiori.android.design.parts.DoneFlower
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import kotlinx.coroutines.launch
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import shiori.android.ui.manga.largeText
 import shiori.android.nav.WhenSectionLeft
@@ -143,9 +159,30 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     val entries = known.orEmpty()
     val twoPane = LocalWindowLayout.current.twoPane && entries.isNotEmpty()
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val selected = entries.firstOrNull { it.manga.key() == selectedKey } ?: entries.firstOrNull()
+    val selected = entries.firstOrNull { it.manga.key() == selectedKey } ?: entries.firstOrNull { !it.done } ?: entries.firstOrNull()
     val shown by rememberUpdatedState(entries)
-    val found by remember { derivedStateOf { shown.filter { filter.takes(it) }.matching(search.text.toString()) } }
+    // Stays in its place until its flower has bloomed.
+    var blooming by remember { mutableStateOf(emptySet<String>()) }
+    var undo by remember { mutableStateOf<LibraryEntry?>(null) }
+    var showDone by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val matches by remember { derivedStateOf { shown.filter { filter.takes(it) }.matching(search.text.toString()) } }
+    val found by remember { derivedStateOf { matches.filter { !it.done || it.manga.key() in blooming } } }
+    val finished by remember { derivedStateOf { matches.filter { it.done && it.manga.key() !in blooming } } }
+    val finish = { entry: LibraryEntry, done: Boolean ->
+        val key = entry.manga.key()
+        haptics.performHapticFeedback(if (done) HapticFeedbackType.Confirm else HapticFeedbackType.ToggleOff)
+        undo = entry.takeIf { done }
+        if (done) blooming += key
+        container.shelf.done(entry.manga.toRef(), done)
+        if (done) scope.launch {
+            delay(BLOOM_MS)
+            blooming -= key
+            delay(UNDO_MS)
+            if (undo?.manga?.key() == key) undo = null
+        }
+    }
     // Everything below is remembered outside the panes, so folding does not lose it.
     val reveal = rememberStaggeredReveal("shelf", ready = entries.isNotEmpty())
     val details = rememberSaveableStateHolder()
@@ -169,7 +206,7 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
     }
 
     val shelf = @Composable {
-        Column(Modifier.fillMaxSize()) {
+        Box { Column(Modifier.fillMaxSize()) {
             // Beside the rail, the title lines up with the search field.
             ScreenHeader("Library", if (twoPane) Modifier.offset(x = (-16).dp) else Modifier, leading = { HeaderIcon() }, actions = { HeaderSettingsButton(navigator) })
             when {
@@ -179,11 +216,13 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
                     actionLabel = "Browse", onAction = { navigator.select(Route.Browse) },
                 )
                 else -> Covers(
-                    found, search, filter, { filter = it }, grid, reveal,
+                    found, finished, showDone || search.text.isNotBlank(), { showDone = !showDone }, finish, search, filter, { filter = it }, grid, reveal,
                     selected = selected.takeIf { twoPane },
                     onOpen = { if (twoPane) selectedKey = it.manga.key() else navigator.open(Route.Manga(it.manga.toRef())) },
                 )
             }
+        }
+            UndoNote(undo != null, Modifier.align(Alignment.BottomCenter)) { undo?.let { finish(it, false) } }
         }
     }
     if (!twoPane || selected == null) {
@@ -227,6 +266,7 @@ fun ShelfScreen(container: AppContainer, navigator: Navigator) {
                             )
                         },
                         onOpen = { navigator.open(Route.Manga(ref)) },
+                        onDone = { finish(entry, it) },
                     )
                 }
             }
@@ -243,6 +283,10 @@ internal fun List<LibraryEntry>.matching(query: String): List<LibraryEntry> {
 @Composable
 private fun Covers(
     manga: List<LibraryEntry>,
+    finished: List<LibraryEntry>,
+    showDone: Boolean,
+    onShowDone: () -> Unit,
+    onDone: (LibraryEntry, Boolean) -> Unit,
     search: TextFieldState,
     filter: LibraryFilter,
     onFilter: (LibraryFilter) -> Unit,
@@ -258,7 +302,7 @@ private fun Covers(
     Column(Modifier.fillMaxSize()) {
         SearchField(search, "Search your library", Modifier.padding(start = side, end = 16.dp, bottom = 10.dp))
         Filters(filter, onFilter, side)
-        if (manga.isEmpty()) {
+        if (manga.isEmpty() && finished.isEmpty()) {
             if (search.text.isBlank()) {
                 EmptyState(
                     ShioriIcons.Shelf, if (filter == LibraryFilter.DOWNLOADED) "Nothing downloaded yet" else "Everything is downloaded",
@@ -281,15 +325,23 @@ private fun Covers(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            items(manga, key = { it.manga.key() }) { entry ->
+            val cover: @Composable LazyGridItemScope.(LibraryEntry) -> Unit = { entry ->
                 ShelfCover(
                     entry,
                     selected = selected?.let { it.manga.isSame(entry.manga) },
                     onClick = { onOpen(entry) },
+                    onDone = { onDone(entry, !entry.done) },
                     modifier = Modifier
                         .animateItem(Motion.spec(Motion.FADE_MS), Motion.spec(Motion.PANEL_MS), Motion.spec(Motion.FADE_MS))
                         .revealItem(reveal, entry.manga.key()),
                 )
+            }
+            items(manga, key = { it.manga.key() }) { cover(it) }
+            if (finished.isNotEmpty()) {
+                item(key = "finished", span = { GridItemSpan(maxLineSpan) }) {
+                    FinishedHeader(finished.size, showDone, onShowDone, Modifier.animateItem(Motion.spec(Motion.FADE_MS), Motion.spec(Motion.PANEL_MS), Motion.spec(Motion.FADE_MS)))
+                }
+                if (showDone) items(finished, key = { it.manga.key() }) { cover(it) }
             }
         }
     }
@@ -322,16 +374,19 @@ private fun Filters(selected: LibraryFilter, onSelect: (LibraryFilter) -> Unit, 
 /** [selected] null: a tap opens the manga. Otherwise it selects, and the detail owns the shared cover. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun ShelfCover(entry: LibraryEntry, selected: Boolean?, onClick: () -> Unit, modifier: Modifier) {
+private fun ShelfCover(entry: LibraryEntry, selected: Boolean?, onClick: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
     val colors = Shiori.colors
     Column(
         modifier
             .pressScale()
             .clip(RoundedCornerShape(14.dp))
-            .then(
-                if (selected == null) Modifier.clickable(role = Role.Button, onClick = onClick)
-                else Modifier.selectable(selected, role = Role.Tab, onClick = onClick),
+            .combinedClickable(
+                role = if (selected == null) Role.Button else Role.Tab,
+                onLongClickLabel = if (entry.done) "mark as not finished" else "mark as finished",
+                onLongClick = onDone,
+                onClick = onClick,
             )
+            .semantics { if (selected != null) this.selected = selected }
             .padding(bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -343,12 +398,54 @@ private fun ShelfCover(entry: LibraryEntry, selected: Boolean?, onClick: () -> U
             )
             // A flying cover is drawn above everything, so the mark waits until it has landed.
             val flying = LocalSharedTransitionScope.current?.isTransitionActive == true
+            DoneFlower(entry.done && !flying, Modifier.align(Alignment.BottomStart).padding(6.dp))
             SavedMark(entry, hidden = flying, Modifier.align(Alignment.TopEnd).padding(8.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.manga.title, color = colors.text, style = ShioriType.coverTitle)
             val count = entry.countText()
             if (count.isNotEmpty()) Text(count, color = colors.textMuted, style = ShioriType.small)
+        }
+    }
+}
+
+private const val BLOOM_MS = 1_200L
+private const val UNDO_MS = 4_000L
+
+@Composable
+private fun FinishedHeader(count: Int, open: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, Motion.spec(Motion.FADE_MS), label = "arrow")
+    Row(
+        modifier
+            .pressScale(0.985f)
+            .fillMaxWidth()
+            .surface(Radius.card)
+            .clickable(role = Role.Button, onClickLabel = if (open) "hide" else "show", onClick = onClick)
+            .semantics(mergeDescendants = true) { stateDescription = if (open) "Shown" else "Hidden" }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    ) {
+        DoneFlower(true, Modifier.clearAndSetSemantics {}, 32.dp)
+        Text("Finished", Modifier.weight(1f), color = Shiori.colors.text, style = ShioriType.row)
+        Text("$count", color = Shiori.colors.textMuted, style = ShioriType.meta)
+        Icon(ShioriIcons.Down, null, Modifier.size(18.dp).graphicsLayer { rotationZ = turn }, tint = Shiori.colors.accentText)
+    }
+}
+
+@Composable
+private fun UndoNote(shown: Boolean, modifier: Modifier, onUndo: () -> Unit) {
+    AnimatedVisibility(
+        shown, modifier,
+        enter = fadeIn(Motion.spec(Motion.FADE_MS)) + slideInVertically(Motion.spec(Motion.PANEL_MS)) { it / 2 },
+        exit = fadeOut(Motion.spec(Motion.FADE_MS)),
+    ) {
+        Row(
+            Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(16.dp).surface(RoundedCornerShape(28.dp), Shiori.colors.raised).padding(start = 18.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Moved to Finished", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Shiori.colors.text, style = ShioriType.label)
+            TextAction("Undo", onUndo)
         }
     }
 }

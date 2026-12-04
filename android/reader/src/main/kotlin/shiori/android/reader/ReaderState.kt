@@ -59,6 +59,7 @@ internal class ReaderState(
             if (value == currentFrame) return
             val pairing = value.isSpread != currentFrame.isSpread
             currentFrame = value
+            if (value.strip > 0 && count > 0) page = page.coerceIn(0, count - 1)
             // Where a single page starts says nothing about which pages belong together.
             if (pairing) pin()
         }
@@ -136,6 +137,34 @@ internal class ReaderState(
         if (count > 0) pinned = sheet.first
     }
 
+    // The long strip
+
+    /** What moves the strip; null while there is none. */
+    interface StripMotion {
+        fun canScroll(forward: Boolean): Boolean
+        fun scroll(forward: Boolean)
+        fun jumpTo(page: Int)
+    }
+
+    var strip: StripMotion? by mutableStateOf(null)
+    val scrolls: Boolean get() = frame.strip > 0
+
+    private class StripPlace(val key: Any?, val page: Int, val top: Int, val fraction: Float)
+
+    private var stripPlace: StripPlace? = null
+    private var stripPages by mutableStateOf<IntRange?>(null)
+
+    /** The page at the upper edge and how much of it is above, 0..1. */
+    val stripStart: Pair<Int, Float>
+        get() = stripPlace?.takeIf { it.key == loadKey && it.page == page }?.let { it.top to it.fraction } ?: (page to 0f)
+
+    /** [middle] is the page that counts as the current one, [shown] are all on screen. */
+    fun scrolled(top: Int, fraction: Float, middle: Int, shown: IntRange) {
+        page = middle
+        stripPages = shown
+        stripPlace = StripPlace(loadKey, middle, top, fraction)
+    }
+
     // Moving
 
     private fun sheetBeside(forward: Boolean): IntRange? = if (count == 0) null else sheets.getOrNull(index + if (forward) 1 else -1)
@@ -145,11 +174,12 @@ internal class ReaderState(
         private set
     private var settling: Job? = null
 
-    fun canTurn(forward: Boolean): Boolean = sheetBeside(forward) != null || neighbour(forward) != null
+    fun canTurn(forward: Boolean): Boolean = strip?.canScroll(forward) == true || !scrolls && sheetBeside(forward) != null || neighbour(forward) != null
 
     /** Shows the next or previous sheet. Past the ends it opens the neighbouring chapter. */
     fun turn(forward: Boolean, velocity: Float = 0f) {
         if (load !is ChapterLoad.Ready) return settle(velocity)
+        if (scrolls) return strip?.scroll(forward) ?: Unit
         val target = sheetBeside(forward)
         if (target != null && peek(target) != null && adopt(forward)) {
             // The next chapter was ready: it slides in like any page.
@@ -171,6 +201,7 @@ internal class ReaderState(
         page = target.coerceIn(0, (count - 1).coerceAtLeast(0))
         pin()
         resetZooms()
+        strip?.jumpTo(page)
     }
 
     fun openChapter(id: String) = open(id, 0)
@@ -191,6 +222,7 @@ internal class ReaderState(
     }
 
     private fun slideIn(forward: Boolean) {
+        if (scrolls) return
         offset = direction * (if (forward) frame.size.width else -frame.size.width).toFloat()
         settle(0f)
     }
@@ -202,6 +234,7 @@ internal class ReaderState(
         drop()
         dropNeighbours()
         zooms.clear()
+        stripPages = null
         wantedChapter = id
         page = startPage
         pinned = -1
@@ -373,12 +406,12 @@ internal class ReaderState(
 
     private fun showNeighbours() {
         ahead?.let {
-            it.images.trim = trimMargins
+            it.images.trim = trimMargins && !scrolls
             it.images.show(0..0, (0..2).filter { page -> page < it.count }, 0..2, frame::box)
         }
         behind?.let {
             val last = lastSheet(it)
-            it.images.trim = trimMargins
+            it.images.trim = trimMargins && !scrolls
             it.images.show(last, last.toList(), last, frame::box)
         }
     }
@@ -402,6 +435,7 @@ internal class ReaderState(
             aheadTried = left.id
         }
         zooms.clear()
+        stripPages = null
         wantedChapter = next.id
         attempt++
         loadedKey = loadKey
@@ -422,6 +456,12 @@ internal class ReaderState(
     }
 
     val loadWindow: LoadWindow by derivedStateOf {
+        if (scrolls && count > 0) {
+            val shown = stripPages ?: visiblePages
+            val wanted = shown + (shown.last + 1..shown.last + 4) + (shown.first - 1)
+            // Cut margins would leave the parts of a strip with different widths.
+            return@derivedStateOf LoadWindow(images, shown, wanted.filter { it in 0 until count }, shown.first - 3..shown.last + 6, frame, trim = false)
+        }
         val around = if (count == 0) emptyList() else listOf(0, 1, 2, -1).mapNotNull { sheets.getOrNull(index + it) }
         val near = if (count == 0) sheets else (-2..2).mapNotNull { sheets.getOrNull(index + it) }
         LoadWindow(images, visiblePages, around.flatten().filter { it in 0 until count }, near.minOf { it.first }..near.maxOf { it.last }, frame, trimMargins)

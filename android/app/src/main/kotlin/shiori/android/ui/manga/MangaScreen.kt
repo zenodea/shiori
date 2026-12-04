@@ -1,5 +1,6 @@
 package shiori.android.ui.manga
 
+import shiori.android.ui.shelf.FinishButton
 import shiori.android.catalog.toRef
 import shiori.android.design.parts.SecondaryButton
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -125,7 +126,12 @@ fun MangaScreen(container: AppContainer, navigator: Navigator, manga: MangaRef) 
     val settings by container.settings.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     // Only with covers on the back is there anything to hide.
+    val haptics = LocalHapticFeedback.current
     val privacy = @Composable {
+        if (inLibrary) FinishButton(stored?.done == true) { done ->
+            haptics.performHapticFeedback(if (done) HapticFeedbackType.Confirm else HapticFeedbackType.ToggleOff)
+            container.shelf.done(ui.manga.toRef(), done)
+        }
         if (settings?.coverOnBack == true) {
             val key = remember(manga) { manga.privateKey() }
             val hidden = settings?.privateCovers?.contains(key) == true

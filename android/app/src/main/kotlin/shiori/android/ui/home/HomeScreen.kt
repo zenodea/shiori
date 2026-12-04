@@ -102,10 +102,10 @@ fun HomeScreen(container: AppContainer, navigator: Navigator) {
     val library by container.downloads.library.collectAsStateWithLifecycle()
     val items by container.downloads.items.collectAsStateWithLifecycle()
     val entries = remember(kept, library, items) { libraryEntries(kept, library, items) }
-    val ongoing = remember(kept, library) { ongoing(kept?.manga.orEmpty().mapNotNull { each -> each.place?.let { each.manga.toManga() to it } }, library) }
+    val ongoing = remember(kept, library) { ongoing(kept?.manga.orEmpty().filter { !it.done }.mapNotNull { each -> each.place?.let { each.manga.toManga() to it } }, library) }
     val fresh = remember(entries, kept) {
         val order = kept?.manga.orEmpty().map { it.manga.toManga().key() }
-        entries.orEmpty().filter { it.place == null }.sortedByDescending { order.indexOf(it.manga.key()) }.take(MAX_FRESH)
+        entries.orEmpty().filter { it.place == null && !it.done }.sortedByDescending { order.indexOf(it.manga.key()) }.take(MAX_FRESH)
     }
     var forgetting by remember { mutableStateOf<Manga?>(null) }
     val layout = LocalWindowLayout.current

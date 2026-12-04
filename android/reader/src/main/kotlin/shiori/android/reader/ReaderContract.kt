@@ -98,6 +98,11 @@ data class ReaderSettings(
     val trimMargins: Boolean = false,
     /** What the mark of a saved chapter means, for TalkBack. */
     val savedLabel: String = "On this phone",
+    /** One long strip that scrolls down, instead of pages that turn. */
+    val strip: Boolean = false,
+    val stripGaps: Boolean = false,
+    /** Otherwise the strip is no wider than a phone on a wide screen. */
+    val stripFullWidth: Boolean = false,
 )
 
 /**

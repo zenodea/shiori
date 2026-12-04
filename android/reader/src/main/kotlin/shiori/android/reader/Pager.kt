@@ -76,7 +76,7 @@ private const val SPREAD_MS = 420
 private val Seam = Color(0x59130B0E)
 
 /** A change of the window: where the pages were, moved to the middle of the new window. */
-private class FrameChange(val from: List<PlacedPage>, val progress: Animatable<Float, AnimationVector1D>)
+internal class FrameChange(val from: List<PlacedPage>, val progress: Animatable<Float, AnimationVector1D>)
 
 /** The pages. It fills the part of the window pages are shown in. */
 @Composable
@@ -169,7 +169,7 @@ private fun rememberFrameChange(reader: ReaderState): FrameChange? {
 private fun IntSize.center() = IntOffset(width / 2, height / 2)
 
 @Composable
-private fun SheetContent(reader: ReaderState, sheet: IntRange, current: Boolean, change: FrameChange?, onBack: () -> Unit) {
+internal fun SheetContent(reader: ReaderState, sheet: IntRange, current: Boolean, change: FrameChange?, onBack: () -> Unit) {
     when (val load = reader.load) {
         ChapterLoad.Loading -> Loading("Loading chapter")
         is ChapterLoad.Failed -> Message(reader) {
@@ -224,7 +224,7 @@ internal fun Loading(label: String) {
 
 /** The sheet before the first or after the last page. */
 @Composable
-private fun ChapterEnd(label: String, chapter: ReaderChapter?, onOpen: () -> Unit, onBack: () -> Unit) {
+internal fun ChapterEnd(label: String, chapter: ReaderChapter?, onOpen: () -> Unit, onBack: () -> Unit) {
     val colors = Shiori.colors
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(

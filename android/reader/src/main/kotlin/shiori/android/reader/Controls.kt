@@ -94,6 +94,8 @@ internal fun BoxScope.Controls(
     onBack: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
+    rightToLeft: Boolean,
+    onStrip: ((Boolean) -> Unit)? = null,
 ) {
     val layout = LocalWindowLayout.current
     val split = splitControls
@@ -119,6 +121,7 @@ internal fun BoxScope.Controls(
             Box(Modifier.weight(1f), contentAlignment = if (split) Alignment.CenterStart else Alignment.Center) {
                 ChapterPill(reader.chapter, reader.spokenChapter.ifEmpty { "Chapters" }, onOpenChapters, pill)
             }
+            if (onStrip != null) RoundButton(if (reader.scrolls) ShioriIcons.Book else ShioriIcons.Strip, if (reader.scrolls) "Read as pages" else "Read as a long strip", { onStrip(!reader.scrolls) })
             RoundButton(ShioriIcons.Sliders, "Reading settings", onOpenSettings)
         }
     }
@@ -128,7 +131,7 @@ internal fun BoxScope.Controls(
         } else {
             Modifier.align(Alignment.BottomCenter).padding(start = left + 8.dp, end = right + 8.dp).widthIn(max = 560.dp)
         }
-        Glide(visible, from = 48.dp, place.padding(bottom = insets.calculateBottomPadding() + 16.dp)) { Toolbar(reader) }
+        Glide(visible, from = 48.dp, place.padding(bottom = insets.calculateBottomPadding() + 16.dp)) { Toolbar(reader, rightToLeft) }
     }
 }
 
@@ -186,7 +189,7 @@ private fun ChapterPill(chapter: ReaderChapter?, spoken: String, onClick: () -> 
 
 /** Next, slider, counter and previous, in the direction pages are read, whatever the language. */
 @Composable
-private fun Toolbar(reader: ReaderState) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+private fun Toolbar(reader: ReaderState, rightToLeft: Boolean) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     var preview by remember(reader.loadKey) { mutableStateOf<Int?>(null) }
     val pages = preview?.let { it..it } ?: reader.visiblePages
     Row(
@@ -199,10 +202,10 @@ private fun Toolbar(reader: ReaderState) = CompositionLocalProvider(LocalLayoutD
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TurnButton(reader, forward = reader.rightToLeft, atLeft = true)
+        TurnButton(reader, forward = rightToLeft, atLeft = true)
         PageSlider(reader, pages, Modifier.weight(1f)) { preview = it }
         Counter(pages, reader.count)
-        TurnButton(reader, forward = !reader.rightToLeft, atLeft = false)
+        TurnButton(reader, forward = !rightToLeft, atLeft = false)
     }
 }
 
@@ -211,7 +214,7 @@ private fun TurnButton(reader: ReaderState, forward: Boolean, atLeft: Boolean) {
     val many = if (reader.frame.isSpread) "pages" else "page"
     ShioriIconButton(
         if (atLeft) ShioriIcons.Back else ShioriIcons.Forward,
-        if (forward) "Next $many" else "Previous $many",
+        if (reader.scrolls) if (forward) "Scroll down" else "Scroll up" else if (forward) "Next $many" else "Previous $many",
         onClick = { reader.turn(forward) },
         tint = Shiori.colors.text,
         background = Shiori.colors.sunken,

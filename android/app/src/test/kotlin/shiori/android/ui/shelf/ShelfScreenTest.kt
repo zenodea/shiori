@@ -1,5 +1,7 @@
 package shiori.android.ui.shelf
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -94,6 +96,26 @@ class ShelfScreenTest {
         compose.saveScreenshot("shelf-no-match")
         compose.onNode(hasText("Clear search") and hasClickAction()).performClick()
         cover("Moonlit Market").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = Screens.COVER) fun `a finished manga goes to the hidden list and can come back`() {
+        val container = demo()
+        start(Screens.cover, container)
+        cover("Moonlit Market").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.waitUntil(3_000) { container.shelf.state.value!!.manga.any { it.done } }
+        compose.mainClock.advanceTimeBy(200)
+        compose.saveScreenshot("shelf-finishing")
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        cover("Moonlit Market").assertDoesNotExist()
+        compose.onNode(hasTestTag("shelf")).performScrollToNode(hasText("Finished"))
+        compose.onNodeWithText("Finished").performClick()
+        compose.onNode(hasTestTag("shelf")).performScrollToNode(hasText("Moonlit Market"))
+        compose.saveScreenshot("shelf-finished")
+        cover("Moonlit Market").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.waitForIdle()
+        assertEquals(0, container.shelf.state.value!!.manga.count { it.done })
+        compose.onNodeWithText("Finished").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = Screens.COVER) fun `search survives process death`() {

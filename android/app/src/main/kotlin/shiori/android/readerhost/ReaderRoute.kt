@@ -41,16 +41,19 @@ fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, 
     val chapters by content.chapters.collectAsStateWithLifecycle()
     if (start == null) chapters?.firstOrNull()?.let { start = it.id }
     val settings by container.settings.settings.collectAsStateWithLifecycle()
+    val kept by container.shelf.state.collectAsStateWithLifecycle()
+    val strip = kept?.get(manga)?.longStrip ?: (settings?.longStrip == true)
     val savedLabel = "On ${thisDevice()}"
     Box(Modifier.fillMaxSize()) {
         key(start) {
             Reader(
                 content = content,
                 initialChapterId = start,
-                settings = remember(settings, savedLabel) { (settings ?: ShioriSettings()).forReader(savedLabel) },
+                settings = remember(settings, savedLabel, strip) { (settings ?: ShioriSettings()).forReader(savedLabel, strip) },
                 onBack = navigator::back,
                 onOpenSettings = { navigator.open(Route.Settings) },
                 initialPage = page,
+                onStrip = { container.shelf.readAs(manga, it) },
             )
         }
         BackCover(
@@ -62,11 +65,14 @@ fun ReaderRoute(container: AppContainer, navigator: Navigator, manga: MangaRef, 
     }
 }
 
-private fun ShioriSettings.forReader(savedLabel: String) = ReaderSettings(
+private fun ShioriSettings.forReader(savedLabel: String, strip: Boolean) = ReaderSettings(
     rightToLeft = pageOrder == PageOrder.RIGHT_TO_LEFT,
     twoPagesWhenWide = twoPagesWhenWide,
     volumeKeys = volumeKeysTurnPages,
     keepScreenOn = keepScreenOn,
     trimMargins = trimMargins,
     savedLabel = savedLabel,
+    strip = strip,
+    stripGaps = stripGaps,
+    stripFullWidth = stripFullWidth,
 )

@@ -1,5 +1,7 @@
 package shiori.android.reader
 
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasScrollAction
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -65,7 +67,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** [ReaderContent] for tests of this module. A chapter has as many pages as [pagesPerChapter] says. */
-class FakeReaderContent(private val pagesPerChapter: List<Int> = listOf(5, 5, 5), private val landscape: Set<Int> = emptySet()) : ReaderContent {
+class FakeReaderContent(private val pagesPerChapter: List<Int> = listOf(5, 5, 5), private val landscape: Set<Int> = emptySet(), private val tall: Set<Int> = emptySet()) : ReaderContent {
     override val mangaTitle = "Harbor of Paper Lanterns"
     private val titles = listOf("Lanterns Out", "The Ferryman’s Debt", "Night Market", "Stones for Luck")
     private val states = listOf(ChapterState.Saved, ChapterState.Downloading(64), ChapterState.Missing, ChapterState.Queued)
@@ -75,6 +77,10 @@ class FakeReaderContent(private val pagesPerChapter: List<Int> = listOf(5, 5, 5)
     override val chapters = MutableStateFlow<List<ReaderChapter>?>(loaded)
     override val chaptersError = MutableStateFlow<String?>(null)
     override val networkReturns = MutableStateFlow(0)
+    val openedChapters = mutableListOf<String>()
+    override fun opened(chapterId: String) {
+        openedChapters += chapterId
+    }
     val downloaded = mutableListOf<String>()
     var offline = false
     var damaged = emptySet<Int>()
@@ -116,6 +122,7 @@ class FakeReaderContent(private val pagesPerChapter: List<Int> = listOf(5, 5, 5)
         in failing -> throw IOException()
         in damaged -> byteArrayOf(1, 2, 3)
         in landscape -> image(300, 200)
+        in tall -> image(400, 9_000)
         else -> image(400, 600, color = Color.HSVToColor(floatArrayOf(index * 40f % 360, 0.15f, 0.95f)))
     }
 
@@ -134,6 +141,7 @@ class ReaderTest {
 
     private val volumeKeys = VolumeKeys()
     private var backs = 0
+    private val strips = mutableListOf<Boolean>()
     private var settingsOpened = 0
     private var layout by mutableStateOf(Screens.cover)
     private var direction = LayoutDirection.Ltr
@@ -157,7 +165,7 @@ class ReaderTest {
             TestWindow(layout, dark, fontScale) {
                 CompositionLocalProvider(LocalVolumeKeys provides volumeKeys, LocalViewModelStoreOwner provides owner, LocalLayoutDirection provides direction) {
                     if (!away) screens.SaveableStateProvider("reader") {
-                        Reader(content, chapter, settings, onBack = { backs++ }, onOpenSettings = { settingsOpened++ })
+                        Reader(content, chapter, settings, onBack = { backs++ }, onOpenSettings = { settingsOpened++ }, onStrip = { strips += it })
                     }
                 }
             }
@@ -180,6 +188,80 @@ class ReaderTest {
         compose.onNodeWithContentDescription("Back to Harbor of Paper Lanterns").performClick()
         compose.onNodeWithContentDescription("Reading settings").performClick()
         assertEquals(1 to 1, backs to settingsOpened)
+    }
+
+    private val strip = ReaderSettings(strip = true)
+
+    @Test fun `a long strip scrolls down through the pages`() {
+        show(settings = strip)
+        awaitPage("Page 1 of 5")
+        awaitLoaded()
+        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { !exists("Page 1 of 5") }
+    }
+
+    @Test fun `in a long strip the volume keys scroll and at its end open the next chapter`() {
+        val content = FakeReaderContent()
+        show(content, settings = strip)
+        awaitPage("Page 1 of 5")
+        awaitLoaded()
+        for (i in 1..30) {
+            if (content.openedChapters.last() == "c2") break
+            compose.runOnUiThread { volumeKeys.handler!!(false) }
+            compose.waitForIdle()
+        }
+        assertEquals("c2", content.openedChapters.last())
+        awaitPage("Page 1 of 5")
+    }
+
+    @Test fun `a tall page of a long strip is shown in pieces`() {
+        show(FakeReaderContent(listOf(3), tall = setOf(0, 1)), settings = strip)
+        awaitPage("Page 1 of 3")
+        awaitLoaded()
+        // Two windows further it is still the first page, ten times as tall as the window is wide.
+        repeat(2) {
+            compose.runOnUiThread { volumeKeys.handler!!(false) }
+            compose.waitForIdle()
+        }
+        assertTrue(exists("Page 1 of 3"))
+        compose.saveScreenshot("strip-tall")
+    }
+
+    @Test fun `changing between pages and a long strip stays at the page`() {
+        var settings by mutableStateOf(ReaderSettings())
+        val content = FakeReaderContent()
+        compose.setContent {
+            TestWindow(layout, true, 1f) {
+                CompositionLocalProvider(LocalVolumeKeys provides volumeKeys) {
+                    Reader(content, "c1", settings, onBack = {}, onOpenSettings = {}, initialPage = 2, onStrip = { strips += it })
+                }
+            }
+        }
+        awaitPage("Page 3 of 5")
+        compose.onNodeWithContentDescription("Read as a long strip").performClick()
+        assertEquals(listOf(true), strips)
+        settings = strip
+        compose.waitForIdle()
+        awaitPage("Page 3 of 5")
+        awaitLoaded()
+        compose.onNodeWithContentDescription("Read as pages").assertExists()
+        val x = { label: String -> compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.left }
+        assertTrue(x("Scroll up") < x("Scroll down"))
+        settings = ReaderSettings()
+        compose.waitForIdle()
+        awaitPage("Page 3 of 5")
+    }
+
+    @Test fun `a tap beside the middle of a long strip only shows the controls`() {
+        show(settings = strip)
+        awaitPage("Page 1 of 5")
+        awaitLoaded()
+        compose.onNode(hasScrollAction()).performTouchInput { click(centerLeft + Offset(20f, 0f)) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue(exists("Page 1 of 5"))
+        assertFalse(exists("Reading settings"))
     }
 
     @Test fun `taps at the sides turn, right to left and left to right`() {

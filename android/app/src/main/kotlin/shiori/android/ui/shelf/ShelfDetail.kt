@@ -1,5 +1,7 @@
 package shiori.android.ui.shelf
 
+import shiori.android.design.parts.ShioriIconButton
+import androidx.compose.ui.graphics.Color
 import shiori.android.nav.WhenSectionLeft
 import shiori.android.kept.LibraryEntry
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,16 @@ import shiori.android.ui.manga.onDevice
 import shiori.android.ui.manga.thisDevice
 import shiori.core.Chapter
 
+@Composable
+internal fun FinishButton(done: Boolean, onDone: (Boolean) -> Unit) {
+    ShioriIconButton(
+        ShioriIcons.Flower, if (done) "Mark as not finished" else "Mark as finished", { onDone(!done) },
+        tint = if (done) Shiori.colors.onAccent else Shiori.colors.textMuted,
+        background = if (done) Shiori.colors.accent else Color.Transparent,
+        iconSize = 22.dp,
+    )
+}
+
 /** The selected manga beside the shelf: its saved chapters, newest first. */
 @Composable
 internal fun ShelfDetail(
@@ -67,6 +79,7 @@ internal fun ShelfDetail(
     /** Null: wherever reading goes on. */
     onRead: (chapterId: String?) -> Unit,
     onOpen: () -> Unit,
+    onDone: (Boolean) -> Unit,
 ) {
     val colors = Shiori.colors
     val list = rememberLazyListState()
@@ -100,6 +113,7 @@ internal fun ShelfDetail(
                         if (meta.isNotEmpty()) Text(meta, color = colors.textMuted, style = ShioriType.meta)
                         Text(if (chapters.isEmpty()) entry.copy(total = listed?.let { order.size } ?: entry.total).countText() else onDevice(chapters.size, listed?.let { order.size }), color = colors.accentText, style = ShioriType.meta.tabular())
                     }
+                    FinishButton(entry.done, onDone)
                 }
             }
             item("buttons") {

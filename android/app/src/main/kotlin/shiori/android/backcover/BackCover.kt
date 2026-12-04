@@ -2,6 +2,12 @@
 
 package shiori.android.backcover
 
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -62,10 +68,32 @@ import java.security.MessageDigest
 /** Whether this phone lets an app show something on its outer screen while the inner one is in use. */
 enum class BackScreen { NOT_OFFERED, FOLDED, READY, ACTIVE }
 
+/** One for the app: a controller only lets in what it has seen become available itself. */
+private val controller by lazy { WindowAreaController.getOrCreate() }
+
+private class Rear(val area: WindowAreaInfo?, val state: BackScreen)
+
+/** Around launching and folding the system reports wrong states for some milliseconds. */
+private const val SETTLE_MS = 300L
+
+/** Why the outer screen could not be used the last time; null when it could. For Settings. */
+var backScreenFailure by mutableStateOf<String?>(null)
+    private set
+
+// The state is read at once: the library changes the same object later.
+@OptIn(ExperimentalCoroutinesApi::class)
+private val rear: Flow<Rear> = flow { emitAll(controller.windowAreaInfos) }
+    .map { areas -> areas.firstOrNull { it.type == WindowAreaInfo.Type.TYPE_REAR_FACING }.let { Rear(it, it.backScreen()) } }
+    .catch { emit(Rear(null, BackScreen.NOT_OFFERED)) }
+    .mapLatest {
+        delay(SETTLE_MS)
+        it
+    }
+
 @Composable
-private fun rememberRearArea(): WindowAreaInfo? {
-    val areas by remember { WindowAreaController.getOrCreate().windowAreaInfos.catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
-    return areas.firstOrNull { it.type == WindowAreaInfo.Type.TYPE_REAR_FACING }
+private fun rememberRear(): Rear {
+    val current by rear.collectAsStateWithLifecycle(Rear(null, BackScreen.NOT_OFFERED))
+    return current
 }
 
 private fun WindowAreaInfo?.backScreen(): BackScreen = when (this?.getCapability(WindowAreaCapability.Operation.OPERATION_PRESENT_ON_AREA)?.status) {
@@ -76,7 +104,7 @@ private fun WindowAreaInfo?.backScreen(): BackScreen = when (this?.getCapability
 }
 
 @Composable
-fun rememberBackScreen(): BackScreen = rememberRearArea().backScreen()
+fun rememberBackScreen(): BackScreen = rememberRear().state
 
 /** What a manga is called in the list of private ones: says nothing to whoever reads the settings file. */
 fun MangaRef.privateKey(): String =
@@ -90,8 +118,9 @@ fun MangaRef.privateKey(): String =
 @Composable
 fun BackCover(manga: MangaRef, covers: CoverLoader, on: Boolean, private: Boolean, modifier: Modifier = Modifier) {
     val activity = LocalActivity.current ?: return
-    val area = rememberRearArea()
-    val state = area.backScreen()
+    val rear = rememberRear()
+    val area = rear.area
+    val state = rear.state
     var ended by remember { mutableStateOf(false) }
     var started by remember { mutableStateOf(false) }
     var resumed by remember { mutableIntStateOf(0) }
@@ -125,22 +154,25 @@ fun BackCover(manga: MangaRef, covers: CoverLoader, on: Boolean, private: Boolea
         started = true
         ours[0] = false
         try {
-            WindowAreaController.getOrCreate().presentContentOnWindowArea(
+            controller.presentContentOnWindowArea(
                 area.token as Binder, activity, ContextCompat.getMainExecutor(context),
                 object : WindowAreaPresentationSessionCallback {
                     override fun onSessionStarted(session_: WindowAreaSessionPresenter) {
                         session = session_
+                        backScreenFailure = null
                     }
 
                     override fun onSessionEnded(t: Throwable?) {
                         session = null
                         if (!ours[0]) ended = true
+                        if (t != null) backScreenFailure = t.message ?: t.javaClass.simpleName
                     }
 
                     override fun onContainerVisibilityChanged(isVisible: Boolean) = Unit
                 },
             )
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            backScreenFailure = error.message ?: error.javaClass.simpleName
             ended = true
         }
     }
@@ -152,6 +184,7 @@ fun BackCover(manga: MangaRef, covers: CoverLoader, on: Boolean, private: Boolea
             if (event == Lifecycle.Event.ON_STOP) close()
             if (event == Lifecycle.Event.ON_START) {
                 started = false
+                if (backScreenFailure != null) ended = false
                 resumed++
             }
         }

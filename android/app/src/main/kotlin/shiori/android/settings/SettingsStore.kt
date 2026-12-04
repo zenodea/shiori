@@ -27,6 +27,10 @@ data class ShioriSettings(
     val volumeKeysTurnPages: Boolean = true,
     val keepScreenOn: Boolean = true,
     val trimMargins: Boolean = false,
+    /** Manga read as a long strip that scrolls down, unless one is set otherwise. */
+    val longStrip: Boolean = false,
+    val stripGaps: Boolean = false,
+    val stripFullWidth: Boolean = false,
     val coverOnBack: Boolean = false,
     /** Manga whose cover is never shown on the back, as `privateKey`. */
     val privateCovers: Set<String> = emptySet(),
@@ -56,6 +60,9 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
             preferences[volumeKeys] = next.volumeKeysTurnPages
             preferences[keepScreenOn] = next.keepScreenOn
             preferences[trimMargins] = next.trimMargins
+            preferences[longStrip] = next.longStrip
+            preferences[stripGaps] = next.stripGaps
+            preferences[stripFullWidth] = next.stripFullWidth
             preferences[coverOnBack] = next.coverOnBack
             preferences[privateCovers] = next.privateCovers
             preferences[wifiOnly] = next.downloadOnWifiOnly
@@ -71,6 +78,9 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
             volumeKeysTurnPages = this[volumeKeys] ?: defaults.volumeKeysTurnPages,
             keepScreenOn = this[keepScreenOn] ?: defaults.keepScreenOn,
             trimMargins = this[trimMargins] ?: defaults.trimMargins,
+            longStrip = this[longStrip] ?: defaults.longStrip,
+            stripGaps = this[stripGaps] ?: defaults.stripGaps,
+            stripFullWidth = this[stripFullWidth] ?: defaults.stripFullWidth,
             coverOnBack = this[coverOnBack] ?: defaults.coverOnBack,
             privateCovers = this[privateCovers] ?: defaults.privateCovers,
             downloadOnWifiOnly = this[wifiOnly] ?: defaults.downloadOnWifiOnly,
@@ -84,6 +94,9 @@ class DataStoreSettings(private val store: DataStore<Preferences>, scope: Corout
         val volumeKeys = booleanPreferencesKey("volume_keys_turn_pages")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
         val trimMargins = booleanPreferencesKey("trim_margins")
+        val longStrip = booleanPreferencesKey("long_strip")
+        val stripGaps = booleanPreferencesKey("strip_gaps")
+        val stripFullWidth = booleanPreferencesKey("strip_full_width")
         val coverOnBack = booleanPreferencesKey("cover_on_back")
         val privateCovers = stringSetPreferencesKey("private_covers")
         val wifiOnly = booleanPreferencesKey("download_on_wifi_only")

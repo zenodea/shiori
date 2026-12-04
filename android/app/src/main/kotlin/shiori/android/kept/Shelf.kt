@@ -82,6 +82,10 @@ data class KeptManga(
     /** How many chapters there are in all; null until the source has said. */
     val chapters: Int? = null,
     val place: ReadingPlace? = null,
+    /** The user is through with it. */
+    val done: Boolean = false,
+    /** Null to read it as the settings say. */
+    val longStrip: Boolean? = null,
 )
 
 /** In the order they were added. */
@@ -115,7 +119,11 @@ class Shelf private constructor(private val file: JsonFile<Kept>?, scope: Corout
     fun add(manga: MangaRef) = change(manga) { it.copy(manga = manga, inLibrary = true) }
 
     /** Where reading stopped stays. */
-    fun remove(manga: MangaRef) = change(manga) { it.copy(inLibrary = false) }
+    fun remove(manga: MangaRef) = change(manga) { it.copy(inLibrary = false, done = false) }
+
+    fun done(manga: MangaRef, done: Boolean) = change(manga) { it.copy(inLibrary = true, done = done) }
+
+    fun readAs(manga: MangaRef, longStrip: Boolean) = change(manga) { it.copy(longStrip = longStrip) }
 
     fun read(manga: MangaRef, place: ReadingPlace) = change(manga) {
         val known = listOfNotNull(it.place?.lastNumber, place.lastNumber).maxOrNull()
@@ -138,7 +146,7 @@ class Shelf private constructor(private val file: JsonFile<Kept>?, scope: Corout
     private fun change(manga: MangaRef, change: (KeptManga) -> KeptManga) {
         val all = { kept: Kept ->
             val known = kept[manga]
-            val next = change(known ?: KeptManga(manga)).takeIf { it.inLibrary || it.place != null }
+            val next = change(known ?: KeptManga(manga)).takeIf { it.inLibrary || it.place != null || it.longStrip != null }
             when {
                 next == known -> kept
                 next == null -> Kept(kept.manga - known!!)
@@ -159,6 +167,7 @@ data class LibraryEntry(
     /** How many chapters there are in all; null while not known. */
     val total: Int?,
     val place: ReadingPlace?,
+    val done: Boolean = false,
 ) {
     val savedCount: Int get() = saved?.chapters?.size ?: 0
     val allSaved: Boolean get() = total != null && savedCount > 0 && savedCount >= total
@@ -173,7 +182,7 @@ fun libraryEntries(kept: Kept?, library: LibraryState, items: List<DownloadItem>
         val stored = kept[manga.toRef()]
         LibraryEntry(
             manga, library.manga.firstOrNull { it.manga.isSame(manga) }, active.firstOrNull { it.manga.isSame(manga) },
-            stored?.chapters, stored?.place,
+            stored?.chapters, stored?.place, stored?.done == true,
         )
     }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.manga.title })
 }

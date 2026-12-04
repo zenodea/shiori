@@ -1,5 +1,6 @@
 package shiori.android.ui.settings
 
+import shiori.android.backcover.backScreenFailure
 import shiori.android.backcover.rememberBackScreen
 import shiori.android.backcover.BackScreen
 import android.text.format.Formatter
@@ -81,6 +82,22 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
         Group("Reading") {
             Column(Modifier.surface(Radius.group)) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Reading mode", color = Shiori.colors.text, style = ShioriType.row)
+                    SegmentedControl(
+                        listOf(false to "Pages", true to "Long strip"),
+                        settings.longStrip,
+                        { strip -> change { it.copy(longStrip = strip) } },
+                        label = "Reading mode",
+                        track = Shiori.colors.sunken,
+                    )
+                    Text("Long strip scrolls down, for manhwa. The reader has a button to change one manga only.", color = Shiori.colors.textMuted, style = ShioriType.meta)
+                }
+                Divider()
+                SwitchRow("Space between pages in a long strip", settings.stripGaps, { on -> change { it.copy(stripGaps = on) } })
+                Divider()
+                SwitchRow("Long strip fills a wide screen", settings.stripFullWidth, { on -> change { it.copy(stripFullWidth = on) } })
+                Divider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Page order", color = Shiori.colors.text, style = ShioriType.row)
                     SegmentedControl(
                         listOf(PageOrder.RIGHT_TO_LEFT to "Right to left", PageOrder.LEFT_TO_RIGHT to "Left to right"),
@@ -126,7 +143,7 @@ fun SettingsScreen(container: AppContainer, navigator: Navigator) {
                     when (backScreen) {
                         BackScreen.NOT_OFFERED -> "Not offered by this device"
                         BackScreen.FOLDED -> "Offered, while unfolded"
-                        BackScreen.READY -> "Ready"
+                        BackScreen.READY -> backScreenFailure?.let { "Ready, but the last try failed: $it" } ?: "Ready"
                         BackScreen.ACTIVE -> "Showing now"
                     },
                     Modifier.padding(horizontal = 16.dp, vertical = 14.dp),

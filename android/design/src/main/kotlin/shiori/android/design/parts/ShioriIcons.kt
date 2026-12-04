@@ -14,6 +14,8 @@ object ShioriIcons {
     val Shelf = icon("Shelf", 2f, "M5 4h4v16H5zM9 4h4v16H9zM14 5.5l3.8-1 3.7 15-3.8 1z")
     val Home = icon("Home", 2f, "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5")
     val Bell = icon("Bell", 2f, "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 21h4")
+    val Flower = icon("Flower", 1.9f, "M8.40 5.76A4.03 4.03 0 0 1 15.60 5.76A4.03 4.03 0 0 1 19.20 12.00A4.03 4.03 0 0 1 15.60 18.24A4.03 4.03 0 0 1 8.40 18.24A4.03 4.03 0 0 1 4.80 12.00A4.03 4.03 0 0 1 8.40 5.76z", "M9 12.2l2.1 2.1L15 10.2")
+    val Strip = icon("Strip", 2f, "M7 3h10v18H7zM12 7.5v8.500M9 13l3 3 3-3")
     val Compass = icon("Compass", 2f, circle(12f, 12f, 9f), "M15.5 8.5l-2 5-5 2 2-5z")
     val Activity = icon("Activity", 2f, "M12 4v10M8 10l4 4 4-4M5 16v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2")
     val Sliders = icon("Sliders", 1.9f, "M4 7h10M18 7h2M4 17h4M12 17h8", circle(16f, 7f, 2f), circle(10f, 17f, 2f))
