@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Browse manga sources, choose chapters, and export Kindle-ready books with Shiori. Free and open source for macOS and Linux.">
+  <meta name="description" content="Browse manga and export Kindle-ready books on macOS and Linux, or read on your Android phone or foldable. Shiori is free and open source.">
   <meta name="theme-color" content="#F6EEE9">
   <title>Shiori: manga to Kindle</title>
   <link rel="icon" href="assets/logo.png" type="image/png">
@@ -11,6 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=Noto+Serif+JP:wght@700;900&amp;family=Noto+Sans+JP:wght@700;900&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="fold/fold.css">
+  <script type="module" src="fold/motion.js"></script>
   <script>document.documentElement.classList.add('js')</script>
   <script src="petals.js" defer></script>
   <script src="manga.js" defer></script>
@@ -298,51 +300,44 @@
     </div>
   </section>
 
-  <section id="queue" style="max-width: 1200px; margin: 0 auto; padding: 136px 24px 150px; display: flex; flex-wrap: wrap; align-items: center; gap: 56px">
-    <div class="reveal" style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
-      <span class="eyebrow" style="font-size: 14px; font-weight: 800; color: #B4436A">Background exports</span>
-      <h2 style="margin: 0; font-size: 52px; line-height: 1.02; font-weight: 900; letter-spacing: -0.04em">Queue up a whole series, then go make tea.</h2>
-      <p style="margin: 0; font-size: 17px; line-height: 1.6; color: #4F3B42">Shiori exports two files at a time and lines up the rest. You can keep browsing and add more to the queue while it works.</p>
+  <section id="android" aria-labelledby="android-heading">
+    <div class="fold-copy reveal">
+      <span class="fold-label">
+        <svg width="25" height="20" viewBox="0 0 24 19" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M.6 16.9c.3-4 2.6-7.5 6.2-9.4L4.6 3.7c-.5-.8.7-1.5 1.2-.7l2.3 4a13 13 0 0 1 7.8 0l2.3-4c.5-.8 1.7-.1 1.2.7l-2.2 3.8c3.6 1.9 5.9 5.4 6.2 9.4H.6ZM7.2 14a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2Zm9.6 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2Z"/></svg>
+        Shiori for Android
+      </span>
+      <h2 id="android-heading">Your manga, <span>unfolded.<img src="assets/ink-underline.svg" alt=""></span></h2>
+      <p>Pick up where you left off on the cover screen. Unfold your phone to see the rest of your shelf.</p>
     </div>
-    <div style="position: relative; flex: 1 1 520px; min-width: 0; display: flex; justify-content: center">
-      <span class="sfx" aria-hidden="true" style="--r: -10deg; left: 0; top: -78px">ウィーン<i class="tl">whirr</i></span>
-      <div class="queue reveal" role="img" aria-label="The export queue: two parts exporting while four wait their turn" style="width: 100%; max-width: 460px; box-sizing: border-box; padding: 20px; border-radius: 22px; background: #FFFAFB; box-shadow: 0 2px 4px rgba(59,42,48,.06), 0 24px 56px rgba(59,42,48,.14)">
-        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px">
-          <span style="font-size: 17px; font-weight: 700">Exports</span>
-          <span class="q-count" style="font-size: 13px; color: #6B5359; font-variant-numeric: tabular-nums">2 running · 4 waiting</span>
-        </div>
-        <span style="display: block; margin-bottom: 14px; font-size: 13px; color: #6B5359">Harbor of Paper Lanterns</span>
-        <div class="q-row" data-state="run" style="--p: 0.62">
-          <span class="q-tile">P01</span>
-          <div class="q-main"><span class="q-name">Part 01.epub</span><span class="q-bar"><i></i></span></div>
-          <span class="q-status">62%</span>
-        </div>
-        <div class="q-row" data-state="run" style="--p: 0.18">
-          <span class="q-tile">P02</span>
-          <div class="q-main"><span class="q-name">Part 02.epub</span><span class="q-bar"><i></i></span></div>
-          <span class="q-status">18%</span>
-        </div>
-        <div class="q-row" data-state="wait" style="--p: 0">
-          <span class="q-tile">P03</span>
-          <div class="q-main"><span class="q-name">Part 03.epub</span><span class="q-bar"><i></i></span></div>
-          <span class="q-status">Waiting</span>
-        </div>
-        <div class="q-row" data-state="wait" style="--p: 0">
-          <span class="q-tile">P04</span>
-          <div class="q-main"><span class="q-name">Part 04.epub</span><span class="q-bar"><i></i></span></div>
-          <span class="q-status">Waiting</span>
-        </div>
-        <div class="q-row" data-state="wait" style="--p: 0">
-          <span class="q-tile">P05</span>
-          <div class="q-main"><span class="q-name">Part 05.epub</span><span class="q-bar"><i></i></span></div>
-          <span class="q-status">Waiting</span>
-        </div>
-        <div class="q-row" data-state="wait" style="--p: 0">
-          <span class="q-tile">P06</span>
-          <div class="q-main"><span class="q-name">Part 06.epub</span><span class="q-bar"><i></i></span></div>
-          <span class="q-status">Waiting</span>
-        </div>
-      </div>
+    <a class="cta fold-download" href="https://github.com/zenodea/shiori/releases/tag/android-v0.5.0-beta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      Get Shiori for Android
+    </a>
+    <div class="fold-visual">
+      <button type="button" class="fold-stage" disabled aria-label="Shiori Home on a foldable phone">
+        <img class="fold-poster" src="fold/home-front.webp" loading="lazy" alt="">
+        <span class="world" aria-hidden="true">
+          <span class="disc"></span><canvas id="dots" width="1600" height="1440"></canvas>
+          <svg class="lines" viewBox="0 0 760 640" fill="currentColor"></svg>
+          <svg class="marks" viewBox="0 0 760 640" fill="currentColor">
+            <defs>
+              <path id="star" d="M0 -32Q2 -2 22 0Q2 2 0 32Q-2 2 -22 0Q-2 -2 0 -32Z"/>
+              <path id="petal" d="M-19 2C-5 -15 10 -11 21 -6L16 -1L22 2Q7 15 -19 2Z"/>
+            </defs>
+            <g class="sparks"><use href="#star" transform="translate(121 140) rotate(-9) scale(.8)"/><use href="#star" transform="translate(97 164) rotate(-9) scale(.36)"/><use href="#star" transform="translate(640 514) rotate(11) scale(.88)"/><use href="#star" transform="translate(667 479) rotate(11) scale(.4)"/></g>
+            <g class="petals"><use href="#petal" transform="translate(64 393) rotate(-44) scale(.67)"/><use href="#petal" transform="translate(609 50) rotate(138) scale(.65)"/><use href="#petal" transform="translate(710 405) rotate(-29) scale(.94)"/><use href="#petal" transform="translate(172 84) rotate(64) scale(.5)"/><use href="#petal" transform="translate(150 557) rotate(131) scale(.82)"/></g>
+          </svg>
+          <span class="floor"></span>
+          <span class="device">
+            <canvas id="base"></canvas><span class="glass" id="right"><img src="fold/home-inner.webp" loading="lazy" alt=""></span>
+            <canvas id="lid"></canvas><span class="glass" id="left"><img src="fold/home-inner.webp" loading="lazy" alt=""></span>
+            <span class="glass" id="front"><img src="fold/home-front.webp" loading="lazy" alt=""></span>
+            <canvas id="fold8"></canvas>
+          </span>
+          <span class="fold-pop" lang="ja"><span>パ</span><span>カ</span><span>ッ</span><i>!</i></span>
+          <svg class="notice" viewBox="0 0 100 95" fill="currentColor"><path d="M25 80 58 6 75 17ZM34 85 91 40 98 55ZM16 76 7 23 21 22Z"/></svg>
+        </span>
+      </button>
     </div>
   </section>
 
@@ -357,10 +352,11 @@
       <span class="sfx sfx-light sfx-still" aria-hidden="true" style="--r: 4deg; right: 7%; top: 40px">シーン<i class="tl">silence</i></span>
       <img class="breathe" src="assets/logo.png" loading="lazy" decoding="async" alt="" width="72" height="72" style="position: relative; display: block">
       <h2 style="position: relative; margin: 0; font-size: 56px; line-height: 1; font-weight: 900; letter-spacing: -0.04em">Get Shiori</h2>
-      <p style="position: relative; margin: 0; max-width: 520px; font-size: 17px; line-height: 1.6; color: #FFE4EA">It's free, and Java comes bundled. For USB exports you'll also want Calibre, plus libmtp if your Kindle connects over MTP.</p>
+      <p style="position: relative; margin: 0; max-width: 520px; font-size: 17px; line-height: 1.6; color: #FFE4EA">Shiori is free. The desktop apps include Java. For USB exports you'll also need Calibre, plus libmtp if your Kindle connects over MTP.</p>
       <div style="position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px">
         <a href="https://github.com/zenodea/Shiori/releases/latest" class="cta" style="display: inline-flex; align-items: center; height: 56px; padding: 0 26px; border-radius: 16px; background: #FFF1F5; color: #8F3354; text-decoration: none; font-size: 16px; font-weight: 800; box-shadow: 0 12px 28px rgba(59,42,48,.25)"><span style="color: #8F3354">macOS · Apple Silicon (.dmg)</span></a>
         <a href="https://github.com/zenodea/Shiori/releases/latest" class="cta" style="display: inline-flex; align-items: center; height: 56px; padding: 0 24px; border-radius: 16px; background: rgba(255,241,245,0.14); color: #FFF1F5; text-decoration: none; font-size: 16px; font-weight: 800; box-shadow: inset 0 0 0 1.5px rgba(255,241,245,0.55)"><span style="color: #FFF1F5">Linux · x86_64 (.AppImage)</span></a>
+        <a href="https://github.com/zenodea/shiori/releases/tag/android-v0.5.0-beta" class="cta" style="display: inline-flex; align-items: center; height: 56px; padding: 0 24px; border-radius: 16px; background: rgba(255,241,245,0.14); color: #FFF1F5; text-decoration: none; font-size: 16px; font-weight: 800; box-shadow: inset 0 0 0 1.5px rgba(255,241,245,0.55)">Android · Beta (.apk)</a>
       </div>
       <span style="position: relative; font-size: 13px; color: #FFE4EA">The macOS build isn't signed, so the first time you open it, go to System Settings › Privacy &amp; Security and click Open Anyway.</span>
     </div>

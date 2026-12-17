@@ -28,7 +28,7 @@
     const zones = new IntersectionObserver(entries => {
       entries.forEach(e => e.target.classList.toggle('idle', !e.isIntersecting));
     }, { rootMargin: '120px 0px' });
-    document.querySelectorAll('#top, .strip, #how, #eink, #parts, #themes, #queue, #download').forEach(el => zones.observe(el));
+    document.querySelectorAll('#top, .strip, #how, #eink, #parts, #themes, #android, #download').forEach(el => zones.observe(el));
   }
 
   // The hero Kindle turns its pages with an e-ink flash. Click it to turn one yourself.
@@ -56,56 +56,6 @@
     kindle.addEventListener('click', flip);
     const hero = document.getElementById('top');
     setInterval(() => { if (!document.hidden && !motion.matches && !hero?.classList.contains('idle')) flip(); }, 4200);
-  }
-
-  // The export queue fills two rows at a time while it is on screen, then starts over.
-  const queue = document.querySelector('.queue');
-  if (queue) {
-    const rows = [...queue.querySelectorAll('.q-row')];
-    const count = queue.querySelector('.q-count');
-    const initial = rows.map(row => ({ state: row.dataset.state, p: parseFloat(row.style.getPropertyValue('--p')) || 0 }));
-    let jobs = initial.map(job => ({ ...job, speed: 0 }));
-    let visible = false, restart = 0;
-    const check = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"></path></svg>Done';
-    const render = () => {
-      jobs.forEach((job, i) => {
-        const row = rows[i];
-        if (row.dataset.state !== job.state) {
-          row.dataset.state = job.state;
-          if (job.state === 'done') row.querySelector('.q-status').innerHTML = check;
-          if (job.state === 'wait') row.querySelector('.q-status').textContent = 'Waiting';
-        }
-        row.style.setProperty('--p', job.p.toFixed(3));
-        if (job.state === 'run') row.querySelector('.q-status').textContent = `${Math.floor(job.p * 100)}%`;
-      });
-      const n = state => jobs.filter(job => job.state === state).length;
-      count.textContent = [n('run') && `${n('run')} running`, n('wait') && `${n('wait')} waiting`, n('done') && `${n('done')} done`].filter(Boolean).join(' · ');
-    };
-    const step = () => {
-      if (!visible || document.hidden || motion.matches) return;
-      if (restart > 0) {
-        if (--restart === 0) { jobs = initial.map(job => ({ ...job, speed: 0 })); render(); }
-        return;
-      }
-      jobs.forEach(job => {
-        if (job.state !== 'run') return;
-        job.speed ||= 0.018 + Math.random() * 0.016;
-        job.p = Math.min(1, job.p + job.speed);
-        if (job.p >= 1) {
-          job.state = 'done';
-          const next = jobs.find(other => other.state === 'wait');
-          if (next) next.state = 'run';
-        }
-      });
-      if (jobs.every(job => job.state === 'done')) restart = 30;
-      render();
-    };
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(queue);
-    } else {
-      visible = true;
-    }
-    setInterval(step, 120);
   }
 
   // Hero screentone: a 45° halftone whose dots grow toward the top-right corner,

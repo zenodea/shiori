@@ -1,0 +1,87 @@
+/* Android: the phone and the printed effects share a 760 × 640 stage. */
+#android {
+  max-width: 1200px; margin: 0 auto; padding: 90px 24px 132px;
+  display: grid; grid-template-columns: 43% 57%; grid-template-rows: 1fr auto auto 1fr;
+  position: relative; isolation: isolate;
+}
+#android::before {
+  content: ''; position: absolute; inset: -15% -30% -10% 0; z-index: -1;
+  background: radial-gradient(ellipse 48% 52% at 58% 48%, rgb(255 204 205 / .37), transparent);
+}
+.fold-copy { grid-row: 2; align-self: end; z-index: 1; }
+.fold-label { display: inline-flex; gap: 9px; align-items: center; color: #B4436A; font-weight: 700; }
+#android-heading { margin: 20px 0 0; font-size: clamp(44px, 5.8vw, 76px); line-height: 1; font-weight: 900; letter-spacing: -.048em; word-spacing: .05em; }
+#android-heading span { display: block; position: relative; width: max-content; color: #B4436A; }
+#android-heading img { position: absolute; width: 104%; height: .36em; left: -1%; bottom: -.2em; z-index: -1; }
+.fold-copy p { max-width: min(95%, 400px); color: #4F3B42; margin: 32px 0 28px; font-size: 18px; line-height: 1.6; text-wrap: balance; }
+.fold-download {
+  grid-row: 3; place-self: start; z-index: 1; display: inline-flex; align-items: center; gap: 10px; min-height: 56px;
+  padding: 0 22px; border-radius: 16px; text-decoration: none; background: #B4436A; font-size: 16px; font-weight: 700;
+  box-shadow: 0 2px 3px rgb(130 27 66 / .13), 0 11px 26px rgb(180 67 106 / .24);
+}
+.fold-download, .fold-download:hover { color: #FFF1F5; }
+.fold-download svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.fold-visual { grid-column: 2; grid-row: 1 / -1; align-self: center; justify-self: center; width: 109%; margin-left: -3.6%; position: relative; }
+.fold-stage {
+  display: block; position: relative; width: 100%; aspect-ratio: 760/640; border-radius: 33%; overflow: visible;
+  padding: 0; border: 0; background: none; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.fold-stage:focus-visible { outline: 3px solid #B4436A; outline-offset: -12px; }
+.fold-stage:disabled { pointer-events: none; }
+.fold-poster { height: 78%; position: absolute; top: 11%; left: 50%; transform: translateX(-50%) rotate(9deg); box-sizing: border-box; border: 6px solid #141414; border-radius: 8% / 5%; box-shadow: 0 24px 40px rgb(59 42 48 / .24); }
+.fold-stage:enabled .fold-poster, .fold-stage:disabled .world { display: none; }
+.world, .world canvas, .world > span, .world > svg, .glass, .glass::after { display: block; position: absolute; inset: 0; pointer-events: none; }
+.world { inset: 50% auto auto 50%; width: 760px; height: 640px; transform: translate(-50%, -50%) scale(var(--zoom, 0)); color: #3B2A30; }
+.world canvas, .world .device, .world .marks, .world .lines { width: 760px; height: 640px; }
+.world .disc { border-radius: 50%; width: 511px; height: 511px; margin: auto; top: -26px; background: linear-gradient(149deg, #FFC2CE, rgb(250 175 188 / .66)); transform: scale(calc(.94 + var(--openness) * .1)); }
+.world #dots { width: 800px; height: 720px; left: -20px; top: -48px; opacity: .8; }
+.world .lines { transform: scale(calc(.89 + var(--openness) * .12)); opacity: calc(.47 + var(--arch) * .48 - var(--pop) * .17); }
+.world .marks { color: #B4436A; transform: translateX(calc(var(--tilt) * -1px)); }
+.world .sparks { transform-origin: center; transform: scale(calc(.87 + var(--openness) * .3)); }
+.world .petals { color: #E07995; transform-origin: center; transform: rotate(calc(13deg * var(--openness))) scale(calc(.98 + var(--arch) * .12)); }
+.world .floor { margin: auto; width: 590px; height: 86px; background: radial-gradient(ellipse closest-side, rgb(55 23 40 / .3), rgb(73 36 48 / .11) 44%, transparent); transform: translate(7px, 263px) scaleX(calc(.67 + var(--openness) * .37)); opacity: calc(1 - var(--arch) * .4); }
+.world .device { filter: drop-shadow(4px 16px 12px rgb(52 15 30 / .14)) drop-shadow(12px 37px 22px rgb(69 29 47 / .105)); }
+.world .notice { inset: 70px auto auto 575px; width: 82px; color: #B4436A; transform: rotate(8deg) scale(calc(1 - var(--openness) * .4)); opacity: calc(1 - var(--openness) * 3); }
+.world .fold-pop {
+  inset: 39px auto auto 65px; transform: translateY(calc(12px * (1 - var(--pop)))) rotate(-14deg) skew(-7deg) scale(calc(1.32 - var(--pop) * .34)); opacity: var(--pop);
+  font: 900 74px/1 'Noto Sans JP', sans-serif; white-space: nowrap; color: #B4436A; letter-spacing: -.17em;
+  -webkit-text-stroke: 8px #FFFAFB; paint-order: stroke fill; filter: drop-shadow(4px 6px 0 #26181E);
+}
+.fold-pop span, .fold-pop i { display: inline-block; }
+.fold-pop span:nth-child(2) { transform: translateY(5px) rotate(7deg) scale(.91); }
+.fold-pop span:nth-child(3) { transform: translateY(8px) scale(.82); }
+.fold-pop i { font: 900 70px/1 Inter, sans-serif; transform: translateY(5px) rotate(8deg); margin-left: .08em; }
+
+/* Project the two halves of the same image if WebGL is unavailable. */
+.device:not(.real) #fold8, .device.real > :not(#fold8), .glass[hidden] { display: none; }
+.glass { inset: 0 auto auto 0; overflow: hidden; transform-origin: 0 0; will-change: transform; width: 960px; height: 1440px; outline: 1px solid rgb(0 0 0 / .14); }
+#left { border-radius: 76px 0 0 76px; }
+#right { border-radius: 0 76px 76px 0; }
+#front { border-radius: 80px; height: 1512px; }
+.glass img { display: block; width: 100%; height: 100%; }
+.glass::after { content: ''; background: linear-gradient(117deg, transparent calc(var(--gleam) - 23%), rgb(255 244 249 / .09) var(--gleam), rgb(255 244 249 / .025) calc(var(--gleam) + .3%), transparent calc(var(--gleam) + 40%)), rgb(20 10 18 / var(--shade)); box-shadow: inset 0 0 6px rgb(0 0 0 / .6); }
+#left img, #right:not(.wide) img { width: 200%; }
+#right:not(.wide) img { margin-left: -100%; }
+#right.wide { width: 1920px; z-index: 1; border-radius: 76px; }
+.device.inside .glass { z-index: 1; outline: none; }
+#left::after, #right:not(.wide)::after { box-shadow: none; background-size: 200% 100%; }
+#right:not(.wide)::after { background-position: right top; }
+
+@media (max-width: 940px) {
+  .fold-download { padding: 0 14px; font-size: 14px; gap: 6px; min-height: 50px; }
+  .fold-copy p { font-size: 16px; margin: 24px 0 20px; }
+}
+@media (max-width: 820px) {
+  .fold-download { padding: 0 12px; }
+  .fold-download svg { width: 16px; }
+}
+@media (max-width: 760px) {
+  #android { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 66px 20px 88px; }
+  .fold-copy, .fold-download { align-self: center; }
+  .fold-label { font-size: 14px; }
+  #android-heading { margin-top: 12px; font-size: clamp(36px, 11vw, 56px) !important; }
+  #android-heading span { margin: auto; }
+  .fold-copy p { margin: 22px auto 4px; max-width: 370px; }
+  .fold-visual { width: min(110%, 500px); margin: 0; }
+  .fold-download { order: 1; margin-top: 12px; }
+}

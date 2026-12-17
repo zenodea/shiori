@@ -54,6 +54,11 @@ Robolectric (MIT), JUnit 4 (EPL 1.0) and the AndroidX test libraries (Apache Lic
 are not part of it. Extensions are not part of it either: the user installs them, under their own licenses, and they run
 third-party code inside the app's own process and permissions.
 
+## Website only
+
+- **Galaxy Z Fold8 model** — adapted from [react-3d-mockups](https://github.com/area-is/react-3d-mockups/tree/7e4e989), © 2026 Ye Joo Park. [MIT license](website/fold/fold8-license.txt).
+- **Three.js and GLTFLoader** — [Three.js r184](https://github.com/mrdoob/three.js/tree/r184), © 2010–2026 three.js authors. [MIT license](website/fold/three-license.txt).
+
 ## Downloaded or separately installed components
 
 - **Suwayomi-Server** — MPL 2.0, downloaded on first use rather than embedded in this repository's app resources. Version and download URL are pinned in `engine/src/main/kotlin/shiori/engine/SuwayomiProcess.kt`. Source and license: <https://github.com/Suwayomi/Suwayomi-Server>. Shiori does not modify the downloaded server. Redistributing the server or modifications requires complying with MPL 2.0, including source availability.

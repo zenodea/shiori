@@ -47,7 +47,7 @@ a:focus-visible { outline: 3px solid #B4436A; outline-offset: 5px; }
   h2 { font-size: 38px !important; }
   #download > div { padding: 92px 20px 48px !important; }
   .sun, .halo, .enso { top: 128px; }
-  #how, #parts, #themes, #queue, #eink > div { padding-top: 101px !important; padding-bottom: 84px !important; }
+  #how, #parts, #themes, #eink > div { padding-top: 101px !important; padding-bottom: 84px !important; }
   #download .cta { height: auto !important; min-height: 56px; padding: 10px 18px !important; box-sizing: border-box; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -134,23 +134,6 @@ h1:has(.bam) { animation: impact .2s steps(2) .45s, impact .2s steps(2) .9s; }
 .cover > span { transition: opacity .2s ease calc(var(--n) * 110ms + 700ms), scale .4s cubic-bezier(.2,1.6,.4,1) calc(var(--n) * 110ms + 700ms); }
 .js .deal:not(.in) .cover > span { opacity: 0; scale: 1.8; }
 
-/* Export queue: two rows fill at a time, the rest wait, finished rows get a rose check. */
-.queue { rotate: 1.5deg; }
-.q-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 72px; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #F3E6E8; }
-.q-tile { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #FADDE1; color: #3B2A30; font-size: 12px; font-weight: 800; transition: background-color .3s ease, color .3s ease; }
-.q-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.q-name { font-size: 14px; font-weight: 600; }
-.q-bar { display: block; height: 6px; border-radius: 999px; background: #F3E6E8; overflow: hidden; }
-.q-bar i { display: block; height: 100%; width: calc(var(--p) * 100%); border-radius: inherit; background: #B4436A; transition: width .3s linear; }
-.q-status { justify-self: end; font-size: 13px; font-weight: 600; color: #6B5359; font-variant-numeric: tabular-nums; }
-.q-row[data-state="run"] .q-status { color: #B4436A; }
-.q-row[data-state="wait"] .q-bar i { width: 0; }
-.q-row[data-state="wait"] .q-name { color: #6B5359; }
-.q-row[data-state="done"] .q-tile { background: #B4436A; color: #FFF1F5; }
-.q-row[data-state="done"] .q-bar i { width: 100%; }
-.q-row[data-state="done"] .q-status { display: inline-flex; align-items: center; gap: 5px; color: #B4436A; animation: stamp-in .45s cubic-bezier(.2,1.6,.4,1); }
-@keyframes stamp-in { from { opacity: 0; transform: scale(1.8) } to { opacity: 1; transform: none } }
-
 /* Hero Kindle: page turns with an e-ink refresh flash. */
 .kpage { visibility: hidden; }
 .kpage.is-on { visibility: visible; }
@@ -206,6 +189,5 @@ h1:has(.bam) { animation: impact .2s steps(2) .45s, impact .2s steps(2) .9s; }
   .sun, .halo, .enso path { transition: none; }
   .js .deal:not(.in) .cover { backface-visibility: hidden; outline: 1px solid transparent; transform: rotate(var(--r)); }
   .js .deal:not(.in) .cover > span { opacity: 1; scale: none; }
-  .reveal, .cover, .cover > span, .eyebrow::after, .ribbon, .q-bar i, .q-tile { transition: none; }
-  .q-row[data-state="done"] .q-status { animation: none; }
+  .reveal, .cover, .cover > span, .eyebrow::after, .ribbon { transition: none; }
 }
